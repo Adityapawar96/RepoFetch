@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "question": "How does Express register middleware with app.use?",
+    "expected_file": "lib/application.js",
+    "expected_answer": "app.use flattens middleware functions, defaults path to '/', and calls router.use."
+  },
+  {
+    "id": 2,
+    "question": "How does res.send send an HTTP response?",
+    "expected_file": "lib/response.js",
+    "expected_answer": "res.send sets Content-Type, handles objects/buffers/strings, computes ETag/freshness, and writes the response."
+  },
+  {
+    "id": 3,
+    "question": "Where is createApplication defined to construct an Express app?",
+    "expected_file": "lib/express.js",
+    "expected_answer": "createApplication creates the app function, mixes in EventEmitter and proto, initializes request/response prototypes, and calls app.init()."
+  },
+  {
+    "id": 4,
+    "question": "How does Express generate ETags for responses?",
+    "expected_file": "lib/utils.js",
+    "expected_answer": "createETagGenerator wraps etag generation with weak/strong options."
+  },
+  {
+    "id": 5,
+    "question": "Where does Express check if a view file exists on disk?",
+    "expected_file": "lib/view.js",
+    "expected_answer": "tryStat calls fs.statSync inside a try/catch block."
+  }
+]

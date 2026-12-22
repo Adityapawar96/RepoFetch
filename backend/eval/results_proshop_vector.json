@@ -1,0 +1,1443 @@
+{
+  "summary": {
+    "repo_id": 6,
+    "mode": "vector",
+    "top_k": 5,
+    "total_questions": 28,
+    "skipped_blank": 0,
+    "hit_at_1": 0.6071,
+    "hit_at_3": 0.75,
+    "hit_at_k": 0.8571,
+    "mrr": 0.6935
+  },
+  "results": [
+    {
+      "id": 1,
+      "question": "How is the database connected?",
+      "expected_files": [
+        "backend/config/db.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/config/db.js",
+          "symbol_name": "connectDB",
+          "start_line": 3,
+          "end_line": 11,
+          "score": 0.6928
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/server.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 54,
+          "score": 0.6397
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/data/users.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 23,
+          "score": 0.6219
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/seeder.js",
+          "symbol_name": "importData",
+          "start_line": 15,
+          "end_line": 37,
+          "score": 0.6008
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/seeder.js",
+          "symbol_name": "destroyData",
+          "start_line": 39,
+          "end_line": 51,
+          "score": 0.5932
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "question": "How does the server check that a user is logged in?",
+      "expected_files": [
+        "backend/middleware/authMiddleware.js"
+      ],
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/controllers/userController.js",
+          "symbol_name": "logoutUser",
+          "start_line": 65,
+          "end_line": 68,
+          "score": 0.6324
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/slices/apiSlice.js",
+          "symbol_name": "baseQueryWithAuth",
+          "start_line": 15,
+          "end_line": 22,
+          "score": 0.6306
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/routes/userRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 31,
+          "score": 0.625
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/LoginScreen.jsx",
+          "symbol_name": "LoginScreen",
+          "start_line": 12,
+          "end_line": 86,
+          "score": 0.6201
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/utils/generateToken.js",
+          "symbol_name": "generateToken",
+          "start_line": 3,
+          "end_line": 15,
+          "score": 0.619
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "question": "How are admin-only routes protected on the server?",
+      "expected_files": [
+        "backend/middleware/authMiddleware.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/middleware/authMiddleware.js",
+          "symbol_name": "admin",
+          "start_line": 31,
+          "end_line": 38,
+          "score": 0.7359
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/components/AdminRoute.jsx",
+          "symbol_name": "AdminRoute",
+          "start_line": 4,
+          "end_line": 11,
+          "score": 0.7122
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/routes/userRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 31,
+          "score": 0.6809
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/routes/productRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 25,
+          "score": 0.6613
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/routes/orderRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 20,
+          "score": 0.656
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "question": "Where is the login token created and stored in a cookie?",
+      "expected_files": [
+        "backend/utils/generateToken.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/utils/generateToken.js",
+          "symbol_name": "generateToken",
+          "start_line": 3,
+          "end_line": 15,
+          "score": 0.693
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/slices/authSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 29,
+          "score": 0.6398
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/controllers/userController.js",
+          "symbol_name": "logoutUser",
+          "start_line": 65,
+          "end_line": 68,
+          "score": 0.6358
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/App.js",
+          "symbol_name": "App",
+          "start_line": 12,
+          "end_line": 38,
+          "score": 0.6284
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/LoginScreen.jsx",
+          "symbol_name": "LoginScreen",
+          "start_line": 12,
+          "end_line": 86,
+          "score": 0.6107
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "question": "How are passwords hashed before saving?",
+      "expected_files": [
+        "backend/models/userModel.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/models/userModel.js",
+          "symbol_name": "userSchema.methods.matchPassword",
+          "start_line": 31,
+          "end_line": 33,
+          "score": 0.6775
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/data/users.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 23,
+          "score": 0.6281
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/utils/generateToken.js",
+          "symbol_name": "generateToken",
+          "start_line": 3,
+          "end_line": 15,
+          "score": 0.5841
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/LoginScreen.jsx",
+          "symbol_name": "LoginScreen",
+          "start_line": 12,
+          "end_line": 86,
+          "score": 0.5811
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/slices/authSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 29,
+          "score": 0.5738
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "question": "How is the entered password compared at login?",
+      "expected_files": [
+        "backend/models/userModel.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/models/userModel.js",
+          "symbol_name": "userSchema.methods.matchPassword",
+          "start_line": 31,
+          "end_line": 33,
+          "score": 0.7082
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/LoginScreen.jsx",
+          "symbol_name": "LoginScreen",
+          "start_line": 12,
+          "end_line": 86,
+          "score": 0.5962
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/data/users.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 23,
+          "score": 0.5929
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/components/PrivateRoute.jsx",
+          "symbol_name": "PrivateRoute",
+          "start_line": 4,
+          "end_line": 7,
+          "score": 0.5625
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/ProfileScreen.jsx",
+          "symbol_name": "ProfileScreen",
+          "start_line": 14,
+          "end_line": 165,
+          "score": 0.5577
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "question": "What happens when someone registers with an email that already exists?",
+      "expected_files": [
+        "backend/controllers/userController.js"
+      ],
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/RegisterScreen.jsx",
+          "symbol_name": "RegisterScreen",
+          "start_line": 12,
+          "end_line": 111,
+          "score": 0.6202
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/LoginScreen.jsx",
+          "symbol_name": "LoginScreen",
+          "start_line": 12,
+          "end_line": 86,
+          "score": 0.5804
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/routes/userRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 31,
+          "score": 0.571
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/ProfileScreen.jsx",
+          "symbol_name": "ProfileScreen",
+          "start_line": 14,
+          "end_line": 165,
+          "score": 0.5704
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/admin/UserEditScreen.jsx",
+          "symbol_name": "UserEditScreen",
+          "start_line": 14,
+          "end_line": 104,
+          "score": 0.5642
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "question": "How does logout work on the server?",
+      "expected_files": [
+        "backend/controllers/userController.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/controllers/userController.js",
+          "symbol_name": "logoutUser",
+          "start_line": 65,
+          "end_line": 68,
+          "score": 0.6928
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/slices/apiSlice.js",
+          "symbol_name": "baseQueryWithAuth",
+          "start_line": 15,
+          "end_line": 22,
+          "score": 0.6343
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/routes/userRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 31,
+          "score": 0.6239
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/App.js",
+          "symbol_name": "App",
+          "start_line": 12,
+          "end_line": 38,
+          "score": 0.6227
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/server.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 54,
+          "score": 0.6082
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "question": "Can an admin user be deleted?",
+      "expected_files": [
+        "backend/controllers/userController.js"
+      ],
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/middleware/authMiddleware.js",
+          "symbol_name": "admin",
+          "start_line": 31,
+          "end_line": 38,
+          "score": 0.6367
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/admin/UserListScreen.jsx",
+          "symbol_name": "UserListScreen",
+          "start_line": 13,
+          "end_line": 93,
+          "score": 0.6269
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/seeder.js",
+          "symbol_name": "destroyData",
+          "start_line": 39,
+          "end_line": 51,
+          "score": 0.6049
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/components/AdminRoute.jsx",
+          "symbol_name": "AdminRoute",
+          "start_line": 4,
+          "end_line": 11,
+          "score": 0.6019
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/routes/userRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 31,
+          "score": 0.5924
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "question": "How does product search by name work on the server?",
+      "expected_files": [
+        "backend/controllers/productController.js"
+      ],
+      "first_hit_rank": 3,
+      "reciprocal_rank": 0.3333,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/server.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 54,
+          "score": 0.6416
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/admin/ProductListScreen.jsx",
+          "symbol_name": "ProductListScreen",
+          "start_line": 14,
+          "end_line": 115,
+          "score": 0.6412
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6376
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/routes/productRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 25,
+          "score": 0.6356
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/HomeScreen.jsx",
+          "symbol_name": "HomeScreen",
+          "start_line": 12,
+          "end_line": 55,
+          "score": 0.6347
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "question": "How are products split into pages in the database query?",
+      "expected_files": [
+        "backend/controllers/productController.js"
+      ],
+      "first_hit_rank": 4,
+      "reciprocal_rank": 0.25,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/HomeScreen.jsx",
+          "symbol_name": "HomeScreen",
+          "start_line": 12,
+          "end_line": 55,
+          "score": 0.6654
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/admin/ProductListScreen.jsx",
+          "symbol_name": "ProductListScreen",
+          "start_line": 14,
+          "end_line": 115,
+          "score": 0.6653
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/components/Paginate.jsx",
+          "symbol_name": "Paginate",
+          "start_line": 4,
+          "end_line": 27,
+          "score": 0.6458
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6435
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/slices/productsApiSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 74,
+          "score": 0.6313
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "question": "Can a user review the same product twice?",
+      "expected_files": [
+        "backend/controllers/productController.js"
+      ],
+      "first_hit_rank": 2,
+      "reciprocal_rank": 0.5,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.631
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 166,
+          "score": 0.6145
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/models/productModel.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 76,
+          "score": 0.5911
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/routes/productRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 25,
+          "score": 0.5884
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/components/Product.jsx",
+          "symbol_name": "Product",
+          "start_line": 5,
+          "end_line": 30,
+          "score": 0.5545
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "question": "How is a product's average rating calculated?",
+      "expected_files": [
+        "backend/controllers/productController.js"
+      ],
+      "first_hit_rank": 4,
+      "reciprocal_rank": 0.25,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.6094
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/components/Rating.jsx",
+          "symbol_name": "Rating",
+          "start_line": 3,
+          "end_line": 54,
+          "score": 0.5896
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/components/Product.jsx",
+          "symbol_name": "Product",
+          "start_line": 5,
+          "end_line": 30,
+          "score": 0.5821
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 166,
+          "score": 0.581
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/utils/calcPrices.js",
+          "symbol_name": "calcPrices",
+          "start_line": 10,
+          "end_line": 34,
+          "score": 0.581
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "question": "How are the top-rated products chosen?",
+      "expected_files": [
+        "backend/controllers/productController.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 166,
+          "score": 0.6344
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/components/ProductCarousel.jsx",
+          "symbol_name": "ProductCarousel",
+          "start_line": 6,
+          "end_line": 27,
+          "score": 0.6163
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/routes/productRoutes.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 25,
+          "score": 0.6091
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.606
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/data/products.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 77,
+          "score": 0.5941
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "question": "How does the app stop users from changing prices when ordering?",
+      "expected_files": [
+        "backend/controllers/orderController.js"
+      ],
+      "first_hit_rank": 2,
+      "reciprocal_rank": 0.5,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/OrderScreen.jsx",
+          "symbol_name": "OrderScreen",
+          "start_line": 16,
+          "end_line": 264,
+          "score": 0.6271
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6187
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/utils/calcPrices.js",
+          "symbol_name": "calcPrices",
+          "start_line": 10,
+          "end_line": 34,
+          "score": 0.6158
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 159,
+          "score": 0.6083
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/utils/cartUtils.js",
+          "symbol_name": "updateCart",
+          "start_line": 10,
+          "end_line": 35,
+          "score": 0.6031
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "question": "How are shipping and tax calculated on the server?",
+      "expected_files": [
+        "backend/utils/calcPrices.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/utils/calcPrices.js",
+          "symbol_name": "calcPrices",
+          "start_line": 10,
+          "end_line": 34,
+          "score": 0.7356
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/utils/cartUtils.js",
+          "symbol_name": "updateCart",
+          "start_line": 10,
+          "end_line": 35,
+          "score": 0.6904
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/server.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 54,
+          "score": 0.6402
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/OrderScreen.jsx",
+          "symbol_name": "OrderScreen",
+          "start_line": 16,
+          "end_line": 264,
+          "score": 0.6358
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/PlaceOrderScreen.jsx",
+          "symbol_name": "PlaceOrderScreen",
+          "start_line": 12,
+          "end_line": 154,
+          "score": 0.6287
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "question": "How is a PayPal payment verified?",
+      "expected_files": [
+        "backend/utils/paypal.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "verifyPayPalPayment",
+          "start_line": 73,
+          "end_line": 91,
+          "score": 0.685
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "checkIfNewTransaction",
+          "start_line": 50,
+          "end_line": 62,
+          "score": 0.6053
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/screens/PaymentScreen.jsx",
+          "symbol_name": "PaymentScreen",
+          "start_line": 9,
+          "end_line": 57,
+          "score": 0.6014
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "getPayPalAccessToken",
+          "start_line": 13,
+          "end_line": 39,
+          "score": 0.5829
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.5812
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "question": "How is reuse of an old PayPal transaction prevented?",
+      "expected_files": [
+        "backend/utils/paypal.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "checkIfNewTransaction",
+          "start_line": 50,
+          "end_line": 62,
+          "score": 0.6564
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "verifyPayPalPayment",
+          "start_line": 73,
+          "end_line": 91,
+          "score": 0.6258
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.568
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/utils/paypal.js",
+          "symbol_name": "getPayPalAccessToken",
+          "start_line": 13,
+          "end_line": 39,
+          "score": 0.5554
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/OrderScreen.jsx",
+          "symbol_name": "OrderScreen",
+          "start_line": 16,
+          "end_line": 264,
+          "score": 0.5425
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "question": "How are invalid product IDs handled?",
+      "expected_files": [
+        "backend/middleware/checkObjectId.js"
+      ],
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6391
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.6305
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/screens/HomeScreen.jsx",
+          "symbol_name": "HomeScreen",
+          "start_line": 12,
+          "end_line": 55,
+          "score": 0.6202
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/screens/admin/ProductListScreen.jsx",
+          "symbol_name": "ProductListScreen",
+          "start_line": 14,
+          "end_line": 115,
+          "score": 0.6144
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/components/ProductCarousel.jsx",
+          "symbol_name": "ProductCarousel",
+          "start_line": 6,
+          "end_line": 27,
+          "score": 0.6132
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "question": "How are errors turned into JSON responses?",
+      "expected_files": [
+        "backend/middleware/errorMiddleware.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/middleware/errorMiddleware.js",
+          "symbol_name": "errorHandler",
+          "start_line": 7,
+          "end_line": 18,
+          "score": 0.6815
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/middleware/errorMiddleware.js",
+          "symbol_name": "notFound",
+          "start_line": 1,
+          "end_line": 5,
+          "score": 0.6017
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/slices/apiSlice.js",
+          "symbol_name": "baseQueryWithAuth",
+          "start_line": 15,
+          "end_line": 22,
+          "score": 0.5959
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/middleware/asyncHandler.js",
+          "symbol_name": "asyncHandler",
+          "start_line": 1,
+          "end_line": 2,
+          "score": 0.5895
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/middleware/checkObjectId.js",
+          "symbol_name": "checkObjectId",
+          "start_line": 13,
+          "end_line": 19,
+          "score": 0.5755
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "question": "Which file types can be uploaded as product images?",
+      "expected_files": [
+        "backend/routes/uploadRoutes.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/routes/uploadRoutes.js",
+          "symbol_name": "fileFilter",
+          "start_line": 19,
+          "end_line": 31,
+          "score": 0.6348
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/data/products.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 77,
+          "score": 0.595
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/screens/admin/ProductEditScreen.jsx",
+          "symbol_name": "ProductEditScreen",
+          "start_line": 14,
+          "end_line": 187,
+          "score": 0.5923
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/slices/productsApiSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 74,
+          "score": 0.5824
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.5792
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "question": "How is sample data loaded into the database?",
+      "expected_files": [
+        "backend/seeder.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/seeder.js",
+          "symbol_name": "importData",
+          "start_line": 15,
+          "end_line": 37,
+          "score": 0.6997
+        },
+        {
+          "rank": 2,
+          "file_path": "backend/data/users.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 23,
+          "score": 0.6442
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/seeder.js",
+          "symbol_name": "destroyData",
+          "start_line": 39,
+          "end_line": 51,
+          "score": 0.6392
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/data/products.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 77,
+          "score": 0.6112
+        },
+        {
+          "rank": 5,
+          "file_path": "backend/controllers/productController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6001
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "question": "What fields does an order store?",
+      "expected_files": [
+        "backend/models/orderModel.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "backend/models/orderModel.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 84,
+          "score": 0.6769
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/OrderScreen.jsx",
+          "symbol_name": "OrderScreen",
+          "start_line": 16,
+          "end_line": 264,
+          "score": 0.6623
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.6532
+        },
+        {
+          "rank": 4,
+          "file_path": "backend/controllers/orderController.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 159,
+          "score": 0.6436
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/admin/OrderListScreen.jsx",
+          "symbol_name": "OrderListScreen",
+          "start_line": 8,
+          "end_line": 71,
+          "score": 0.6398
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "question": "How does the frontend log the user out when the server returns 401?",
+      "expected_files": [
+        "frontend/src/slices/apiSlice.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/slices/apiSlice.js",
+          "symbol_name": "baseQueryWithAuth",
+          "start_line": 15,
+          "end_line": 22,
+          "score": 0.7325
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/App.js",
+          "symbol_name": "App",
+          "start_line": 12,
+          "end_line": 38,
+          "score": 0.6829
+        },
+        {
+          "rank": 3,
+          "file_path": "backend/controllers/userController.js",
+          "symbol_name": "logoutUser",
+          "start_line": 65,
+          "end_line": 68,
+          "score": 0.6552
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/slices/authSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 29,
+          "score": 0.6499
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/components/PrivateRoute.jsx",
+          "symbol_name": "PrivateRoute",
+          "start_line": 4,
+          "end_line": 7,
+          "score": 0.6488
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "question": "How are cart items saved so they survive a page refresh?",
+      "expected_files": [
+        "frontend/src/utils/cartUtils.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/utils/cartUtils.js",
+          "symbol_name": "updateCart",
+          "start_line": 10,
+          "end_line": 35,
+          "score": 0.6852
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/CartScreen.jsx",
+          "symbol_name": "CartScreen",
+          "start_line": 16,
+          "end_line": 115,
+          "score": 0.6755
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/slices/cartSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 61,
+          "score": 0.6752
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/store.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 18,
+          "score": 0.6143
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/components/Header.jsx",
+          "symbol_name": "Header",
+          "start_line": 11,
+          "end_line": 90,
+          "score": 0.6141
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "question": "What happens if you add a product that is already in the cart?",
+      "expected_files": [
+        "frontend/src/slices/cartSlice.js"
+      ],
+      "first_hit_rank": 4,
+      "reciprocal_rank": 0.25,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.6291
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/CartScreen.jsx",
+          "symbol_name": "CartScreen",
+          "start_line": 16,
+          "end_line": 115,
+          "score": 0.627
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/utils/cartUtils.js",
+          "symbol_name": "updateCart",
+          "start_line": 10,
+          "end_line": 35,
+          "score": 0.62
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/slices/cartSlice.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 61,
+          "score": 0.5907
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/utils/cartUtils.js",
+          "symbol_name": "addDecimals",
+          "start_line": 1,
+          "end_line": 3,
+          "score": 0.5809
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "question": "How does the frontend stop guests from opening the checkout pages?",
+      "expected_files": [
+        "frontend/src/components/PrivateRoute.jsx"
+      ],
+      "first_hit_rank": 3,
+      "reciprocal_rank": 0.3333,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/components/CheckoutSteps.jsx",
+          "symbol_name": "CheckoutSteps",
+          "start_line": 5,
+          "end_line": 49,
+          "score": 0.6384
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/CartScreen.jsx",
+          "symbol_name": "CartScreen",
+          "start_line": 16,
+          "end_line": 115,
+          "score": 0.6244
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/components/PrivateRoute.jsx",
+          "symbol_name": "PrivateRoute",
+          "start_line": 4,
+          "end_line": 7,
+          "score": 0.6109
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/App.js",
+          "symbol_name": "App",
+          "start_line": 12,
+          "end_line": 38,
+          "score": 0.5991
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/components/AdminRoute.jsx",
+          "symbol_name": "AdminRoute",
+          "start_line": 4,
+          "end_line": 11,
+          "score": 0.597
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "question": "Where does the search box send the user after they search?",
+      "expected_files": [
+        "frontend/src/components/SearchBox.jsx"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "frontend/src/components/SearchBox.jsx",
+          "symbol_name": "SearchBox",
+          "start_line": 6,
+          "end_line": 38,
+          "score": 0.6989
+        },
+        {
+          "rank": 2,
+          "file_path": "frontend/src/screens/HomeScreen.jsx",
+          "symbol_name": "HomeScreen",
+          "start_line": 12,
+          "end_line": 55,
+          "score": 0.5886
+        },
+        {
+          "rank": 3,
+          "file_path": "frontend/src/components/Header.jsx",
+          "symbol_name": "Header",
+          "start_line": 11,
+          "end_line": 90,
+          "score": 0.5837
+        },
+        {
+          "rank": 4,
+          "file_path": "frontend/src/index.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 88,
+          "score": 0.5722
+        },
+        {
+          "rank": 5,
+          "file_path": "frontend/src/screens/ProductScreen.jsx",
+          "symbol_name": "ProductScreen",
+          "start_line": 25,
+          "end_line": 228,
+          "score": 0.569
+        }
+      ]
+    }
+  ]
+}

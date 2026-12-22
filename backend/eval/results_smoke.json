@@ -1,0 +1,270 @@
+{
+  "summary": {
+    "repo_id": 1,
+    "mode": "vector",
+    "top_k": 5,
+    "total_questions": 5,
+    "skipped_blank": 0,
+    "hit_at_1": 1.0,
+    "hit_at_3": 1.0,
+    "hit_at_k": 1.0,
+    "mrr": 1.0
+  },
+  "results": [
+    {
+      "id": 1,
+      "question": "How does Express register middleware with app.use?",
+      "expected_files": [
+        "lib/application.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "lib/application.js",
+          "symbol_name": "app.use",
+          "start_line": 190,
+          "end_line": 244,
+          "score": 0.7143
+        },
+        {
+          "rank": 2,
+          "file_path": "test/app.use.js",
+          "symbol_name": "module_part2",
+          "start_line": 86,
+          "end_line": 185,
+          "score": 0.7083
+        },
+        {
+          "rank": 3,
+          "file_path": "test/app.use.js",
+          "symbol_name": "module_part3",
+          "start_line": 171,
+          "end_line": 270,
+          "score": 0.699
+        },
+        {
+          "rank": 4,
+          "file_path": "test/app.use.js",
+          "symbol_name": "module_part4",
+          "start_line": 256,
+          "end_line": 355,
+          "score": 0.694
+        },
+        {
+          "rank": 5,
+          "file_path": "test/middleware.basic.js",
+          "symbol_name": "module",
+          "start_line": 1,
+          "end_line": 43,
+          "score": 0.6911
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "question": "How does res.send send an HTTP response?",
+      "expected_files": [
+        "lib/response.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "lib/response.js",
+          "symbol_name": "res.send",
+          "start_line": 126,
+          "end_line": 222,
+          "score": 0.7719
+        },
+        {
+          "rank": 2,
+          "file_path": "test/res.send.js",
+          "symbol_name": "module_part1",
+          "start_line": 1,
+          "end_line": 100,
+          "score": 0.7199
+        },
+        {
+          "rank": 3,
+          "file_path": "test/res.send.js",
+          "symbol_name": "module_part3",
+          "start_line": 171,
+          "end_line": 270,
+          "score": 0.7147
+        },
+        {
+          "rank": 4,
+          "file_path": "lib/response.js",
+          "symbol_name": "res.sendStatus",
+          "start_line": 325,
+          "end_line": 332,
+          "score": 0.7131
+        },
+        {
+          "rank": 5,
+          "file_path": "lib/response.js",
+          "symbol_name": "res.json",
+          "start_line": 236,
+          "end_line": 250,
+          "score": 0.7083
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "question": "Where is createApplication defined to construct an Express app?",
+      "expected_files": [
+        "lib/express.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "lib/express.js",
+          "symbol_name": "createApplication",
+          "start_line": 36,
+          "end_line": 56,
+          "score": 0.7973
+        },
+        {
+          "rank": 2,
+          "file_path": "test/res.render.js",
+          "symbol_name": "createApp",
+          "start_line": 385,
+          "end_line": 391,
+          "score": 0.752
+        },
+        {
+          "rank": 3,
+          "file_path": "test/app.render.js",
+          "symbol_name": "createApp",
+          "start_line": 574,
+          "end_line": 580,
+          "score": 0.7457
+        },
+        {
+          "rank": 4,
+          "file_path": "test/res.sendFile.js",
+          "symbol_name": "createApp",
+          "start_line": 1011,
+          "end_line": 1019,
+          "score": 0.7443
+        },
+        {
+          "rank": 5,
+          "file_path": "test/express.json.js",
+          "symbol_name": "createApp",
+          "start_line": 722,
+          "end_line": 740,
+          "score": 0.7354
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "question": "How does Express generate ETags for responses?",
+      "expected_files": [
+        "lib/utils.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "lib/utils.js",
+          "symbol_name": "createETagGenerator",
+          "start_line": 249,
+          "end_line": 257,
+          "score": 0.7146
+        },
+        {
+          "rank": 2,
+          "file_path": "test/res.send.js",
+          "symbol_name": "module_part6",
+          "start_line": 426,
+          "end_line": 525,
+          "score": 0.7139
+        },
+        {
+          "rank": 3,
+          "file_path": "test/res.send.js",
+          "symbol_name": "module_part7",
+          "start_line": 511,
+          "end_line": 610,
+          "score": 0.7097
+        },
+        {
+          "rank": 4,
+          "file_path": "test/res.send.js",
+          "symbol_name": "module_part5",
+          "start_line": 341,
+          "end_line": 440,
+          "score": 0.7051
+        },
+        {
+          "rank": 5,
+          "file_path": "lib/utils.js",
+          "symbol_name": "exports.compileETag",
+          "start_line": 130,
+          "end_line": 152,
+          "score": 0.6957
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "question": "Where does Express check if a view file exists on disk?",
+      "expected_files": [
+        "lib/view.js"
+      ],
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "top_files": [
+        {
+          "rank": 1,
+          "file_path": "lib/view.js",
+          "symbol_name": "View",
+          "start_line": 52,
+          "end_line": 95,
+          "score": 0.7063
+        },
+        {
+          "rank": 2,
+          "file_path": "lib/view.js",
+          "symbol_name": "View.prototype.resolve",
+          "start_line": 169,
+          "end_line": 187,
+          "score": 0.7006
+        },
+        {
+          "rank": 3,
+          "file_path": "lib/view.js",
+          "symbol_name": "View.prototype.lookup",
+          "start_line": 104,
+          "end_line": 123,
+          "score": 0.6938
+        },
+        {
+          "rank": 4,
+          "file_path": "lib/application.js",
+          "symbol_name": "app.render",
+          "start_line": 522,
+          "end_line": 575,
+          "score": 0.6751
+        },
+        {
+          "rank": 5,
+          "file_path": "lib/view.js",
+          "symbol_name": "tryStat",
+          "start_line": 197,
+          "end_line": 205,
+          "score": 0.6647
+        }
+      ]
+    }
+  ]
+}

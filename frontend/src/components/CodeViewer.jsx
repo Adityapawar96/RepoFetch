@@ -1,7 +1,122 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Check,
+  Copy,
+  FileCode2,
+  X,
+} from "lucide-react";
+import { createHighlighterCore } from "shiki/core";
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
-export default function CodeViewer({ chunk, loading, error, onClose, repoUrl }) {
+let highlighterPromise = null;
+
+function getHighlighter() {
+  if (!highlighterPromise) {
+    highlighterPromise = createHighlighterCore({
+      themes: [import("@shikijs/themes/github-dark-default")],
+      langs: [
+        import("@shikijs/langs/javascript"),
+        import("@shikijs/langs/jsx"),
+        import("@shikijs/langs/typescript"),
+        import("@shikijs/langs/tsx"),
+        import("@shikijs/langs/json"),
+        import("@shikijs/langs/css"),
+        import("@shikijs/langs/html"),
+        import("@shikijs/langs/python"),
+        import("@shikijs/langs/markdown"),
+      ],
+      engine: createJavaScriptRegexEngine(),
+    });
+  }
+  return highlighterPromise;
+}
+
+function detectLanguage(filePath) {
+  if (!filePath) return "javascript";
+  const ext = filePath.split(".").pop()?.toLowerCase();
+  const map = {
+    js: "javascript",
+    mjs: "javascript",
+    cjs: "javascript",
+    jsx: "jsx",
+    ts: "typescript",
+    tsx: "tsx",
+    json: "json",
+    css: "css",
+    html: "html",
+    htm: "html",
+    py: "python",
+    md: "markdown",
+  };
+  return map[ext] || "text";
+}
+
+export default function CodeViewer({
+  chunk,
+  loading,
+  error,
+  onClose,
+  repoUrl,
+  citationNumber,
+}) {
   const [copied, setCopied] = useState(false);
+  const [tokenLines, setTokenLines] = useState(null);
+  const [highlighting, setHighlighting] = useState(false);
+  const firstHighlightedRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function highlight() {
+      if (!chunk?.content) {
+        setTokenLines(null);
+        return;
+      }
+
+      setHighlighting(true);
+      try {
+        const highlighter = await getHighlighter();
+        const lang = detectLanguage(chunk.file_path);
+        const result = highlighter.codeToTokens(chunk.content, {
+          lang,
+          theme: "github-dark-default",
+        });
+        if (!cancelled) {
+          setTokenLines(result.tokens);
+        }
+      } catch {
+        // Fallback to plain unhighlighted lines if Shiki fails to load a grammar.
+        if (!cancelled) {
+          setTokenLines(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setHighlighting(false);
+        }
+      }
+    }
+
+    highlight();
+    return () => {
+      cancelled = true;
+    };
+  }, [chunk?.id, chunk?.content, chunk?.file_path]);
+
+  // Smoothly scroll to the cited lines when a chunk finishes loading/highlighting.
+  useEffect(() => {
+    if (chunk && firstHighlightedRef.current) {
+      firstHighlightedRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [chunk?.id, tokenLines]);
 
   async function handleCopy() {
     if (!chunk?.content) return;
@@ -14,85 +129,203 @@ export default function CodeViewer({ chunk, loading, error, onClose, repoUrl }) 
     }
   }
 
-  const lines = chunk?.content ? chunk.content.split("\n") : [];
+  const rawLines = chunk?.content ? chunk.content.split("\n") : [];
   const githubLineUrl =
     chunk && repoUrl
       ? `${repoUrl}/blob/HEAD/${chunk.file_path}#L${chunk.start_line}-L${chunk.end_line}`
       : null;
 
   return (
-    <aside className="code-viewer" aria-label="Cited source code">
-      <div className="code-viewer-header">
-        <div>
-          <h2 className="section-heading">Source code</h2>
-          {chunk && (
-            <p className="code-path">
-              {chunk.file_path} <span>L{chunk.start_line}–L{chunk.end_line}</span>
-            </p>
+    <aside
+      className="flex h-full min-h-0 min-w-0 flex-col bg-[#0a0f1c] text-[#e6ebf5]"
+      aria-label="Cited source code"
+    >
+      {/* Header */}
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2.5 border-b border-[#182238] px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {chunk && citationNumber != null ? (
+            <Badge
+              variant="citation"
+              className="h-5 min-w-5 shrink-0 rounded-[5px] px-1 font-mono text-[11px]"
+            >
+              {citationNumber}
+            </Badge>
+          ) : (
+            <FileCode2
+              className="h-4 w-4 shrink-0 text-[#6f7f9e]"
+              aria-hidden="true"
+            />
+          )}
+
+          {chunk ? (
+            <span
+              className="truncate font-mono text-[13px] font-medium text-slate-100"
+              title={`${chunk.file_path} (lines ${chunk.start_line}–${chunk.end_line})`}
+            >
+              {chunk.file_path}
+            </span>
+          ) : (
+            <span className="text-sm font-medium text-[#8b98b2]">
+              Source code
+            </span>
           )}
         </div>
-        {chunk && (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={onClose}
-            aria-label="Close source code panel"
-          >
-            Close
-          </button>
-        )}
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {chunk && githubLineUrl && (
+            <a
+              href={githubLineUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="Open lines on GitHub"
+              aria-label="Open cited lines on GitHub"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#222f47] bg-[#121a2d] text-slate-300 transition-colors hover:border-[#36476a] hover:bg-[#1a243d] hover:text-white"
+            >
+              <ArrowUpRight className="h-4 w-4" />
+            </a>
+          )}
+
+          {chunk && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={handleCopy}
+              title={copied ? "Copied code" : "Copy code"}
+              aria-label={copied ? "Copied code" : "Copy code"}
+              className="h-8 w-8 rounded-lg border-[#222f47] bg-[#121a2d] text-slate-300 hover:bg-[#1a243d] hover:text-white"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          )}
+
+          {onClose && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={onClose}
+              title="Close code panel"
+              aria-label="Close source code panel"
+              className="h-8 w-8 rounded-lg border-[#222f47] bg-[#121a2d] text-slate-300 hover:bg-[#1a243d] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
 
+      {/* Body */}
       {loading ? (
-        <div className="code-empty">
-          <p>Loading source snippet...</p>
+        <div
+          className="flex flex-col gap-3 p-5"
+          role="status"
+          aria-label="Loading source code"
+        >
+          {[68, 84, 52, 90, 44, 76, 60, 82, 50, 70].map((width, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="h-3 w-7 shrink-0 bg-[#182238]" />
+              <Skeleton
+                className="h-3 bg-[#1a243d]"
+                style={{ width: `${width}%` }}
+              />
+            </div>
+          ))}
         </div>
       ) : error ? (
-        <div className="error-box" role="alert">
-          {error}
+        <div className="p-4">
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-xs leading-relaxed text-red-200"
+            role="alert"
+          >
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+              aria-hidden="true"
+            />
+            <span className="break-words">{error}</span>
+          </div>
         </div>
       ) : !chunk ? (
-        <div className="code-empty">
-          <p>Click any citation in an answer to inspect the exact lines of code here.</p>
+        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#1f2b45] bg-[#111829] text-[#6f7f9e]">
+            <FileCode2 className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <p className="text-sm font-medium text-slate-300">No file selected</p>
+          <p className="mt-1.5 max-w-[260px] text-xs leading-relaxed text-[#7c8ba6]">
+            Click any numbered citation chip in an answer to view and highlight the exact lines here.
+          </p>
         </div>
       ) : (
-        <>
-          <div className="code-meta-bar">
-            <span className="symbol-badge">
-              {chunk.chunk_type}: {chunk.symbol_name}
-            </span>
-            <div className="code-actions">
-              {githubLineUrl && (
-                <a
-                  href={githubLineUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-ghost"
-                >
-                  GitHub
-                </a>
-              )}
-              <button type="button" className="btn btn-ghost" onClick={handleCopy}>
-                {copied ? "Copied" : "Copy"}
-              </button>
+        <div
+          className="rf-scroll shiki-container flex-1 overflow-auto"
+          role="region"
+          aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}
+        >
+          {/* Subtle symbol metadata strip */}
+          {(chunk.symbol_name || chunk.chunk_type) && (
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[#141d30] bg-[#0a0f1c]/95 px-4 py-1.5 font-mono text-[11px] text-[#7c8ba6] backdrop-blur-sm">
+              <span className="truncate">
+                {chunk.chunk_type ? `${chunk.chunk_type}: ` : ""}
+                <span className="text-slate-300">{chunk.symbol_name}</span>
+              </span>
+              <span className="shrink-0 tabular-nums text-[#fbbf24]/90">
+                L{chunk.start_line}–L{chunk.end_line}
+              </span>
             </div>
-          </div>
+          )}
 
-          <div className="code-scroll" role="region" aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}>
-            <pre className="code-block">
-              <code>
-                {lines.map((line, index) => (
-                  <div className="code-line" key={index}>
-                    <span className="line-number" aria-hidden="true">
-                      {chunk.start_line + index}
+          <pre className={cn("shiki", highlighting && "opacity-70 transition-opacity")}>
+            <code>
+              {rawLines.map((plainLine, index) => {
+                const lineNumber = chunk.start_line + index;
+                const isHighlighted =
+                  lineNumber >= chunk.start_line && lineNumber <= chunk.end_line;
+                const tokens = tokenLines?.[index];
+
+                return (
+                  <div
+                    key={lineNumber}
+                    ref={
+                      isHighlighted && index === 0 ? firstHighlightedRef : undefined
+                    }
+                    className={cn(
+                      "code-line",
+                      isHighlighted && "code-line-highlighted"
+                    )}
+                  >
+                    <span className="code-line-number" aria-hidden="true">
+                      {lineNumber}
                     </span>
-                    <span className="line-text">{line || " "}</span>
+                    <span className="code-line-content">
+                      {tokens && tokens.length > 0
+                        ? tokens.map((token, tIdx) => (
+                            <span
+                              key={tIdx}
+                              style={{
+                                color: token.color,
+                                fontStyle:
+                                  token.fontStyle && (token.fontStyle & 1)
+                                    ? "italic"
+                                    : undefined,
+                                fontWeight:
+                                  token.fontStyle && (token.fontStyle & 2)
+                                    ? 600
+                                    : undefined,
+                              }}
+                            >
+                              {token.content}
+                            </span>
+                          ))
+                        : plainLine || " "}
+                    </span>
                   </div>
-                ))}
-              </code>
-            </pre>
-          </div>
-        </>
+                );
+              })}
+            </code>
+          </pre>
+        </div>
       )}
     </aside>
   );

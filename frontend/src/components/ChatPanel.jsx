@@ -606,6 +606,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
 
 export default function ChatPanel({
   selectedRepo,
+  hasRepos = false,
   messages,
   messagesLoading = false,
   onAsk,
@@ -884,10 +885,12 @@ export default function ChatPanel({
               <Terminal className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
             </span>
             <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
-              Welcome to RepoFetch
+              {hasRepos ? "Start a new chat" : "Welcome to RepoFetch"}
             </h3>
             <p className="mt-2 max-w-md text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-              Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations.
+              {hasRepos
+                ? "Select a repository from the sidebar to continue, or paste a public GitHub URL to index a new one."
+                : "Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations."}
             </p>
             <div className="mt-6 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-3">
               {[
@@ -897,7 +900,13 @@ export default function ChatPanel({
               ].map((item) => (
                 <div
                   key={item.step}
-                  className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]"
+                  data-index-card-anchor={item.step === "01" ? "true" : undefined}
+                  className={cn(
+                    "rounded border bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]",
+                    item.step === "01"
+                      ? "border-[var(--rf-primary-border)]"
+                      : "border-[var(--rf-hairline)]"
+                  )}
                 >
                   <div className="font-mono text-xs font-semibold text-[var(--rf-primary)]">
                     {item.step}

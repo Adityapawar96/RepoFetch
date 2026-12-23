@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { ChevronUp, LogOut } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 export default function UserMenu({ user, usage, onSignOut }) {
   const [open, setOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   if (!user) return null;
 
@@ -53,7 +55,10 @@ export default function UserMenu({ user, usage, onSignOut }) {
 
           <button
             type="button"
-            onClick={onSignOut}
+            onClick={() => {
+              setOpen(false);
+              setConfirmSignOut(true);
+            }}
             className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] py-1.5 font-mono text-xs font-medium text-[var(--rf-danger-text)] transition-colors duration-100 cursor-pointer hover:border-[var(--rf-danger)]/40 hover:bg-[var(--rf-danger-bg)] lg:min-h-0"
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -89,6 +94,17 @@ export default function UserMenu({ user, usage, onSignOut }) {
           strokeWidth={1.8}
         />
       </button>
+
+      <ConfirmDialog
+        open={confirmSignOut}
+        onOpenChange={setConfirmSignOut}
+        title="Sign out of RepoFetch?"
+        description="You will need to sign in again to access your private repositories and chat history."
+        confirmLabel="Sign out"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={onSignOut}
+      />
     </div>
   );
 }

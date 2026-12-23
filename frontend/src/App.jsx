@@ -18,6 +18,7 @@ import AuthScreen from "./components/AuthScreen.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import CodeViewer from "./components/CodeViewer.jsx";
 import DesktopPanels from "./components/DesktopPanels.jsx";
+import IndexRepoArrow from "./components/IndexRepoArrow.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import {
   Sheet,
@@ -160,13 +161,10 @@ export default function App() {
       const [data, me] = await Promise.all([listRepos(), getMe()]);
       setRepos(data);
       setUsage(me.usage || null);
-      if (data.length > 0) {
-        setSelectedRepoId((prev) =>
-          prev && data.some((r) => r.repo_id === prev) ? prev : data[0].repo_id
-        );
-      } else {
-        setSelectedRepoId(null);
-      }
+      // Always start on New Chat; only keep a previously selected repo if it is still in the list.
+      setSelectedRepoId((prev) =>
+        prev && data.some((r) => r.repo_id === prev) ? prev : null
+      );
     } catch (err) {
       const isProd = Boolean(import.meta.env.PROD);
       setApiUnavailable(true);
@@ -229,6 +227,14 @@ export default function App() {
 
   function handleSelectRepo(repoId) {
     setSelectedRepoId(repoId);
+    setActiveChunk(null);
+    setActiveCitationNumber(null);
+    setChunkError("");
+    setMobileSidebarOpen(false);
+  }
+
+  function handleNewChat() {
+    setSelectedRepoId(null);
     setActiveChunk(null);
     setActiveCitationNumber(null);
     setChunkError("");
@@ -519,6 +525,7 @@ export default function App() {
     reposLoading,
     selectedRepoId,
     onSelectRepo: handleSelectRepo,
+    onNewChat: handleNewChat,
     onIngestAndEmbed: handleIngestAndEmbed,
     onReindexRepo: handleReindexRepo,
     onRemoveRepo: handleRemoveRepo,
@@ -546,6 +553,7 @@ export default function App() {
   const chatPanel = (
     <ChatPanel
       selectedRepo={selectedRepo}
+      hasRepos={repos.length > 0}
       messages={messages}
       messagesLoading={messagesLoading}
       onAsk={handleAsk}
@@ -608,6 +616,9 @@ export default function App() {
           />
         </SheetContent>
       </Sheet>
+
+      {/* Curved dotted arrow pointing from the first New Chat card to "Index repo" */}
+      <IndexRepoArrow active={isDesktop && show.sidebar && !selectedRepo} />
     </div>
   );
 }

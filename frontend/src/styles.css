@@ -226,6 +226,25 @@ html.dark {
   animation: rf-spin-snap 0.8s linear infinite;
 }
 
+@keyframes rf-arrow-flow {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rf-dotted-arrow {
+  animation: rf-arrow-flow 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-dotted-arrow {
+    animation: none;
+  }
+}
+
 /* Shiki code panel layout & cited line highlighting */
 .shiki-container pre.shiki {
   margin: 0;

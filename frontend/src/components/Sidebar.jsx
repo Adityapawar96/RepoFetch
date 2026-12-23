@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -141,6 +142,7 @@ export default function Sidebar({
   repos,
   selectedRepoId,
   onSelectRepo,
+  onNewChat,
   onIngestAndEmbed,
   onReindexRepo,
   onRemoveRepo,
@@ -157,7 +159,8 @@ export default function Sidebar({
   onClose,
 }) {
   const [url, setUrl] = useState("");
-  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
+  const [confirmRemoveRepo, setConfirmRemoveRepo] = useState(null);
+  const [confirmReindexRepo, setConfirmReindexRepo] = useState(null);
   const urlInputId = useId();
   const statusId = useId();
   const progressValue = ingesting ? getProgressPercent(ingestStatus, embedProgress) : undefined;
@@ -226,7 +229,12 @@ export default function Sidebar({
             className="pl-6"
           />
         </div>
-        <Button type="submit" disabled={ingesting} className="w-full">
+        <Button
+          type="submit"
+          disabled={ingesting}
+          data-index-repo-btn="true"
+          className="w-full"
+        >
           {ingesting ? (
             <>
               <Loader2 className="spin-snap h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
@@ -315,11 +323,23 @@ export default function Sidebar({
           <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--rf-text-subtle)]">
             Your repos
           </h2>
-          {!reposLoading && (
-            <span className="font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
-              [{repos.length}]
-            </span>
-          )}
+          <div className="flex items-center gap-1.5">
+            {onNewChat && selectedRepoId && (
+              <button
+                type="button"
+                onClick={onNewChat}
+                className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-primary-border)] hover:text-[var(--rf-primary)]"
+                title="Start a new chat"
+              >
+                New
+              </button>
+            )}
+            {!reposLoading && (
+              <span className="font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
+                [{repos.length}]
+              </span>
+            )}
+          </div>
         </div>
 
         {reposLoading ? (
@@ -393,72 +413,43 @@ export default function Sidebar({
                   <div
                     className={cn(
                       "absolute right-1 flex items-center gap-0.5 transition-opacity duration-100 lg:right-1.5",
-                      isSelected || isReindexingThis || confirmRemoveId === repo.repo_id
+                      isSelected || isReindexingThis
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                     )}
                   >
-                    {confirmRemoveId === repo.repo_id ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setConfirmRemoveId(null);
-                            onRemoveRepo?.(repo.repo_id);
-                          }}
-                          className="min-h-11 rounded bg-[var(--rf-danger-bg)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--rf-danger-text)] cursor-pointer hover:opacity-90 lg:min-h-0"
-                        >
-                          Remove
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setConfirmRemoveId(null);
-                          }}
-                          aria-label="Cancel remove"
-                          className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:h-6 lg:w-6"
-                        >
-                          <X className="h-3.5 w-3.5" strokeWidth={1.8} />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        {onReindexRepo && (
-                          <button
-                            type="button"
-                            disabled={ingesting}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onReindexRepo(repo.repo_id);
-                            }}
-                            title={`Re-index ${repo.name}`}
-                            aria-label={`Re-index ${repo.name}`}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
-                          >
-                            <RefreshCw
-                              className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[var(--rf-primary)]")}
-                              strokeWidth={1.8}
-                            />
-                          </button>
-                        )}
-                        {onRemoveRepo && (
-                          <button
-                            type="button"
-                            disabled={ingesting}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmRemoveId(repo.repo_id);
-                            }}
-                            title={`Remove ${repo.name} from your list`}
-                            aria-label={`Remove ${repo.name} from your list`}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                          </button>
-                        )}
-                      </>
+                    {onReindexRepo && (
+                      <button
+                        type="button"
+                        disabled={ingesting}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmReindexRepo(repo);
+                        }}
+                        title={`Re-index ${repo.name}`}
+                        aria-label={`Re-index ${repo.name}`}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                      >
+                        <RefreshCw
+                          className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[var(--rf-primary)]")}
+                          strokeWidth={1.8}
+                        />
+                      </button>
+                    )}
+                    {onRemoveRepo && (
+                      <button
+                        type="button"
+                        disabled={ingesting}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmRemoveRepo(repo);
+                        }}
+                        title={`Remove ${repo.name} from your list`}
+                        aria-label={`Remove ${repo.name} from your list`}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                      </button>
                     )}
                   </div>
                 </li>
@@ -473,6 +464,33 @@ export default function Sidebar({
 
       {/* User Menu & Daily Quota */}
       <UserMenu user={user} usage={usage} onSignOut={onSignOut} />
+
+      {/* Confirmation dialog for removing a repo */}
+      <ConfirmDialog
+        open={Boolean(confirmRemoveRepo)}
+        onOpenChange={(open) => !open && setConfirmRemoveRepo(null)}
+        title={`Remove ${confirmRemoveRepo?.name || "repository"}?`}
+        description="This removes the repository from your list and permanently deletes your chat history for it."
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={() => {
+          if (confirmRemoveRepo) onRemoveRepo?.(confirmRemoveRepo.repo_id);
+        }}
+      />
+
+      {/* Confirmation dialog for re-indexing a repo */}
+      <ConfirmDialog
+        open={Boolean(confirmReindexRepo)}
+        onOpenChange={(open) => !open && setConfirmReindexRepo(null)}
+        title={`Re-index ${confirmReindexRepo?.name || "repository"}?`}
+        description="This re-clones the repository, embeds any changed chunks, and uses 1 daily repo quota. Unchanged citations stay intact."
+        confirmLabel="Re-index"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          if (confirmReindexRepo) onReindexRepo?.(confirmReindexRepo.repo_id);
+        }}
+      />
     </aside>
   );
 }

@@ -283,7 +283,10 @@ def get_single_chunk(
         ) from exc
 
     if chunk is None:
-        raise HTTPException(status_code=404, detail=f"Chunk {chunk_id} not found in repo {repo_id}.")
+        raise HTTPException(
+            status_code=404,
+            detail="This code changed since the answer was given.",
+        )
     return chunk
 
 

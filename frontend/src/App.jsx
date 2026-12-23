@@ -419,7 +419,11 @@ export default function App() {
       setActiveChunk(chunk);
     } catch (err) {
       setActiveChunk(null);
-      setChunkError(err.message);
+      setChunkError(
+        err.status === 404
+          ? "This code changed since the answer was given."
+          : err.message
+      );
     } finally {
       setChunkLoading(false);
     }

@@ -286,28 +286,42 @@ def save_repo_chunks(
             )
             repo_id = cur.fetchone()[0]
 
-            # Preserve embeddings for unchanged chunks so re-indexing skips redundant API calls.
+            # Preserve existing row IDs AND embeddings for unchanged chunks so saved citations stay valid.
             cur.execute(
                 """
-                SELECT file_path, language, symbol_name, chunk_type, start_line, end_line,
+                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line,
                        content, content_hash, embedding::text, embedding_model
                 FROM code_chunks
-                WHERE repo_id = %s AND embedding IS NOT NULL;
+                WHERE repo_id = %s
+                ORDER BY (embedding IS NOT NULL) DESC, id ASC;
                 """,
                 (repo_id,),
             )
+            existing_by_hash: dict[str, list[tuple[int, bool]]] = {}
             cached_embeddings: dict[str, tuple[str, str | None]] = {}
             for row in cur.fetchall():
-                r_fp, r_lang, r_sym, r_type, r_start, r_end, r_content, r_hash, r_emb, r_model = row
+                (
+                    r_id,
+                    r_fp,
+                    r_lang,
+                    r_sym,
+                    r_type,
+                    r_start,
+                    r_end,
+                    r_content,
+                    r_hash,
+                    r_emb,
+                    r_model,
+                ) = row
                 key = r_hash or compute_chunk_hash(
                     r_fp, r_lang or "javascript", r_sym, r_type, r_start, r_end, r_content
                 )
-                if key not in cached_embeddings and r_emb:
+                has_emb = bool(r_emb)
+                existing_by_hash.setdefault(key, []).append((r_id, has_emb))
+                if has_emb and key not in cached_embeddings:
                     cached_embeddings[key] = (r_emb, r_model)
 
-            # Replace old chunks atomically while carrying over matching embeddings.
-            cur.execute("DELETE FROM code_chunks WHERE repo_id = %s;", (repo_id,))
-
+            keep_ids: list[int] = []
             reused_count = 0
             insert_rows: list[tuple] = []
             for c in chunks:
@@ -321,6 +335,14 @@ def save_repo_chunks(
                     c["end_line"],
                     c["content"],
                 )
+                bucket = existing_by_hash.get(c_hash)
+                if bucket:
+                    kept_id, has_emb = bucket.pop(0)
+                    keep_ids.append(kept_id)
+                    if has_emb:
+                        reused_count += 1
+                    continue
+
                 cached = cached_embeddings.get(c_hash)
                 if cached is not None:
                     emb_text, emb_model = cached
@@ -344,6 +366,15 @@ def save_repo_chunks(
                     )
                 )
 
+            # Delete ONLY removed/changed rows so unchanged chunk_ids stay intact.
+            if keep_ids:
+                cur.execute(
+                    "DELETE FROM code_chunks WHERE repo_id = %s AND id <> ALL(%s);",
+                    (repo_id, keep_ids),
+                )
+            else:
+                cur.execute("DELETE FROM code_chunks WHERE repo_id = %s;", (repo_id,))
+
             if insert_rows:
                 cur.executemany(
                     """
@@ -355,7 +386,7 @@ def save_repo_chunks(
                     insert_rows,
                 )
 
-            needing_embed = len(insert_rows) - reused_count
+            needing_embed = len(chunks) - reused_count
             cur.execute(
                 """
                 UPDATE repos
@@ -366,7 +397,7 @@ def save_repo_chunks(
                 """,
                 (
                     reused_count,
-                    len(insert_rows),
+                    len(chunks),
                     "ready" if needing_embed == 0 else "embedding",
                     repo_id,
                 ),

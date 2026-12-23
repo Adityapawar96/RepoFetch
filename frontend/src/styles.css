@@ -1,41 +1,122 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "IBM Plex Sans", "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-ground: #0B0C0E;
-  --color-sidebar: #101215;
-  --color-surface: #15181C;
-  --color-surface-elevated: #1C2026;
-  --color-surface-hover: #22272E;
-  --color-code: #08090B;
-  --color-code-gutter: #0C0D10;
-  --color-primary: #10B981;
-  --color-primary-hover: #059669;
-  --color-primary-muted: rgba(16, 185, 129, 0.12);
-  --color-on-primary: #03120C;
-  --color-cite: #22D3EE;
-  --color-cite-gold: #F59E0B;
-  --color-cite-bg: rgba(34, 211, 238, 0.09);
-  --color-cite-border: rgba(34, 211, 238, 0.30);
-  --color-cite-line: rgba(34, 211, 238, 0.075);
-  --color-on-surface: #ECEFF4;
-  --color-on-surface-muted: #A4ACB9;
-  --color-on-surface-subtle: #8B94A3;
-  --color-hairline: #23272F;
-  --color-hairline-strong: #333944;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
+  --color-ground: var(--rf-ground);
+  --color-sidebar: var(--rf-sidebar);
+  --color-surface: var(--rf-surface);
+  --color-surface-elevated: var(--rf-surface-elevated);
+  --color-surface-hover: var(--rf-surface-hover);
+  --color-code: var(--rf-code);
+  --color-code-gutter: var(--rf-code-gutter);
+  --color-primary: var(--rf-primary);
+  --color-primary-hover: var(--rf-primary-hover);
+  --color-primary-muted: var(--rf-primary-muted);
+  --color-on-primary: var(--rf-on-primary);
+  --color-cite: var(--rf-cite);
+  --color-cite-gold: var(--rf-warning);
+  --color-cite-bg: var(--rf-cite-bg);
+  --color-cite-border: var(--rf-cite-border);
+  --color-cite-line: var(--rf-cite-line);
+  --color-on-surface: var(--rf-text);
+  --color-on-surface-muted: var(--rf-text-muted);
+  --color-on-surface-subtle: var(--rf-text-subtle);
+  --color-hairline: var(--rf-hairline);
+  --color-hairline-strong: var(--rf-hairline-strong);
+  --color-success: var(--rf-success);
+  --color-warning: var(--rf-warning);
+  --color-danger: var(--rf-danger);
 }
 
-:root {
+/* DEFAULT: Light Theme (crisp technical paper & studio palette) */
+:root,
+html.light {
+  color-scheme: light;
+  --rf-ground: #F8F9FB;
+  --rf-sidebar: #F1F3F6;
+  --rf-surface: #FFFFFF;
+  --rf-surface-elevated: #EAECEF;
+  --rf-surface-hover: #E2E6EC;
+  --rf-code: #F6F8FA;
+  --rf-code-gutter: #EEF1F5;
+  --rf-primary: #059669;
+  --rf-primary-hover: #047857;
+  --rf-primary-muted: rgba(5, 150, 105, 0.10);
+  --rf-primary-border: rgba(5, 150, 105, 0.30);
+  --rf-on-primary: #FFFFFF;
+  --rf-cite: #0E7490;
+  --rf-cite-bg: rgba(14, 116, 144, 0.08);
+  --rf-cite-border: rgba(14, 116, 144, 0.28);
+  --rf-cite-line: rgba(8, 145, 178, 0.10);
+  --rf-cite-bar: #0891B2;
+  --rf-cite-sweep: rgba(8, 145, 178, 0.16);
+  --rf-text: #111827;
+  --rf-text-muted: #4B5563;
+  --rf-text-subtle: #6B7280;
+  --rf-hairline: #DCE1E8;
+  --rf-hairline-strong: #C5CDD8;
+  --rf-success: #059669;
+  --rf-success-bg: rgba(5, 150, 105, 0.09);
+  --rf-success-text: #065F46;
+  --rf-warning: #B45309;
+  --rf-warning-bg: rgba(217, 119, 6, 0.10);
+  --rf-warning-text: #92400E;
+  --rf-danger: #DC2626;
+  --rf-danger-bg: rgba(220, 38, 38, 0.08);
+  --rf-danger-text: #991B1B;
+  --rf-line-num: #8C95A6;
+  --rf-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+  --rf-shadow-btn: 0 1px 2px rgba(5, 150, 105, 0.22);
+  --scrollbar-thumb: #C5CDD8;
+  --scrollbar-track: transparent;
+  accent-color: var(--rf-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Dark Theme: Obsidian Terminal */
+html.dark {
   color-scheme: dark;
-  accent-color: #10B981;
+  --rf-ground: #0B0C0E;
+  --rf-sidebar: #101215;
+  --rf-surface: #15181C;
+  --rf-surface-elevated: #1C2026;
+  --rf-surface-hover: #22272E;
+  --rf-code: #08090B;
+  --rf-code-gutter: #0C0D10;
+  --rf-primary: #10B981;
+  --rf-primary-hover: #059669;
+  --rf-primary-muted: rgba(16, 185, 129, 0.12);
+  --rf-primary-border: rgba(16, 185, 129, 0.35);
+  --rf-on-primary: #03120C;
+  --rf-cite: #22D3EE;
+  --rf-cite-bg: rgba(34, 211, 238, 0.09);
+  --rf-cite-border: rgba(34, 211, 238, 0.30);
+  --rf-cite-line: rgba(34, 211, 238, 0.075);
+  --rf-cite-bar: #22D3EE;
+  --rf-cite-sweep: rgba(34, 211, 238, 0.14);
+  --rf-text: #ECEFF4;
+  --rf-text-muted: #A4ACB9;
+  --rf-text-subtle: #8B94A3;
+  --rf-hairline: #23272F;
+  --rf-hairline-strong: #333944;
+  --rf-success: #10B981;
+  --rf-success-bg: rgba(16, 185, 129, 0.10);
+  --rf-success-text: #D1FAE5;
+  --rf-warning: #F59E0B;
+  --rf-warning-bg: rgba(245, 158, 11, 0.10);
+  --rf-warning-text: #FDE68A;
+  --rf-danger: #EF4444;
+  --rf-danger-bg: rgba(239, 68, 68, 0.10);
+  --rf-danger-text: #FCA5A5;
+  --rf-line-num: #6B7280;
+  --rf-shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.03), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+  --rf-shadow-btn: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 2px 8px -2px rgba(16, 185, 129, 0.25);
   --scrollbar-thumb: #23272F;
   --scrollbar-track: #08090B;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 @layer base {
@@ -44,22 +125,27 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: #0B0C0E;
-    color: #ECEFF4;
+    background-color: var(--rf-ground);
+    color: var(--rf-text);
     font-family: var(--font-sans);
   }
 
+  body ::selection {
+    background-color: var(--rf-primary-muted);
+    color: var(--rf-text);
+  }
+
   * {
-    border-color: #23272F;
+    border-color: var(--rf-hairline);
   }
 
   :where(button, input, textarea, a):focus-visible {
-    outline: 2px solid rgba(16, 185, 129, 0.65);
+    outline: 2px solid var(--rf-primary);
     outline-offset: 2px;
   }
 }
 
-/* Sharp Obsidian Terminal scrollbars with legacy WebKit fallback */
+/* Sharp scrollbars with legacy WebKit fallback */
 .rf-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -77,15 +163,15 @@
   }
 
   .rf-scroll::-webkit-scrollbar-thumb {
-    background-color: #23272F;
+    background-color: var(--scrollbar-thumb);
   }
 
   .rf-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: #333944;
+    background-color: var(--rf-hairline-strong);
   }
 
   .rf-scroll::-webkit-scrollbar-track {
-    background-color: #08090B;
+    background-color: var(--scrollbar-track);
   }
 }
 
@@ -111,7 +197,7 @@
   animation: rf-snap-in 0.26s cubic-bezier(0.2, 0, 0, 1) 0.08s both;
 }
 
-/* Terminal cyan citation sweep */
+/* Citation sweep */
 @keyframes rf-terminal-sweep {
   0% {
     background-position: -100% 0;
@@ -134,7 +220,7 @@
   animation: rf-spin-snap 0.8s linear infinite;
 }
 
-/* Shiki code panel layout & cyan cited line highlighting */
+/* Shiki code panel layout & cited line highlighting */
 .shiki-container pre.shiki {
   margin: 0;
   padding: 0.75rem 0;
@@ -166,8 +252,8 @@
 }
 
 .shiki-container .code-line-highlighted {
-  background-color: rgba(34, 211, 238, 0.075);
-  border-left-color: #22D3EE;
+  background-color: var(--rf-cite-line);
+  border-left-color: var(--rf-cite-bar);
 }
 
 .shiki-container .code-line-highlighted.sweep-active::after {
@@ -178,7 +264,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(34, 211, 238, 0.14) 50%,
+    var(--rf-cite-sweep) 50%,
     transparent 100%
   );
   background-size: 50% 100%;
@@ -192,13 +278,14 @@
   padding-right: 1rem;
   padding-left: 0.75rem;
   text-align: right;
-  color: #6B7280;
+  color: var(--rf-line-num);
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
 
 .shiki-container .code-line-highlighted .code-line-number {
-  color: #22D3EE;
+  color: var(--rf-cite);
+  font-weight: 600;
 }
 
 .shiki-container .code-line-content {
@@ -206,13 +293,13 @@
   flex: 1;
 }
 
-/* Styled native <progress> bar (emerald terminal) */
+/* Styled native <progress> bar */
 progress.rf-progress {
   appearance: none;
   border: 0 solid;
   overflow: clip;
   border-radius: 3px;
-  background: #23272F;
+  background: var(--rf-hairline);
   container-type: inline-size;
   --progress-bar-indeterminate-size: 35%;
   --progress-bar-indeterminate-duration: 1.3s;
@@ -223,14 +310,14 @@ progress.rf-progress::-webkit-progress-bar {
 }
 
 progress.rf-progress::-webkit-progress-value {
-  background: #10B981;
+  background: var(--rf-primary);
   border-radius: 3px;
   transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
   animation: var(--progress-bar-animation, none);
 }
 
 progress.rf-progress::-moz-progress-bar {
-  background: #10B981;
+  background: var(--rf-primary);
   border-radius: 3px;
   transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
   animation: var(--progress-bar-animation, none);
@@ -254,7 +341,7 @@ progress.rf-progress:indeterminate {
   }
 }
 
-/* Sheet slide-in/out keyframes (snappy terminal curve) */
+/* Sheet slide-in/out keyframes */
 @keyframes rf-fade-in {
   from {
     opacity: 0;
@@ -335,7 +422,6 @@ progress.rf-progress:indeterminate {
   .anim-snap-1,
   .anim-snap-2,
   .anim-snap-3,
-  .cited-line.sweep-active::after,
   .code-line-highlighted.sweep-active::after,
   .spin-snap,
   .rf-skeleton,

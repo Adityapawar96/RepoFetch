@@ -8,15 +8,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[#10B981] text-[#03120C] shadow-[0_0_0_1px_rgba(16,185,129,0.35),0_2px_8px_-2px_rgba(16,185,129,0.25)] hover:bg-[#059669]",
+          "bg-[var(--rf-primary)] text-[var(--rf-on-primary)] shadow-[var(--rf-shadow-btn)] hover:bg-[var(--rf-primary-hover)]",
         secondary:
-          "bg-[#1C2026] text-[#ECEFF4] border border-[#333944] hover:bg-[#22272E]",
+          "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)] border border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-hover)]",
         ghost:
-          "text-[#A4ACB9] hover:bg-[#15181C] hover:text-[#ECEFF4]",
+          "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface)] hover:text-[var(--rf-text)]",
         outline:
-          "border border-[#23272F] bg-[#15181C] text-[#A4ACB9] hover:border-[#333944] hover:bg-[#1C2026] hover:text-[#ECEFF4]",
+          "border border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text-muted)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]",
         destructive:
-          "bg-[#EF4444]/10 text-[#FCA5A5] border border-[#EF4444]/30 hover:bg-[#EF4444]/20",
+          "bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] border border-[var(--rf-danger)]/30 hover:opacity-90",
       },
       size: {
         default: "h-8 px-3",

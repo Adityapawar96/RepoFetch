@@ -4,7 +4,7 @@ function Skeleton({ className, ...props }) {
   return (
     <div
       aria-hidden="true"
-      className={cn("rf-skeleton animate-pulse rounded bg-[#1C2026]", className)}
+      className={cn("rf-skeleton animate-pulse rounded bg-[var(--rf-surface-elevated)]", className)}
       {...props}
     />
   );

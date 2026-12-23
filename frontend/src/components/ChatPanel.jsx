@@ -7,6 +7,8 @@ import {
   Copy,
   Info,
   Menu,
+  Moon,
+  Sun,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -50,23 +52,6 @@ function getBaseFilename(filePath) {
   return parts[parts.length - 1] || filePath;
 }
 
-function renderInlineCode(text, keyPrefix) {
-  const segments = text.split(/(`[^`]+`)/g);
-  return segments.map((seg, i) => {
-    if (seg.startsWith("`") && seg.endsWith("`") && seg.length > 2) {
-      return (
-        <code
-          key={`${keyPrefix}-code-${i}`}
-          className="rounded border border-[#23272F] bg-[#15181C] px-1.5 py-0.5 font-mono text-[12px] text-[#ECEFF4]"
-        >
-          {seg.slice(1, -1)}
-        </code>
-      );
-    }
-    return <span key={`${keyPrefix}-txt-${i}`}>{seg}</span>;
-  });
-}
-
 function findMatchingCitation(rawRef, citations, citationByRef) {
   const exact = citationByRef.get(rawRef);
   if (exact) return exact;
@@ -89,55 +74,315 @@ function findMatchingCitation(rawRef, citations, citationByRef) {
   return best;
 }
 
-function renderAnswerWithCitations(text, citations, onOpenCitation, activeChunkId) {
+function renderInlineFormatting(text, keyPrefix) {
+  // Handle inline `code`, **bold**, and *italic* safely without dangerouslySetInnerHTML.
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
+  return tokens.map((tok, i) => {
+    const key = `${keyPrefix}-${i}`;
+    if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      return (
+        <code
+          key={key}
+          className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface-elevated)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--rf-text)]"
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+      return (
+        <strong key={key} className="font-semibold text-[var(--rf-text)]">
+          {renderInlineFormatting(tok.slice(2, -2), `${key}-b`)}
+        </strong>
+      );
+    }
+    if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
+      return (
+        <em key={key} className="italic">
+          {tok.slice(1, -1)}
+        </em>
+      );
+    }
+    return <span key={key}>{tok}</span>;
+  });
+}
+
+function renderCitationChip(citation, number, activeChunkId, onOpenCitation, flushRight, key) {
+  const isActive = activeChunkId === citation.chunk_id;
+  return (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onOpenCitation(citation, number)}
+      title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
+      aria-label={`View citation ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
+      className={cn(
+        "ml-1 inline-flex h-[18px] min-w-[18px] align-middle items-center justify-center rounded border px-1 font-mono text-[10.5px] font-semibold leading-none tabular-nums transition-[background-color,border-color,color,transform] duration-100 active:scale-95 cursor-pointer",
+        flushRight ? "mr-0" : "mr-1",
+        isActive
+          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)]"
+          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text-muted)] hover:border-[var(--rf-cite-border)] hover:text-[var(--rf-cite)]"
+      )}
+    >
+      {number}
+    </button>
+  );
+}
+
+function renderInlineWithCitations(text, citations, citationByRef, onOpenCitation, activeChunkId, keyPrefix) {
   if (!citations || citations.length === 0) {
-    return renderInlineCode(text, "plain");
+    return renderInlineFormatting(text, keyPrefix);
   }
 
-  const citationByRef = new Map();
-  citations.forEach((c, idx) => {
-    const key = `${c.file_path}:${c.start_line}-${c.end_line}`;
-    if (!citationByRef.has(key)) {
-      citationByRef.set(key, { citation: c, number: idx + 1 });
-    }
-  });
-
-  const parts = text.split(/(\[[^\[\]]+:\d+-\d+\])/g);
+  const parts = text.split(/(\[[^\[\]]+:\d+-\d+(?:\s*,\s*[^\[\]]+:\d+-\d+)*\])/g);
   return parts.map((part, idx) => {
-    const match = part.match(/^\[([^\[\]]+:\d+-\d+)\]$/);
+    const match = part.match(/^\[([^\[\]]+:\d+-\d+(?:\s*,\s*[^\[\]]+:\d+-\d+)*)\]$/);
     if (!match) {
-      return <span key={`p-${idx}`}>{renderInlineCode(part, `p-${idx}`)}</span>;
+      return (
+        <span key={`${keyPrefix}-p-${idx}`}>
+          {renderInlineFormatting(part, `${keyPrefix}-p-${idx}`)}
+        </span>
+      );
     }
 
-    const entry = findMatchingCitation(match[1], citations, citationByRef);
-    if (!entry) {
-      return <span key={`u-${idx}`}>{part}</span>;
-    }
-
-    const { citation, number } = entry;
-    const isActive = activeChunkId === citation.chunk_id;
+    const refs = match[1].split(/\s*,\s*/).filter(Boolean);
     const nextPart = parts[idx + 1] || "";
     const flushRight = /^[.,;:!?\)]/.test(nextPart);
 
+    const resolved = refs.map((ref) => ({
+      ref,
+      entry: findMatchingCitation(ref, citations, citationByRef),
+    }));
+
+    if (resolved.every((r) => !r.entry)) {
+      return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
+    }
+
     return (
-      <button
-        key={`c-${idx}`}
-        type="button"
-        onClick={() => onOpenCitation(citation, number)}
-        title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
-        aria-label={`View citation ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
-        className={cn(
-          "ml-1 inline-flex h-[18px] min-w-[18px] align-middle items-center justify-center rounded border px-1 font-mono text-[10.5px] font-semibold leading-none tabular-nums transition-[background-color,border-color,color,transform] duration-100 active:scale-95 cursor-pointer",
-          flushRight ? "mr-0" : "mr-1",
-          isActive
-            ? "border-[rgba(34,211,238,0.45)] bg-[rgba(34,211,238,0.12)] text-[#22D3EE]"
-            : "border-[#333944] bg-[#15181C] text-[#A4ACB9] hover:border-[rgba(34,211,238,0.35)] hover:text-[#22D3EE]"
-        )}
-      >
-        {number}
-      </button>
+      <span key={`${keyPrefix}-cg-${idx}`}>
+        {resolved.map((r, rIdx) => {
+          const isLast = rIdx === resolved.length - 1;
+          if (!r.entry) {
+            return <span key={`${keyPrefix}-ur-${idx}-${rIdx}`}> [{r.ref}]</span>;
+          }
+          return renderCitationChip(
+            r.entry.citation,
+            r.entry.number,
+            activeChunkId,
+            onOpenCitation,
+            isLast ? flushRight : false,
+            `${keyPrefix}-c-${idx}-${rIdx}`
+          );
+        })}
+      </span>
     );
   });
+}
+
+function parseMarkdownBlocks(text) {
+  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+  const blocks = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Skip blank lines
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block ```lang
+    const fenceMatch = line.match(/^```(\w*)\s*$/);
+    if (fenceMatch) {
+      const lang = fenceMatch[1] || "";
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].startsWith("```")) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      blocks.push({ type: "code", lang, content: codeLines.join("\n") });
+      continue;
+    }
+
+    // Heading (#, ##, ###)
+    const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
+    if (headingMatch) {
+      blocks.push({
+        type: "heading",
+        level: headingMatch[1].length,
+        content: headingMatch[2].trim(),
+      });
+      i += 1;
+      continue;
+    }
+
+    // Unordered bullet list (- or * or •), tolerating blank lines between items
+    if (/^\s*[-*•]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length) {
+        if (/^\s*[-*•]\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*[-*•]\s+/, ""));
+          i += 1;
+        } else if (!lines[i].trim() && i + 1 < lines.length && /^\s*[-*•]\s+/.test(lines[i + 1])) {
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      blocks.push({ type: "ul", items });
+      continue;
+    }
+
+    // Ordered numbered list (1. 2. ...), tolerating blank lines between items
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length) {
+        if (/^\s*\d+[.)]\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ""));
+          i += 1;
+        } else if (!lines[i].trim() && i + 1 < lines.length && /^\s*\d+[.)]\s+/.test(lines[i + 1])) {
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      blocks.push({ type: "ol", items });
+      continue;
+    }
+
+    // Paragraph (collect consecutive plain lines)
+    const paraLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^```/.test(lines[i]) &&
+      !/^#{1,4}\s+/.test(lines[i]) &&
+      !/^\s*[-*•]\s+/.test(lines[i]) &&
+      !/^\s*\d+[.)]\s+/.test(lines[i])
+    ) {
+      paraLines.push(lines[i]);
+      i += 1;
+    }
+    blocks.push({ type: "p", content: paraLines.join(" ") });
+  }
+
+  return blocks;
+}
+
+function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
+  const citationByRef = useMemo(() => {
+    const map = new Map();
+    (citations || []).forEach((c, idx) => {
+      const key = `${c.file_path}:${c.start_line}-${c.end_line}`;
+      if (!map.has(key)) {
+        map.set(key, { citation: c, number: idx + 1 });
+      }
+    });
+    return map;
+  }, [citations]);
+
+  const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
+
+  return (
+    <div className="space-y-3 text-[13.5px] leading-relaxed text-[var(--rf-text)]">
+      {blocks.map((block, idx) => {
+        if (block.type === "heading") {
+          return (
+            <h4
+              key={`h-${idx}`}
+              className="pt-1 font-sans text-[13px] font-semibold text-[var(--rf-text)]"
+            >
+              {renderInlineWithCitations(
+                block.content,
+                citations,
+                citationByRef,
+                onOpenCitation,
+                activeChunkId,
+                `h-${idx}`
+              )}
+            </h4>
+          );
+        }
+
+        if (block.type === "code") {
+          return (
+            <pre
+              key={`cb-${idx}`}
+              className="rf-scroll overflow-x-auto rounded border border-[var(--rf-hairline)] bg-[var(--rf-code)] p-3 font-mono text-[12px] leading-relaxed text-[var(--rf-text)]"
+            >
+              <code>{block.content}</code>
+            </pre>
+          );
+        }
+
+        if (block.type === "ul") {
+          return (
+            <ul key={`ul-${idx}`} className="space-y-2 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3">
+              {block.items.map((item, i) => (
+                <li key={`li-${idx}-${i}`} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--rf-text-muted)]">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 h-1.5 w-1.5 shrink-0 bg-[var(--rf-primary)]"
+                  />
+                  <span className="min-w-0 flex-1 break-words">
+                    {renderInlineWithCitations(
+                      item,
+                      citations,
+                      citationByRef,
+                      onOpenCitation,
+                      activeChunkId,
+                      `ul-${idx}-${i}`
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+
+        if (block.type === "ol") {
+          return (
+            <ol key={`ol-${idx}`} className="space-y-2 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3">
+              {block.items.map((item, i) => (
+                <li key={`oli-${idx}-${i}`} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--rf-text-muted)]">
+                  <span className="mt-0.5 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--rf-cite)]">
+                    {String(i + 1).padStart(2, "0")}.
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {renderInlineWithCitations(
+                      item,
+                      citations,
+                      citationByRef,
+                      onOpenCitation,
+                      activeChunkId,
+                      `ol-${idx}-${i}`
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          );
+        }
+
+        return (
+          <p key={`p-${idx}`} className="break-words">
+            {renderInlineWithCitations(
+              block.content,
+              citations,
+              citationByRef,
+              onOpenCitation,
+              activeChunkId,
+              `p-${idx}`
+            )}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
@@ -162,10 +407,10 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
   if (msg.isError) {
     return (
       <article
-        className="flex items-start gap-2.5 rounded border border-[#EF4444]/35 bg-[#EF4444]/10 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-[#FCA5A5]"
+        className="flex items-start gap-2.5 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-3.5 py-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
         role="alert"
       >
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" strokeWidth={1.8} aria-hidden="true" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
         <div className="min-w-0 flex-1 break-words">{msg.text}</div>
       </article>
     );
@@ -173,32 +418,31 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
 
   return (
     <article className="space-y-4">
-      <div className="flex items-center gap-2 border-b border-[#23272F] pb-1.5">
-        <span className="h-2 w-2 bg-[#10B981]" aria-hidden="true" />
-        <span className="font-mono text-[11.5px] font-semibold uppercase tracking-wider text-[#ECEFF4]">
+      <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)] pb-1.5">
+        <span className="h-2 w-2 bg-[var(--rf-primary)]" aria-hidden="true" />
+        <span className="font-mono text-[11.5px] font-semibold uppercase tracking-wider text-[var(--rf-text)]">
           Answer
         </span>
         {uniqueCitations.length > 0 && (
-          <span className="font-mono text-[11px] text-[#8B94A3] tabular-nums">
+          <span className="font-mono text-[11px] tabular-nums text-[var(--rf-text-subtle)]">
             · {uniqueCitations.length} verified citation{uniqueCitations.length === 1 ? "" : "s"}
           </span>
         )}
       </div>
 
-      <div
-        className={cn(
-          "text-[13.5px] leading-relaxed text-[#ECEFF4]/95 whitespace-pre-wrap break-words",
-          msg.found === false &&
-            "flex items-start gap-2.5 rounded border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3.5 py-2.5 text-[#FDE68A]"
-        )}
-      >
-        {msg.found === false && (
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" strokeWidth={1.8} aria-hidden="true" />
-        )}
-        <div className="min-w-0 flex-1">
-          {renderAnswerWithCitations(msg.text, msg.citations, onOpenCitation, activeChunkId)}
+      {msg.found === false ? (
+        <div className="flex items-start gap-2.5 rounded border border-[var(--rf-warning)]/30 bg-[var(--rf-warning-bg)] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--rf-warning-text)]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.8} aria-hidden="true" />
+          <div className="min-w-0 flex-1 break-words">{msg.text}</div>
         </div>
-      </div>
+      ) : (
+        <StructuredAnswer
+          text={msg.text}
+          citations={msg.citations}
+          onOpenCitation={onOpenCitation}
+          activeChunkId={activeChunkId}
+        />
+      )}
 
       {/* Clickable Citation Cards */}
       {uniqueCitations.length > 0 && (
@@ -214,8 +458,8 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                 className={cn(
                   "rounded border p-2.5 text-left transition-[background-color,border-color,transform] duration-100 active:scale-[0.99] cursor-pointer",
                   isSelected
-                    ? "border-[rgba(34,211,238,0.40)] bg-[#1C2026] shadow-[0_1px_0_0_rgba(255,255,255,0.03),0_8px_24px_-8px_rgba(0,0,0,0.6)]"
-                    : "border-[#23272F] bg-[#15181C] hover:border-[#333944] hover:bg-[#1C2026]"
+                    ? "border-[var(--rf-cite-border)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]"
+                    : "border-[var(--rf-hairline)] bg-[var(--rf-surface)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)]"
                 )}
               >
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -224,8 +468,8 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                       className={cn(
                         "rounded border px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
                         isSelected
-                          ? "border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.10)] text-[#22D3EE]"
-                          : "border-[#333944] bg-[#101215] text-[#A4ACB9]"
+                          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)]"
+                          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-sidebar)] text-[var(--rf-text-muted)]"
                       )}
                     >
                       {number}
@@ -233,7 +477,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                     <span
                       className={cn(
                         "truncate",
-                        isSelected ? "text-[#ECEFF4]" : "text-[#A4ACB9]"
+                        isSelected ? "text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
                       )}
                     >
                       {getBaseFilename(citation.file_path)}
@@ -242,7 +486,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                   <span
                     className={cn(
                       "shrink-0 font-mono text-[10.5px] tabular-nums",
-                      isSelected ? "text-[#22D3EE]" : "text-[#8B94A3]"
+                      isSelected ? "text-[var(--rf-cite)]" : "text-[var(--rf-text-subtle)]"
                     )}
                   >
                     L{citation.start_line}–{citation.end_line}
@@ -251,7 +495,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                 <div
                   className={cn(
                     "truncate font-mono text-[11px]",
-                    isSelected ? "text-[#A4ACB9]" : "text-[#8B94A3]"
+                    isSelected ? "text-[var(--rf-text-muted)]" : "text-[var(--rf-text-subtle)]"
                   )}
                 >
                   {citation.file_path}
@@ -263,17 +507,17 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
       )}
 
       {/* Action Row */}
-      <div className="flex items-center justify-between gap-2 border-t border-[#23272F] pt-2">
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--rf-hairline)] pt-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleCopyAnswer}
             title={copied ? "Copied answer" : "Copy answer"}
             aria-label={copied ? "Copied answer" : "Copy answer"}
-            className="inline-flex items-center gap-1.5 rounded border border-[#23272F] bg-[#15181C] px-2 py-1 font-mono text-[11px] text-[#A4ACB9] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#1C2026] hover:text-[#ECEFF4]"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-2 py-1 font-mono text-[11px] text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]"
           >
             {copied ? (
-              <Check className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
+              <Check className="h-3 w-3 text-[var(--rf-primary)]" strokeWidth={2} />
             ) : (
               <Copy className="h-3 w-3" strokeWidth={1.8} />
             )}
@@ -286,7 +530,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
               onClick={() =>
                 onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number)
               }
-              className="inline-flex items-center gap-1.5 rounded border border-[#23272F] bg-[#15181C] px-2 py-1 font-mono text-[11px] text-[#A4ACB9] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#1C2026] hover:text-[#ECEFF4]"
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-2 py-1 font-mono text-[11px] text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]"
             >
               <Code2 className="h-3 w-3" strokeWidth={1.8} />
               <span>Open code</span>
@@ -295,7 +539,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
         </div>
 
         {msg.model && (
-          <span className="rounded border border-[#23272F] bg-[#101215] px-2 py-0.5 font-mono text-[10.5px] text-[#8B94A3]">
+          <span className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--rf-text-subtle)]">
             {msg.model}
           </span>
         )}
@@ -317,6 +561,8 @@ export default function ChatPanel({
   onToggleCodePanel,
   codePanelOpen = false,
   hasActiveChunk = false,
+  isDark = false,
+  onToggleTheme,
 }) {
   const [question, setQuestion] = useState("");
   const inputId = useId();
@@ -335,9 +581,9 @@ export default function ChatPanel({
   }
 
   return (
-    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[#0B0C0E]">
+    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
       {/* Active Repo Header */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#23272F] bg-[#101215]/60 px-4 lg:px-5">
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-4 lg:px-5">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <Button
@@ -350,11 +596,11 @@ export default function ChatPanel({
               <Menu className="h-3.5 w-3.5" strokeWidth={1.8} />
             </Button>
           )}
-          <span className="hidden font-mono text-[11px] text-[#10B981] sm:inline">
+          <span className="hidden font-mono text-[11px] text-[var(--rf-primary)] sm:inline">
             repo://
           </span>
           <h2
-            className="truncate font-mono text-[14px] font-semibold text-[#ECEFF4]"
+            className="truncate font-mono text-[14px] font-semibold text-[var(--rf-text)]"
             title={
               selectedRepo
                 ? `${selectedRepo.owner}/${selectedRepo.name}`
@@ -364,13 +610,29 @@ export default function ChatPanel({
             {selectedRepo ? selectedRepo.name : "RepoFetch"}
           </h2>
           {selectedRepo && (
-            <span className="hidden rounded border border-[#23272F] bg-[#15181C] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[#8B94A3] sm:inline">
+            <span className="hidden rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[var(--rf-text-subtle)] sm:inline">
               {selectedRepo.chunk_count} chunks
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
+          {onToggleTheme && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={onToggleTheme}
+              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {isDark ? (
+                <Sun className="h-3.5 w-3.5" strokeWidth={1.8} />
+              ) : (
+                <Moon className="h-3.5 w-3.5" strokeWidth={1.8} />
+              )}
+            </Button>
+          )}
+
           {selectedRepo && messages.length > 0 && onClearChat && (
             <Button
               variant="outline"
@@ -390,7 +652,7 @@ export default function ChatPanel({
               onClick={onToggleCodePanel}
               aria-label={codePanelOpen ? "Hide code panel" : "Show code panel"}
               className={cn(
-                hasActiveChunk && !codePanelOpen && "border-[rgba(34,211,238,0.4)] text-[#22D3EE]",
+                hasActiveChunk && !codePanelOpen && "border-[var(--rf-cite-border)] text-[var(--rf-cite)]",
                 codePanelOpen && "lg:hidden"
               )}
             >
@@ -406,10 +668,10 @@ export default function ChatPanel({
               rel="noreferrer"
               aria-label="Open repository on GitHub"
               title={`Open ${selectedRepo.owner}/${selectedRepo.name} on GitHub`}
-              className="inline-flex h-7 items-center gap-1.5 rounded border border-[#23272F] bg-[#15181C] px-2.5 font-mono text-[11.5px] text-[#A4ACB9] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.98] hover:border-[#333944] hover:bg-[#1C2026] hover:text-[#ECEFF4]"
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-2.5 font-mono text-[11.5px] text-[var(--rf-text-muted)] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.98] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]"
             >
               <span>GitHub</span>
-              <ArrowUpRight className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
+              <ArrowUpRight className="h-3 w-3 text-[var(--rf-primary)]" strokeWidth={2} />
             </a>
           )}
         </div>
@@ -422,32 +684,32 @@ export default function ChatPanel({
       >
         {!selectedRepo ? (
           <div className="mx-auto flex h-full max-w-lg flex-col items-center justify-center py-8 text-center">
-            <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded border border-[#10B981]/35 bg-[rgba(16,185,129,0.10)] text-[#10B981]">
+            <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
               <Terminal className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
             </span>
-            <h3 className="font-mono text-base font-semibold text-[#ECEFF4]">
+            <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
               Welcome to RepoFetch
             </h3>
-            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#A4ACB9]">
+            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[var(--rf-text-muted)]">
               Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations.
             </p>
             <div className="mt-6 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-3">
               {[
                 { step: "01", title: "Paste a URL", desc: "Public GitHub repo in any language" },
-                { step: "02", title: "Ask anything", desc: "Answers come only from indexed code" },
-                { step: "03", title: "Inspect lines", desc: "Click cyan chips to open the source" },
+                { step: "02", title: "Ask anything", desc: "Structured answers from indexed code" },
+                { step: "03", title: "Inspect lines", desc: "Click citation chips to open the source" },
               ].map((item) => (
                 <div
                   key={item.step}
-                  className="rounded border border-[#23272F] bg-[#101215] p-3"
+                  className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]"
                 >
-                  <div className="font-mono text-[10.5px] font-semibold text-[#10B981]">
+                  <div className="font-mono text-[10.5px] font-semibold text-[var(--rf-primary)]">
                     {item.step}
                   </div>
-                  <div className="mt-1 font-mono text-[12px] font-medium text-[#ECEFF4]">
+                  <div className="mt-1 font-mono text-[12px] font-medium text-[var(--rf-text)]">
                     {item.title}
                   </div>
-                  <div className="mt-0.5 text-[11px] leading-relaxed text-[#8B94A3]">
+                  <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--rf-text-subtle)]">
                     {item.desc}
                   </div>
                 </div>
@@ -468,11 +730,11 @@ export default function ChatPanel({
           </div>
         ) : messages.length === 0 ? (
           <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">
-            <h3 className="font-mono text-base font-semibold text-[#ECEFF4]">
-              <span className="text-[#10B981]">$</span> query {selectedRepo.name}
+            <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
+              <span className="text-[var(--rf-primary)]">$</span> query {selectedRepo.name}
             </h3>
-            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#A4ACB9]">
-              Every answer cites exact lines from indexed code. Select any cyan badge to inspect the highlighted source.
+            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[var(--rf-text-muted)]">
+              Answers are structured with clear bullets and cite exact lines from indexed code.
             </p>
 
             <div className="mt-6 grid w-full gap-2">
@@ -482,13 +744,13 @@ export default function ChatPanel({
                   type="button"
                   onClick={() => onAsk(sample)}
                   disabled={asking}
-                  className="group flex items-center justify-between gap-3 rounded border border-[#23272F] bg-[#15181C] px-3.5 py-2.5 text-left font-mono text-[12px] text-[#A4ACB9] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.99] cursor-pointer hover:border-[#10B981]/45 hover:bg-[#1C2026] hover:text-[#ECEFF4] disabled:opacity-50"
+                  className="group flex items-center justify-between gap-3 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3.5 py-2.5 text-left font-mono text-[12px] text-[var(--rf-text-muted)] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.99] cursor-pointer hover:border-[var(--rf-primary-border)] hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] disabled:opacity-50"
                 >
                   <span className="truncate sm:whitespace-normal">
-                    <span className="mr-2 text-[#10B981]">&gt;</span>
+                    <span className="mr-2 text-[var(--rf-primary)]">&gt;</span>
                     {sample}
                   </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B94A3] transition-colors duration-100 group-hover:text-[#10B981]" strokeWidth={1.8} />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--rf-text-subtle)] transition-colors duration-100 group-hover:text-[var(--rf-primary)]" strokeWidth={1.8} />
                 </button>
               ))}
             </div>
@@ -498,8 +760,8 @@ export default function ChatPanel({
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded border border-[#333944] bg-[#1C2026] px-3.5 py-2.5 text-[13.5px] text-[#ECEFF4] shadow-[0_1px_0_0_rgba(255,255,255,0.03),0_8px_24px_-8px_rgba(0,0,0,0.6)] break-words">
-                    <span className="mr-2 font-mono text-[11px] text-[#10B981]">&gt;</span>
+                  <div className="max-w-[85%] rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3.5 py-2.5 text-[13.5px] text-[var(--rf-text)] shadow-[var(--rf-shadow-card)] break-words">
+                    <span className="mr-2 font-mono text-[11px] text-[var(--rf-primary)]">&gt;</span>
                     {msg.text}
                   </div>
                 </div>
@@ -519,7 +781,7 @@ export default function ChatPanel({
                 role="status"
                 aria-label="Generating answer"
               >
-                <p className="font-mono text-[11px] text-[#10B981]">
+                <p className="font-mono text-[11px] text-[var(--rf-primary)]">
                   &gt; searching indexed chunks...
                 </p>
                 <div className="space-y-2">
@@ -538,12 +800,12 @@ export default function ChatPanel({
       {/* Bottom Composer */}
       <form
         onSubmit={handleSubmit}
-        className="shrink-0 border-t border-[#23272F] bg-[#101215]/50 p-3.5"
+        className="shrink-0 border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3.5"
       >
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded border border-[#333944] bg-[#08090B] px-3 py-1.5 transition-[border-color] duration-100 focus-within:border-[#10B981]">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3 py-1.5 transition-[border-color] duration-100 focus-within:border-[var(--rf-primary)]">
           <span
             aria-hidden="true"
-            className="select-none font-mono text-[12px] text-[#10B981]"
+            className="select-none font-mono text-[12px] text-[var(--rf-primary)]"
           >
             &gt;_
           </span>
@@ -560,9 +822,9 @@ export default function ChatPanel({
             onChange={(e) => setQuestion(e.target.value)}
             disabled={!selectedRepo || asking}
             required
-            className="h-7 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-[#ECEFF4] placeholder:text-[#8B94A3] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-7 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-subtle)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <kbd className="hidden rounded border border-[#23272F] bg-[#15181C] px-1.5 py-0.5 font-mono text-[10px] text-[#8B94A3] sm:inline">
+          <kbd className="hidden rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--rf-text-subtle)] sm:inline">
             ↵
           </kbd>
           <Button

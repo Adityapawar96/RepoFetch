@@ -25,9 +25,11 @@ import {
   SheetTitle,
 } from "./components/ui/sheet.jsx";
 import { authClient, clearCachedToken } from "./lib/auth.js";
+import { useTheme } from "./lib/theme.js";
 import { cn } from "./lib/utils.js";
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const { data: sessionData, isPending: sessionPending, refetch: refetchSession } =
     authClient.useSession();
   const user = sessionData?.user || null;
@@ -442,12 +444,12 @@ export default function App() {
   // Session restoration splash (prevents login screen flash on refresh).
   if (sessionPending) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[#0B0C0E] text-[#ECEFF4]">
-        <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#10B981]/40 bg-[rgba(16,185,129,0.12)] text-[#10B981]">
+      <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[var(--rf-ground)] text-[var(--rf-text)]">
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
           <Terminal className="h-4 w-4" strokeWidth={2.2} />
         </span>
-        <div className="flex items-center gap-2 font-mono text-xs text-[#8B94A3]">
-          <Loader2 className="spin-snap h-3.5 w-3.5 text-[#10B981]" />
+        <div className="flex items-center gap-2 font-mono text-xs text-[var(--rf-text-subtle)]">
+          <Loader2 className="spin-snap h-3.5 w-3.5 text-[var(--rf-primary)]" />
           <span>Restoring session</span>
         </div>
       </div>
@@ -455,7 +457,13 @@ export default function App() {
   }
 
   if (!user) {
-    return <AuthScreen onAuthenticated={() => refetchSession?.()} />;
+    return (
+      <AuthScreen
+        onAuthenticated={() => refetchSession?.()}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   const sidebarProps = {
@@ -483,12 +491,13 @@ export default function App() {
     onClose: handleCloseCodePanel,
     repoUrl: selectedRepo?.url,
     citationNumber: activeCitationNumber,
+    isDark,
   };
 
   return (
     <div
       className={cn(
-        "grid h-dvh w-full overflow-hidden bg-[#0B0C0E] text-[#ECEFF4]",
+        "grid h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]",
         "grid-cols-1",
         codePanelOpen
           ? "lg:grid-cols-[276px_minmax(0,1fr)_minmax(380px,40%)]"
@@ -496,7 +505,7 @@ export default function App() {
       )}
     >
       {/* Desktop Sidebar */}
-      <div className="hidden min-h-0 border-r border-[#23272F] lg:block">
+      <div className="hidden min-h-0 border-r border-[var(--rf-hairline)] lg:block">
         <Sidebar {...sidebarProps} />
       </div>
 
@@ -514,11 +523,13 @@ export default function App() {
         onToggleCodePanel={handleToggleCodePanel}
         codePanelOpen={codePanelOpen}
         hasActiveChunk={Boolean(activeChunk)}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
       />
 
       {/* Desktop Code Panel */}
       {codePanelOpen && (
-        <div className="hidden min-h-0 border-l border-[#23272F] lg:block">
+        <div className="hidden min-h-0 border-l border-[var(--rf-hairline)] lg:block">
           <CodeViewer {...codeViewerProps} />
         </div>
       )}

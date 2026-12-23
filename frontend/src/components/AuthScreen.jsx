@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { AlertCircle, Loader2, Terminal } from "lucide-react";
+import { AlertCircle, Loader2, Moon, Sun, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient, clearCachedToken } from "@/lib/auth";
@@ -24,7 +24,7 @@ function GitHubIcon() {
   );
 }
 
-export default function AuthScreen({ onAuthenticated }) {
+export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTheme }) {
   const [mode, setMode] = useState("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -87,14 +87,7 @@ export default function AuthScreen({ onAuthenticated }) {
         callbackURL: window.location.origin,
       });
       if (result?.error) {
-        if (provider === "github") {
-          setError(
-            result.error.message ||
-              "GitHub sign-in needs OAuth app keys configured in Neon Auth."
-          );
-        } else {
-          setError(result.error.message || `Could not start ${provider} sign-in.`);
-        }
+        setError(result.error.message || `Could not start ${provider} sign-in.`);
       }
     } catch (err) {
       setError(err?.message || `Could not start ${provider} sign-in.`);
@@ -106,35 +99,52 @@ export default function AuthScreen({ onAuthenticated }) {
   const busy = pending || Boolean(socialPending);
 
   return (
-    <div className="flex min-h-dvh w-full items-center justify-center bg-[#0B0C0E] px-4 py-10 text-[#ECEFF4]">
-      <div className="anim-snap-1 w-full max-w-[400px] rounded-md border border-[#23272F] bg-[#101215] shadow-[0_1px_0_0_rgba(255,255,255,0.03),0_16px_40px_-16px_rgba(0,0,0,0.8)]">
+    <div className="relative flex min-h-dvh w-full items-center justify-center bg-[var(--rf-ground)] px-4 py-10 text-[var(--rf-text)]">
+      {onToggleTheme && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={onToggleTheme}
+          title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+          className="fixed top-4 right-4"
+        >
+          {isDark ? (
+            <Sun className="h-3.5 w-3.5" strokeWidth={1.8} />
+          ) : (
+            <Moon className="h-3.5 w-3.5" strokeWidth={1.8} />
+          )}
+        </Button>
+      )}
+
+      <div className="anim-snap-1 w-full max-w-[400px] rounded-md border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]">
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-[#23272F] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--rf-hairline)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#10B981]/40 bg-[rgba(16,185,129,0.12)] text-[#10B981]">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
               <Terminal className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
             </span>
-            <span className="font-mono text-[14px] font-semibold text-[#ECEFF4]">
+            <span className="font-mono text-[14px] font-semibold text-[var(--rf-text)]">
               RepoFetch
             </span>
           </div>
-          <span className="rounded border border-[#10B981]/30 bg-[rgba(16,185,129,0.12)] px-1.5 py-0.5 font-mono text-[10px] text-[#10B981]">
+          <span className="rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--rf-primary)]">
             AUTH
           </span>
         </div>
 
         <div className="space-y-4 p-5">
           <div>
-            <h1 className="font-mono text-[15px] font-semibold text-[#ECEFF4]">
+            <h1 className="font-mono text-[15px] font-semibold text-[var(--rf-text)]">
               {mode === "signin" ? "Sign in to your workspace" : "Create your account"}
             </h1>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[#A4ACB9]">
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--rf-text-muted)]">
               Your indexed repositories and chat history stay private to your account.
             </p>
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1 rounded border border-[#23272F] bg-[#08090B] p-1">
+          <div className="grid grid-cols-2 gap-1 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] p-1">
             <button
               type="button"
               onClick={() => {
@@ -144,8 +154,8 @@ export default function AuthScreen({ onAuthenticated }) {
               className={cn(
                 "rounded py-1.5 font-mono text-[11.5px] font-medium transition-colors duration-100 cursor-pointer",
                 mode === "signin"
-                  ? "bg-[#1C2026] text-[#ECEFF4]"
-                  : "text-[#8B94A3] hover:text-[#ECEFF4]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
+                  : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
               )}
             >
               Sign in
@@ -159,8 +169,8 @@ export default function AuthScreen({ onAuthenticated }) {
               className={cn(
                 "rounded py-1.5 font-mono text-[11.5px] font-medium transition-colors duration-100 cursor-pointer",
                 mode === "signup"
-                  ? "bg-[#1C2026] text-[#ECEFF4]"
-                  : "text-[#8B94A3] hover:text-[#ECEFF4]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
+                  : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
               )}
             >
               Sign up
@@ -173,7 +183,7 @@ export default function AuthScreen({ onAuthenticated }) {
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("google")}
-              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[#ECEFF4]"
+              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[var(--rf-text)]"
             >
               {socialPending === "google" ? (
                 <Loader2 className="spin-snap h-3.5 w-3.5" />
@@ -186,7 +196,7 @@ export default function AuthScreen({ onAuthenticated }) {
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("github")}
-              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[#ECEFF4]"
+              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[var(--rf-text)]"
             >
               {socialPending === "github" ? (
                 <Loader2 className="spin-snap h-3.5 w-3.5" />
@@ -197,18 +207,18 @@ export default function AuthScreen({ onAuthenticated }) {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-widest text-[#8B94A3]">
-            <span className="h-px flex-1 bg-[#23272F]" />
+          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-widest text-[var(--rf-text-subtle)]">
+            <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
             <span>or email</span>
-            <span className="h-px flex-1 bg-[#23272F]" />
+            <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
           </div>
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded border border-[#EF4444]/35 bg-[#EF4444]/10 p-2.5 font-mono text-[11px] leading-relaxed text-[#FCA5A5]"
+              className="flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rf-danger-text)]"
               role="alert"
             >
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EF4444]" strokeWidth={1.8} />
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
               <span className="break-words">{error}</span>
             </div>
           )}
@@ -217,7 +227,7 @@ export default function AuthScreen({ onAuthenticated }) {
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === "signup" && (
               <div className="space-y-1">
-                <label htmlFor={nameId} className="block font-mono text-[11px] text-[#A4ACB9]">
+                <label htmlFor={nameId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
                   Name
                 </label>
                 <Input
@@ -234,7 +244,7 @@ export default function AuthScreen({ onAuthenticated }) {
             )}
 
             <div className="space-y-1">
-              <label htmlFor={emailId} className="block font-mono text-[11px] text-[#A4ACB9]">
+              <label htmlFor={emailId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
                 Email
               </label>
               <Input
@@ -251,7 +261,7 @@ export default function AuthScreen({ onAuthenticated }) {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={passwordId} className="block font-mono text-[11px] text-[#A4ACB9]">
+              <label htmlFor={passwordId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
                 Password
               </label>
               <Input
@@ -281,7 +291,7 @@ export default function AuthScreen({ onAuthenticated }) {
           </form>
         </div>
 
-        <div className="border-t border-[#23272F] bg-[#08090B]/60 px-5 py-3 text-center font-mono text-[10.5px] text-[#8B94A3]">
+        <div className="border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-5 py-3 text-center font-mono text-[10.5px] text-[var(--rf-text-subtle)]">
           Secured by Neon Auth · Per-user Postgres RLS
         </div>
       </div>

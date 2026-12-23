@@ -54,12 +54,12 @@ function IndexingSummary({ repo }) {
   if (!hasInfo) return null;
 
   return (
-    <section className="shrink-0 space-y-2.5 border-t border-[#23272F] bg-[#08090B]/70 p-3">
+    <section className="shrink-0 space-y-2.5 border-t border-[var(--rf-hairline)] bg-[var(--rf-code)]/80 p-3">
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[10.5px] uppercase tracking-widest text-[#8B94A3]">
+        <span className="font-mono text-[10.5px] uppercase tracking-widest text-[var(--rf-text-subtle)]">
           Index summary
         </span>
-        <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[#10B981]">
+        <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[var(--rf-primary)]">
           {repo.file_count} files
         </span>
       </div>
@@ -70,15 +70,15 @@ function IndexingSummary({ repo }) {
             <span
               key={lang}
               className={cn(
-                "rounded border border-[#23272F] bg-[#15181C] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums",
-                i === 0 ? "text-[#ECEFF4]" : "text-[#A4ACB9]"
+                "rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums",
+                i === 0 ? "text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
               )}
             >
               {lang} {count}
             </span>
           ))}
           {languages.length > 8 && (
-            <span className="px-1 py-0.5 font-mono text-[10.5px] tabular-nums text-[#8B94A3]">
+            <span className="px-1 py-0.5 font-mono text-[10.5px] tabular-nums text-[var(--rf-text-subtle)]">
               +{languages.length - 8}
             </span>
           )}
@@ -91,29 +91,29 @@ function IndexingSummary({ repo }) {
             type="button"
             aria-expanded={showSkipped}
             onClick={() => setShowSkipped((v) => !v)}
-            className="flex w-full items-center justify-between rounded border border-[#23272F] bg-[#15181C] px-2 py-1.5 font-mono text-[11px] text-[#A4ACB9] transition-colors duration-100 cursor-pointer hover:bg-[#1C2026] hover:text-[#ECEFF4]"
+            className="flex w-full items-center justify-between rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-2 py-1.5 font-mono text-[11px] text-[var(--rf-text-muted)] transition-colors duration-100 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]"
           >
             <span className="flex items-center gap-1.5 tabular-nums">
-              <span className="h-1.5 w-1.5 bg-[#F59E0B]" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 bg-[var(--rf-warning)]" aria-hidden="true" />
               Skipped {repo.skipped_count}
             </span>
-            <span className="text-[10px] text-[#8B94A3]">
+            <span className="text-[10px] text-[var(--rf-text-subtle)]">
               {showSkipped ? "−" : "+"}
             </span>
           </button>
 
           {showSkipped && (
-            <div className="mt-1.5 space-y-1.5 rounded border border-[#23272F] bg-[#0B0C0E] px-2 py-1.5 font-mono text-[10.5px] text-[#8B94A3]">
+            <div className="mt-1.5 space-y-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-2 py-1.5 font-mono text-[10.5px] text-[var(--rf-text-subtle)]">
               <div className="space-y-1">
                 {skipSummary.map(([reason, count]) => (
                   <div key={reason} className="flex justify-between gap-2">
                     <span>{SKIP_REASON_LABELS[reason] || reason}</span>
-                    <span className="tabular-nums text-[#A4ACB9]">{count}</span>
+                    <span className="tabular-nums text-[var(--rf-text-muted)]">{count}</span>
                   </div>
                 ))}
               </div>
               {skippedFiles.length > 0 && (
-                <ul className="rf-scroll max-h-20 space-y-0.5 overflow-y-auto border-t border-[#23272F] pt-1.5 pr-1 text-[10px]">
+                <ul className="rf-scroll max-h-20 space-y-0.5 overflow-y-auto border-t border-[var(--rf-hairline)] pt-1.5 pr-1 text-[10px]">
                   {skippedFiles.slice(0, 40).map((item, idx) => (
                     <li
                       key={`${item.path}-${idx}`}
@@ -122,7 +122,7 @@ function IndexingSummary({ repo }) {
                       <span className="truncate" title={item.path}>
                         {item.path}
                       </span>
-                      <span className="shrink-0 text-[#6B7280]">
+                      <span className="shrink-0 text-[var(--rf-text-subtle)]">
                         {SKIP_REASON_LABELS[item.reason] || item.reason}
                       </span>
                     </li>
@@ -172,21 +172,21 @@ export default function Sidebar({
 
   return (
     <aside
-      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[#101215] text-[#ECEFF4]"
+      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
       aria-label="Repositories"
     >
       {/* Brand Header */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#23272F] px-4">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--rf-hairline)] px-4">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#10B981]/40 bg-[rgba(16,185,129,0.12)] text-[#10B981]">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
             <Terminal className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
           </span>
-          <h1 className="font-mono text-[14px] font-semibold tracking-tight text-[#ECEFF4]">
+          <h1 className="font-mono text-[14px] font-semibold tracking-tight text-[var(--rf-text)]">
             RepoFetch
           </h1>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="rounded border border-[#10B981]/30 bg-[rgba(16,185,129,0.12)] px-1.5 py-0.5 font-mono text-[10px] text-[#10B981]">
+          <span className="rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--rf-primary)]">
             CLI//WEB
           </span>
           {onClose && (
@@ -205,7 +205,7 @@ export default function Sidebar({
       {/* Public GitHub URL Input + Index Repo */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-2 border-b border-[#23272F] p-3"
+        className="space-y-2 border-b border-[var(--rf-hairline)] p-3"
       >
         <div className="relative">
           <label htmlFor={urlInputId} className="sr-only">
@@ -213,7 +213,7 @@ export default function Sidebar({
           </label>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-[11px] text-[#10B981]"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-[11px] text-[var(--rf-primary)]"
           >
             $
           </span>
@@ -246,13 +246,13 @@ export default function Sidebar({
       {/* Live Indexing Progress / Status */}
       {ingesting && (
         <div
-          className="mx-3 mt-3 space-y-2 rounded border border-[#10B981]/35 bg-[rgba(16,185,129,0.08)] p-2.5"
+          className="mx-3 mt-3 space-y-2 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] p-2.5"
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-medium text-[#ECEFF4]">
+          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-medium text-[var(--rf-text)]">
             <span id={statusId} className="flex items-center gap-1.5 truncate">
-              <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[#10B981]" strokeWidth={2} aria-hidden="true" />
+              <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
               {embedProgress?.total > 0
                 ? "Embedding"
                 : ingestStatus?.includes("Step 2/2")
@@ -260,7 +260,7 @@ export default function Sidebar({
                 : "Cloning"}
             </span>
             {progressValue != null && (
-              <span className="shrink-0 tabular-nums text-[#10B981]">
+              <span className="shrink-0 tabular-nums text-[var(--rf-primary)]">
                 {embedProgress?.total > 0
                   ? `${embedProgress.done}/${embedProgress.total}`
                   : `${progressValue}%`}
@@ -268,7 +268,7 @@ export default function Sidebar({
             )}
           </div>
           <Progress value={progressValue} aria-labelledby={statusId} />
-          <p className="font-mono text-[10.5px] leading-relaxed text-[#A4ACB9]">
+          <p className="font-mono text-[10.5px] leading-relaxed text-[var(--rf-text-muted)]">
             {embedProgress?.message || ingestStatus}
           </p>
         </div>
@@ -276,21 +276,21 @@ export default function Sidebar({
 
       {!ingesting && ingestStatus && (
         <div
-          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[#10B981]/30 bg-[rgba(16,185,129,0.08)] p-2.5 font-mono text-[11px] leading-relaxed text-[#D1FAE5]"
+          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-success-bg)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rf-success-text)]"
           role="status"
           aria-live="polite"
         >
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" strokeWidth={1.8} aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-success)]" strokeWidth={1.8} aria-hidden="true" />
           <span className="break-words">{ingestStatus}</span>
         </div>
       )}
 
       {ingestError && (
         <div
-          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[#EF4444]/35 bg-[#EF4444]/10 p-2.5 font-mono text-[11px] leading-relaxed text-[#FCA5A5]"
+          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rf-danger-text)]"
           role="alert"
         >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EF4444]" strokeWidth={1.8} aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
           <span className="break-words">{ingestError}</span>
         </div>
       )}
@@ -301,11 +301,11 @@ export default function Sidebar({
         aria-label="Indexed repositories"
       >
         <div className="flex items-center justify-between px-2 pb-2">
-          <h2 className="font-mono text-[10.5px] uppercase tracking-widest text-[#8B94A3]">
+          <h2 className="font-mono text-[10.5px] uppercase tracking-widest text-[var(--rf-text-subtle)]">
             Your repos
           </h2>
           {!reposLoading && (
-            <span className="font-mono text-[10.5px] tabular-nums text-[#8B94A3]">
+            <span className="font-mono text-[10.5px] tabular-nums text-[var(--rf-text-subtle)]">
               [{repos.length}]
             </span>
           )}
@@ -316,18 +316,18 @@ export default function Sidebar({
             {[0, 1, 2, 3].map((item) => (
               <div
                 key={item}
-                className="flex flex-col gap-1.5 rounded border border-[#23272F]/60 bg-[#15181C]/60 px-2.5 py-2.5"
+                className="flex flex-col gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)]/60 px-2.5 py-2.5"
               >
                 <Skeleton className="h-3 w-3/4" />
-                <Skeleton className="h-2.5 w-1/2 bg-[#15181C]" />
+                <Skeleton className="h-2.5 w-1/2" />
               </div>
             ))}
           </div>
         ) : repos.length === 0 ? (
-          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[#333944] bg-[#08090B]/50 px-3 py-6 text-center">
-            <FolderGit2 className="mb-2 h-5 w-5 text-[#8B94A3]" strokeWidth={1.6} aria-hidden="true" />
-            <p className="font-mono text-xs font-medium text-[#ECEFF4]">No repositories</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-[#8B94A3]">
+          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]/60 px-3 py-6 text-center">
+            <FolderGit2 className="mb-2 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} aria-hidden="true" />
+            <p className="font-mono text-xs font-medium text-[var(--rf-text)]">No repositories</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--rf-text-subtle)]">
               Paste a public GitHub URL above to index code, configs, and notebooks
             </p>
           </div>
@@ -346,8 +346,8 @@ export default function Sidebar({
                     className={cn(
                       "flex w-full items-center gap-2 rounded border px-2.5 py-2 pr-14 text-left transition-[background-color,border-color,color] duration-100 cursor-pointer",
                       isSelected
-                        ? "border-[#10B981]/50 bg-[#1C2026] text-[#ECEFF4]"
-                        : "border-transparent text-[#A4ACB9] hover:border-[#23272F] hover:bg-[#15181C] hover:text-[#ECEFF4]"
+                        ? "border-[var(--rf-primary-border)] bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[var(--rf-shadow-card)]"
+                        : "border-transparent text-[var(--rf-text-muted)] hover:border-[var(--rf-hairline)] hover:bg-[var(--rf-surface)]/70 hover:text-[var(--rf-text)]"
                     )}
                   >
                     <span
@@ -355,15 +355,15 @@ export default function Sidebar({
                       className={cn(
                         "w-1.5 shrink-0 transition-[height,background-color] duration-100",
                         isSelected
-                          ? "h-3.5 bg-[#10B981]"
-                          : "h-1.5 bg-[#8B94A3] group-hover:bg-[#A4ACB9]"
+                          ? "h-3.5 bg-[var(--rf-primary)]"
+                          : "h-1.5 bg-[var(--rf-text-subtle)] group-hover:bg-[var(--rf-text-muted)]"
                       )}
                     />
                     <span className="min-w-0 flex-1">
                       <span
                         className={cn(
                           "block truncate font-mono text-[12.5px] leading-tight",
-                          isSelected ? "font-semibold text-[#ECEFF4]" : "font-medium"
+                          isSelected ? "font-semibold text-[var(--rf-text)]" : "font-medium"
                         )}
                       >
                         {repo.name}
@@ -371,7 +371,7 @@ export default function Sidebar({
                       <span
                         className={cn(
                           "block font-mono text-[11px] tabular-nums",
-                          isSelected ? "text-[#10B981]/90" : "text-[#8B94A3]"
+                          isSelected ? "text-[var(--rf-primary)]" : "text-[var(--rf-text-subtle)]"
                         )}
                       >
                         {repo.file_count} files, {repo.chunk_count} chunks
@@ -396,7 +396,7 @@ export default function Sidebar({
                             setConfirmRemoveId(null);
                             onRemoveRepo?.(repo.repo_id);
                           }}
-                          className="rounded bg-[#EF4444]/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FCA5A5] cursor-pointer hover:bg-[#EF4444]/30"
+                          className="rounded bg-[var(--rf-danger-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--rf-danger-text)] cursor-pointer hover:opacity-90"
                         >
                           Remove
                         </button>
@@ -407,7 +407,7 @@ export default function Sidebar({
                             setConfirmRemoveId(null);
                           }}
                           aria-label="Cancel remove"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] cursor-pointer hover:bg-[#22272E] hover:text-[#ECEFF4]"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--rf-text-subtle)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)]"
                         >
                           <X className="h-3 w-3" strokeWidth={1.8} />
                         </button>
@@ -424,10 +424,10 @@ export default function Sidebar({
                             }}
                             title={`Re-index ${repo.name}`}
                             aria-label={`Re-index ${repo.name}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#22272E] hover:text-[#10B981] disabled:pointer-events-none disabled:opacity-40"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40"
                           >
                             <RefreshCw
-                              className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[#10B981]")}
+                              className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[var(--rf-primary)]")}
                               strokeWidth={1.8}
                             />
                           </button>
@@ -442,7 +442,7 @@ export default function Sidebar({
                             }}
                             title={`Remove ${repo.name} from your list`}
                             aria-label={`Remove ${repo.name} from your list`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#EF4444]/15 hover:text-[#FCA5A5] disabled:pointer-events-none disabled:opacity-40"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
                           </button>

@@ -1,5 +1,7 @@
 """FastAPI entrypoint for RepoFetch (multi-user, Neon Auth JWT + RLS + quotas)."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -28,6 +30,7 @@ from app.schema import (
     get_repo_by_url,
     get_repo_chunks,
     get_repo_status,
+    init_schema,
     link_user_repo,
     list_chat_messages,
     list_user_repos,
@@ -37,10 +40,18 @@ from app.schema import (
 )
 from app.search import hybrid_search, vector_search
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize database schema and migrations once at startup."""
+    init_schema()
+    yield
+
+
 app = FastAPI(
     title="RepoFetch API",
     description="Multi-user grounded Q&A over GitHub repositories with exact file and line citations.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

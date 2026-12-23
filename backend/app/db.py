@@ -59,9 +59,7 @@ def ensure_pgvector_extension() -> None:
 
 
 def check_database() -> dict[str, str]:
-    """Ensure pgvector is enabled, then verify connectivity and return versions."""
-    ensure_pgvector_extension()
-
+    """Read-only check verifying connectivity and pgvector version (no DDL)."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT version();")

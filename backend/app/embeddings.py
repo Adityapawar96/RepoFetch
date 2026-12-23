@@ -20,7 +20,7 @@ from google.genai import types
 
 from app.config import get_gemini_api_key
 from app.db import get_connection
-from app.schema import EMBEDDING_DIM, init_schema, update_repo_index_state
+from app.schema import EMBEDDING_DIM, update_repo_index_state
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 BATCH_SIZE = 20  # Small batches stay safely under free-tier RPM and TPM limits
@@ -129,7 +129,6 @@ def embed_repo_chunks(
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     """Embed unembedded chunks (resumable after failure) with batch progress tracking."""
-    init_schema()
     client = _get_client()
 
     with get_connection() as conn:

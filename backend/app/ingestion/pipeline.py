@@ -7,7 +7,7 @@ from collections.abc import Callable
 from app.ingestion.file_filter import scan_repository
 from app.ingestion.git_loader import clone_repository
 from app.ingestion.parser import parse_file_to_chunks
-from app.schema import init_schema, save_repo_chunks, update_repo_index_state
+from app.schema import save_repo_chunks, update_repo_index_state
 
 
 def ingest_repository(
@@ -17,8 +17,6 @@ def ingest_repository(
     on_progress: Callable[[str, str], None] | None = None,
 ) -> dict:
     """Ingest a public GitHub repo (any language) into PostgreSQL without losing unchanged embeddings."""
-    init_schema()
-
     if repo_id_hint is not None:
         update_repo_index_state(
             repo_id_hint,

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 /**
  * Draws a crisp curved dotted arrow from the "01 Paste a URL" card in New Chat
  * directly to the "Index repo" button in the left sidebar on desktop viewports.
+ * Tracks the button and card live on every pixel while sliding the resizable sidebar.
  */
 export default function IndexRepoArrow({ active = false }) {
   const [coords, setCoords] = useState(null);
@@ -14,12 +15,43 @@ export default function IndexRepoArrow({ active = false }) {
     }
 
     let rafId = null;
-    let resizeObserver = null;
-    let mutationObserver = null;
+    let observedBtn = null;
+    let observedCard = null;
+    let panelObserver = null;
+    let domObserver = null;
+
+    function updateObservedTargets(btn, card) {
+      if (btn === observedBtn && card === observedCard) return;
+      observedBtn = btn;
+      observedCard = card;
+
+      panelObserver?.disconnect();
+      if (typeof ResizeObserver === "undefined") return;
+
+      panelObserver = new ResizeObserver(scheduleMeasure);
+      const targets = new Set([document.body]);
+      if (btn) {
+        targets.add(btn);
+        const aside = btn.closest("aside");
+        if (aside) targets.add(aside);
+        const leftPanel = btn.closest("[data-panel]");
+        if (leftPanel) targets.add(leftPanel);
+      }
+      if (card) {
+        targets.add(card);
+        const main = card.closest("main");
+        if (main) targets.add(main);
+        const centerPanel = card.closest("[data-panel]");
+        if (centerPanel) targets.add(centerPanel);
+      }
+      targets.forEach((el) => panelObserver.observe(el));
+    }
 
     function measure() {
       const btn = document.querySelector('[data-index-repo-btn="true"]');
       const card = document.querySelector('[data-index-card-anchor="true"]');
+      updateObservedTargets(btn, card);
+
       if (!btn || !card) {
         setCoords(null);
         return;
@@ -34,20 +66,30 @@ export default function IndexRepoArrow({ active = false }) {
         return;
       }
 
-      // Start at the top-center-left of the "01 Paste a URL" card; end just past the right edge of "Index repo".
+      // Start at the top-left of "01 Paste a URL"; end just past the right edge of "Index repo".
       const x1 = c.left + Math.min(36, c.width * 0.28);
       const y1 = c.top - 4;
       const x2 = b.right + 8;
       const y2 = b.top + b.height / 2;
 
-      // Graceful sweeping S/arc curve upward and left into the button.
       const dx = x1 - x2;
       const cx1 = x1 - Math.max(40, dx * 0.14);
       const cy1 = Math.min(y1 - 90, y2 + (y1 - y2) * 0.15);
       const cx2 = x2 + Math.max(70, dx * 0.42);
       const cy2 = y2;
 
-      setCoords({ x1, y1, x2, y2, cx1, cy1, cx2, cy2 });
+      setCoords((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.x1 - x1) < 0.5 &&
+          Math.abs(prev.y1 - y1) < 0.5 &&
+          Math.abs(prev.x2 - x2) < 0.5 &&
+          Math.abs(prev.y2 - y2) < 0.5
+        ) {
+          return prev;
+        }
+        return { x1, y1, x2, y2, cx1, cy1, cx2, cy2 };
+      });
     }
 
     function scheduleMeasure() {
@@ -55,21 +97,29 @@ export default function IndexRepoArrow({ active = false }) {
       rafId = requestAnimationFrame(measure);
     }
 
+    function handlePointerMove(e) {
+      // Only re-measure during active drag (e.g. sliding the resizable panel divider).
+      if (e.buttons === 1) {
+        scheduleMeasure();
+      }
+    }
+
     scheduleMeasure();
-    // Measure again shortly after layout entrance settles.
     const settleTimer = setTimeout(scheduleMeasure, 240);
 
     window.addEventListener("resize", scheduleMeasure);
     window.addEventListener("scroll", scheduleMeasure, true);
-
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(scheduleMeasure);
-      resizeObserver.observe(document.body);
-    }
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerup", scheduleMeasure, { passive: true });
 
     if (typeof MutationObserver !== "undefined") {
-      mutationObserver = new MutationObserver(scheduleMeasure);
-      mutationObserver.observe(document.body, { childList: true, subtree: true });
+      domObserver = new MutationObserver(scheduleMeasure);
+      domObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["style", "data-panel-size"],
+      });
     }
 
     return () => {
@@ -77,8 +127,10 @@ export default function IndexRepoArrow({ active = false }) {
       clearTimeout(settleTimer);
       window.removeEventListener("resize", scheduleMeasure);
       window.removeEventListener("scroll", scheduleMeasure, true);
-      resizeObserver?.disconnect();
-      mutationObserver?.disconnect();
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", scheduleMeasure);
+      panelObserver?.disconnect();
+      domObserver?.disconnect();
     };
   }, [active]);
 
@@ -114,7 +166,7 @@ export default function IndexRepoArrow({ active = false }) {
         </marker>
       </defs>
 
-      {/* Soft subtle glow halo under dotted line for depth in both Light and Dark themes */}
+      {/* Soft halo under dotted line for depth in both Light and Dark themes */}
       <path
         d={pathD}
         fill="none"

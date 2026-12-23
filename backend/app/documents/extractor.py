@@ -34,6 +34,18 @@ TXT_PAGE_CHARS = 2600
 
 _CID_ARTIFACT_RE = re.compile(r"\(cid:\d+\)")
 _RETRY_DELAY_RE = re.compile(r"retry in\s+(\d+(?:\.\d+)?)s", re.IGNORECASE)
+_DAILY_RETRY_RE = re.compile(r"retry in\s+\d+h", re.IGNORECASE)
+
+
+def is_daily_quota_error(message: str) -> bool:
+    """Return True when Gemini reports a daily quota exhaustion (no point retrying in seconds)."""
+    low = (message or "").lower()
+    return (
+        "perday" in low
+        or "per day" in low
+        or "requests per day" in low
+        or bool(_DAILY_RETRY_RE.search(low))
+    )
 
 OCR_SYSTEM_INSTRUCTION = """You are an exact optical character recognition (OCR) transcriber.
 
@@ -58,6 +70,7 @@ class ExtractedPageInput:
     warnings: list[str]
     image_bytes: bytes | None = None
     image_mime: str = "image/png"
+    has_preview: bool = True
 
 
 def _is_readable_char(ch: str) -> bool:
@@ -141,7 +154,9 @@ def ocr_image_with_gemini(image_bytes: bytes, mime_type: str = "image/png") -> t
         except Exception as exc:
             raw_msg = str(exc)
             low = raw_msg.lower()
-            retryable = any(t in low for t in ("429", "resource_exhausted", "503", "unavailable"))
+            retryable = not is_daily_quota_error(raw_msg) and any(
+                t in low for t in ("429", "resource_exhausted", "503", "unavailable")
+            )
             if not retryable or attempt == MAX_OCR_RETRIES:
                 raise
             time.sleep(_parse_retry_wait(raw_msg, attempt))
@@ -234,6 +249,19 @@ def _pdf_page_to_png(page, dpi: int) -> bytes:
     return png_bytes
 
 
+def render_single_pdf_page_png(data: bytes, page_number: int) -> bytes:
+    """Render one PDF page to PNG on demand (exact same DPI and quality as upfront OCR rendering)."""
+    dpi = get_doc_ocr_dpi()
+    doc = fitz.open(stream=data, filetype="pdf")
+    try:
+        idx = page_number - 1
+        if idx < 0 or idx >= doc.page_count:
+            raise ValueError(f"Page {page_number} is out of range (1..{doc.page_count}).")
+        return _pdf_page_to_png(doc.load_page(idx), dpi)
+    finally:
+        doc.close()
+
+
 def _table_to_markdown(table: Table) -> str:
     rows = []
     for row in table.rows:
@@ -308,15 +336,16 @@ def _extract_docx_pages(data: bytes) -> list[ExtractedPageInput]:
     out: list[ExtractedPageInput] = []
     for idx, blocks in enumerate(non_empty_pages, start=1):
         md_text = "\n\n".join(blocks).strip()
-        preview = render_text_preview_png(f"Page {idx}", md_text)
+        # Lazy-render preview PNGs on demand when opened in the viewer (zero extraction accuracy impact).
         out.append(
             ExtractedPageInput(
                 page_number=idx,
                 text=md_text,
                 needs_ocr=False,
                 warnings=[],
-                image_bytes=preview,
+                image_bytes=None,
                 image_mime="image/png",
+                has_preview=True,
             )
         )
     return out
@@ -351,18 +380,33 @@ def _extract_txt_pages(data: bytes) -> list[ExtractedPageInput]:
 
     out: list[ExtractedPageInput] = []
     for idx, ptext in enumerate(page_texts, start=1):
-        preview = render_text_preview_png(f"Page {idx}", ptext)
+        # Lazy-render preview PNGs on demand when opened in the viewer (zero extraction accuracy impact).
         out.append(
             ExtractedPageInput(
                 page_number=idx,
                 text=ptext,
                 needs_ocr=False,
                 warnings=[],
-                image_bytes=preview,
+                image_bytes=None,
                 image_mime="image/png",
+                has_preview=True,
             )
         )
     return out
+
+
+def _page_has_non_text_content(page) -> bool:
+    """Return True if a PDF page has any raster images, vector paths, or nested Form XObjects."""
+    if page.get_images(full=True):
+        return True
+    if page.get_drawings():
+        return True
+    try:
+        if page.get_xobjects():
+            return True
+    except Exception:
+        return True
+    return False
 
 
 def _extract_pdf_pages(data: bytes, max_pages: int) -> list[ExtractedPageInput]:
@@ -377,7 +421,22 @@ def _extract_pdf_pages(data: bytes, max_pages: int) -> list[ExtractedPageInput]:
             page = doc.load_page(idx)
             text = (page.get_text("text") or "").replace("\r\n", "\n").strip()
             usable, warnings = assess_text_layer(text)
-            png_bytes = _pdf_page_to_png(page, dpi)
+
+            # Airtight zero-loss OCR skip: if text is short/empty only (not garbled/CID/control)
+            # AND the page has zero images, zero vector drawings, and zero Form XObjects,
+            # there is literally no other visual content on the page to OCR.
+            if (
+                not usable
+                and len(text) < MIN_USABLE_TEXT_CHARS
+                and "\ufffd" not in text
+                and "(cid:" not in text
+                and not _page_has_non_text_content(page)
+            ):
+                usable = True
+                warnings = [] if text else ["Blank page (no text or images)."]
+
+            # Render PNG upfront ONLY for pages that need OCR; clean text pages render on demand in the viewer.
+            png_bytes = _pdf_page_to_png(page, dpi) if not usable else None
 
             out.append(
                 ExtractedPageInput(
@@ -387,6 +446,7 @@ def _extract_pdf_pages(data: bytes, max_pages: int) -> list[ExtractedPageInput]:
                     warnings=warnings,
                     image_bytes=png_bytes,
                     image_mime="image/png",
+                    has_preview=True,
                 )
             )
         return out

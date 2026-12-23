@@ -14,6 +14,7 @@ from app.config import (
     get_max_docs_per_user,
     get_max_questions_per_day,
 )
+from app.documents.extractor import render_single_pdf_page_png, render_text_preview_png
 from app.documents.rag import answer_document_question
 from app.documents.schema import (
     clear_document_chat_messages,
@@ -311,10 +312,29 @@ def get_doc_page_image(
     doc = get_user_document(user.user_id, doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found in your account.")
-    blob = get_blob_storage().get_blob(user.user_id, doc_id, "page_image", page_number)
+    storage = get_blob_storage()
+    blob = storage.get_blob(user.user_id, doc_id, "page_image", page_number)
     if blob is None:
-        raise HTTPException(status_code=404, detail="Page preview image not available.")
-    data, content_type = blob
+        # Lazy-render clean text pages on first view and cache them for instant repeat opens.
+        page = get_document_page(user.user_id, doc_id, page_number)
+        if page is None:
+            raise HTTPException(status_code=404, detail="Page not found.")
+        rendered: bytes | None = None
+        if doc["file_ext"] == "pdf":
+            orig = storage.get_blob(user.user_id, doc_id, "original", 0)
+            if orig is not None:
+                try:
+                    rendered = render_single_pdf_page_png(orig[0], page_number)
+                except ValueError:
+                    rendered = None
+        elif doc["file_ext"] in ("docx", "txt"):
+            rendered = render_text_preview_png(f"Page {page_number}", page["extracted_text"])
+        if not rendered:
+            raise HTTPException(status_code=404, detail="Page preview image not available.")
+        storage.put_blob(user.user_id, doc_id, "page_image", page_number, "image/png", rendered)
+        data, content_type = rendered, "image/png"
+    else:
+        data, content_type = blob
     return Response(
         content=data,
         media_type=content_type,

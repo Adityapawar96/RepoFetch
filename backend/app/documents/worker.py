@@ -7,25 +7,32 @@ Privacy:
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.config import get_gemini_api_key, get_max_doc_pages
 from app.db import get_user_connection
 from app.documents.chunker import chunk_document_page
-from app.documents.extractor import inspect_and_extract_pages, ocr_image_with_gemini
+from app.documents.extractor import (
+    inspect_and_extract_pages,
+    is_daily_quota_error,
+    ocr_image_with_gemini,
+)
 from app.documents.schema import (
     get_user_document,
     list_document_pages,
     save_document_chunks_incremental,
+    save_extracted_pages_batch,
     update_document_state,
     upsert_document_page,
 )
-from app.documents.storage import get_blob_storage
+from app.documents.storage import PostgresBlobStorage, get_blob_storage
 from app.embeddings import EMBEDDING_MODEL, _embed_with_retry, _to_vector_literal
 
 from google import genai
 
 DOC_EMBED_BATCH_SIZE = 20
 MAX_DOC_EMBED_CHARS = 6000
+OCR_CONCURRENCY = 3
 
 _DOC_LOCKS_GUARD = threading.Lock()
 _DOC_LOCKS: dict[int, threading.Lock] = {}
@@ -86,42 +93,49 @@ def process_document(user_id: str, doc_id: int) -> dict:
             page_count = len(extracted)
             ocr_total = sum(1 for p in extracted if p.needs_ocr)
 
+            page_rows: list[dict] = []
+            pg_blobs: list[tuple[int, str, bytes]] = []
+            is_pg_storage = isinstance(storage, PostgresBlobStorage)
             for p in extracted:
                 if p.image_bytes:
-                    storage.put_blob(
-                        user_id,
-                        doc_id,
-                        "page_image",
-                        p.page_number,
-                        p.image_mime,
-                        p.image_bytes,
-                    )
-                upsert_document_page(
-                    user_id,
-                    doc_id,
-                    page_number=p.page_number,
-                    extracted_text=p.text,
-                    method="ocr" if p.needs_ocr else "text",
-                    warnings=p.warnings,
-                    ocr_done=not p.needs_ocr,
-                    has_image=bool(p.image_bytes),
+                    if is_pg_storage:
+                        pg_blobs.append((p.page_number, p.image_mime, p.image_bytes))
+                    else:
+                        storage.put_blob(
+                            user_id,
+                            doc_id,
+                            "page_image",
+                            p.page_number,
+                            p.image_mime,
+                            p.image_bytes,
+                        )
+                page_rows.append(
+                    {
+                        "page_number": p.page_number,
+                        "extracted_text": p.text,
+                        "method": "ocr" if p.needs_ocr else "text",
+                        "warnings": p.warnings,
+                        "ocr_done": not p.needs_ocr,
+                        "has_image": bool(p.image_bytes or p.has_preview),
+                    }
                 )
                 for w in p.warnings:
                     tagged = f"Page {p.page_number}: {w}"
                     if tagged not in all_warnings:
                         all_warnings.append(tagged)
 
-            update_document_state(
+            save_extracted_pages_batch(
                 user_id,
                 doc_id,
+                page_rows,
+                pg_blobs if is_pg_storage else None,
                 page_count=page_count,
-                ocr_done=0,
                 ocr_total=ocr_total,
                 warnings=all_warnings,
             )
             existing_pages = {p["page_number"]: p for p in list_document_pages(user_id, doc_id, include_text=True)}
 
-        # Step 2: OCR pending pages one-by-one (resumable: skips ocr_done=True pages).
+        # Step 2: OCR pending pages in small parallel batches (exact same model/prompt; saves every page immediately).
         pending_ocr = [
             p for p in sorted(existing_pages.values(), key=lambda x: x["page_number"])
             if p["method"] == "ocr" and not p["ocr_done"]
@@ -129,8 +143,7 @@ def process_document(user_id: str, doc_id: int) -> dict:
         total_ocr_pages = sum(1 for p in existing_pages.values() if p["method"] == "ocr")
         done_ocr_pages = total_ocr_pages - len(pending_ocr)
 
-        for p in pending_ocr:
-            page_num = p["page_number"]
+        if pending_ocr:
             update_document_state(
                 user_id,
                 doc_id,
@@ -139,39 +152,66 @@ def process_document(user_id: str, doc_id: int) -> dict:
                 ocr_done=done_ocr_pages,
                 ocr_total=total_ocr_pages,
             )
-            img_blob = storage.get_blob(user_id, doc_id, "page_image", page_num)
-            if img_blob is None:
-                # Fallback: image missing (e.g. partial failure), re-read original PDF if needed.
-                raise RuntimeError(f"Page {page_num} image missing for OCR.")
-            img_bytes, img_mime = img_blob
-            ocr_text, ocr_warnings = ocr_image_with_gemini(img_bytes, img_mime)
+            stop_event = threading.Event()
+            progress_lock = threading.Lock()
 
-            merged_warnings = list(dict.fromkeys([*(p.get("warnings") or []), *ocr_warnings]))
-            upsert_document_page(
-                user_id,
-                doc_id,
-                page_number=page_num,
-                extracted_text=ocr_text,
-                method="ocr",
-                warnings=merged_warnings,
-                ocr_done=True,
-                has_image=True,
-            )
-            for w in ocr_warnings:
-                tagged = f"Page {page_num}: {w}"
-                if tagged not in all_warnings:
-                    all_warnings.append(tagged)
+            def _run_one_ocr(page_row: dict):
+                if stop_event.is_set():
+                    return None
+                pnum = page_row["page_number"]
+                img_blob = storage.get_blob(user_id, doc_id, "page_image", pnum)
+                if img_blob is None:
+                    raise RuntimeError(f"Page {pnum} image missing for OCR.")
+                img_bytes, img_mime = img_blob
+                ocr_text, ocr_warnings = ocr_image_with_gemini(img_bytes, img_mime)
+                return page_row, ocr_text, ocr_warnings
 
-            done_ocr_pages += 1
-            update_document_state(
-                user_id,
-                doc_id,
-                status="ocr" if done_ocr_pages < total_ocr_pages else "indexing",
-                status_message=f"OCR (page {done_ocr_pages} of {total_ocr_pages}) done.",
-                ocr_done=done_ocr_pages,
-                ocr_total=total_ocr_pages,
-                warnings=all_warnings,
-            )
+            first_error: Exception | None = None
+            workers = max(1, min(OCR_CONCURRENCY, len(pending_ocr)))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_run_one_ocr, p) for p in pending_ocr]
+                for fut in as_completed(futures):
+                    try:
+                        res = fut.result()
+                    except Exception as exc:
+                        if first_error is None:
+                            first_error = exc
+                        if is_daily_quota_error(str(exc)):
+                            stop_event.set()
+                        continue
+                    if res is None:
+                        continue
+                    page_row, ocr_text, ocr_warnings = res
+                    page_num = page_row["page_number"]
+                    merged_warnings = list(dict.fromkeys([*(page_row.get("warnings") or []), *ocr_warnings]))
+                    upsert_document_page(
+                        user_id,
+                        doc_id,
+                        page_number=page_num,
+                        extracted_text=ocr_text,
+                        method="ocr",
+                        warnings=merged_warnings,
+                        ocr_done=True,
+                        has_image=True,
+                    )
+                    with progress_lock:
+                        for w in ocr_warnings:
+                            tagged = f"Page {page_num}: {w}"
+                            if tagged not in all_warnings:
+                                all_warnings.append(tagged)
+                        done_ocr_pages += 1
+                        update_document_state(
+                            user_id,
+                            doc_id,
+                            status="ocr" if done_ocr_pages < total_ocr_pages else "indexing",
+                            status_message=f"OCR ({done_ocr_pages} of {total_ocr_pages} done)...",
+                            ocr_done=done_ocr_pages,
+                            ocr_total=total_ocr_pages,
+                            warnings=all_warnings,
+                        )
+
+            if first_error is not None:
+                raise first_error
 
         # Step 3: Structure-aware chunking across all pages.
         final_pages = list_document_pages(user_id, doc_id, include_text=True)
@@ -275,11 +315,16 @@ def process_document(user_id: str, doc_id: int) -> dict:
 
     except Exception as exc:
         msg = str(exc)
-        friendly = (
-            "Gemini rate limit hit. Progress is saved — click Retry in a minute to resume."
-            if ("429" in msg or "RESOURCE_EXHAUSTED" in msg)
-            else (msg[:260] if isinstance(exc, ValueError) else f"Processing failed ({type(exc).__name__}). Click Retry to resume.")
-        )
+        if is_daily_quota_error(msg):
+            friendly = "Gemini daily quota reached. Extracted pages and OCR text are saved — click Retry after the daily reset to resume."
+        elif "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            friendly = "Gemini rate limit hit. Progress is saved — click Retry in a minute to resume."
+        else:
+            friendly = (
+                msg[:260]
+                if isinstance(exc, ValueError)
+                else f"Processing failed ({type(exc).__name__}). Click Retry to resume."
+            )
         update_document_state(
             user_id,
             doc_id,

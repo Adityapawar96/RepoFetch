@@ -350,6 +350,73 @@ def upsert_document_page(
             )
 
 
+def save_extracted_pages_batch(
+    user_id: str,
+    doc_id: int,
+    pages: list[dict],
+    blobs: list[tuple[int, str, bytes]] | None = None,
+    *,
+    page_count: int,
+    ocr_total: int,
+    warnings: list[str],
+) -> None:
+    """Persist all initial document pages, optional Postgres page PNGs, and counters in ONE connection."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            if blobs:
+                cur.executemany(
+                    """
+                    INSERT INTO document_blobs (doc_id, user_id, kind, page_number, content_type, data)
+                    VALUES (%s, %s, 'page_image', %s, %s, %s)
+                    ON CONFLICT (doc_id, kind, page_number) DO UPDATE SET
+                        content_type = EXCLUDED.content_type,
+                        data = EXCLUDED.data,
+                        created_at = NOW();
+                    """,
+                    [(doc_id, user_id, pnum, ctype, raw) for pnum, ctype, raw in blobs],
+                )
+            if pages:
+                cur.executemany(
+                    """
+                    INSERT INTO document_pages
+                        (doc_id, user_id, page_number, extracted_text, method, warnings_json, ocr_done, has_image, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (doc_id, page_number) DO UPDATE SET
+                        extracted_text = EXCLUDED.extracted_text,
+                        method = EXCLUDED.method,
+                        warnings_json = EXCLUDED.warnings_json,
+                        ocr_done = EXCLUDED.ocr_done,
+                        has_image = EXCLUDED.has_image,
+                        updated_at = NOW();
+                    """,
+                    [
+                        (
+                            doc_id,
+                            user_id,
+                            p["page_number"],
+                            p["extracted_text"],
+                            p["method"],
+                            json.dumps(p["warnings"]),
+                            p["ocr_done"],
+                            p["has_image"],
+                        )
+                        for p in pages
+                    ],
+                )
+            cur.execute(
+                """
+                UPDATE documents
+                SET page_count = %s,
+                    ocr_done = 0,
+                    ocr_total = %s,
+                    warnings_json = %s,
+                    updated_at = NOW()
+                WHERE user_id = %s AND id = %s;
+                """,
+                (page_count, ocr_total, json.dumps(warnings[:50]), user_id, doc_id),
+            )
+
+
 def list_document_pages(user_id: str, doc_id: int, *, include_text: bool = False) -> list[dict]:
     cols = (
         "page_number, method, warnings_json, ocr_done, has_image, extracted_text"

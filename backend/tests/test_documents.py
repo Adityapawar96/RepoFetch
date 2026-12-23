@@ -12,8 +12,15 @@ from app.documents.chunker import (
     chunk_document_page,
     normalize_search_text,
 )
-from app.documents.extractor import assess_text_layer
+from app.documents.extractor import (
+    assess_text_layer,
+    inspect_and_extract_pages,
+    is_daily_quota_error,
+    ocr_image_with_gemini,
+    render_single_pdf_page_png,
+)
 from app.documents.rag import is_summary_request
+from app.documents.schema import save_extracted_pages_batch
 from app.documents.validation import detect_real_file_type, validate_upload
 from app.embeddings import _embed_with_retry
 
@@ -113,6 +120,93 @@ class TestEmbeddingRetry(unittest.TestCase):
                 _embed_with_retry(client, ["hello"], task_type="RETRIEVAL_QUERY")
         self.assertEqual(client.models.embed_content.call_count, 1)
         sleep_mock.assert_not_called()
+
+    def test_ocr_daily_quota_fails_fast_without_sleeping(self):
+        self.assertTrue(is_daily_quota_error("429 PerDay quota exceeded"))
+        self.assertTrue(is_daily_quota_error("Please retry in 14h20m"))
+        self.assertFalse(is_daily_quota_error("429 retry in 12s"))
+
+        fake_client = MagicMock()
+        fake_client.models.generate_content.side_effect = RuntimeError(
+            "429 RESOURCE_EXHAUSTED: Requests per day exceeded. Retry in 12h."
+        )
+        with (
+            patch("app.documents.extractor.get_gemini_api_key", return_value="k"),
+            patch("app.documents.extractor.genai.Client", return_value=fake_client),
+            patch("app.documents.extractor.time.sleep") as sleep_mock,
+        ):
+            with self.assertRaises(RuntimeError):
+                ocr_image_with_gemini(b"\x89PNG\r\n\x1a\nfake", "image/png")
+        self.assertEqual(fake_client.models.generate_content.call_count, 1)
+        sleep_mock.assert_not_called()
+
+
+class TestZeroLossPdfSpeedups(unittest.TestCase):
+    def test_lazy_png_and_zero_loss_ocr_gate(self):
+        import pymupdf as fitz
+
+        pdf = fitz.open()
+        # Page 1: long clean text layer -> lazy PNG (image_bytes=None), no OCR.
+        p1 = pdf.new_page()
+        p1.insert_text((40, 60), "This is a clean textbook paragraph with plenty of readable English text for extraction.")
+        # Page 2: short pure-text title slide (zero images, zero drawings) -> no OCR, lazy PNG.
+        p2 = pdf.new_page()
+        p2.insert_text((40, 60), "Chapter 1")
+        # Page 3: completely blank -> no OCR, warning recorded.
+        pdf.new_page()
+        # Page 4: short text WITH vector drawing -> MUST still run OCR and render PNG upfront!
+        p4 = pdf.new_page()
+        p4.insert_text((40, 60), "Fig 1")
+        p4.draw_rect(fitz.Rect(40, 90, 200, 180))
+        raw = pdf.tobytes()
+        pdf.close()
+
+        pages = inspect_and_extract_pages(raw, "pdf", max_pages=10)
+        self.assertEqual(len(pages), 4)
+
+        self.assertFalse(pages[0].needs_ocr)
+        self.assertIsNone(pages[0].image_bytes)
+        self.assertTrue(pages[0].has_preview)
+
+        self.assertFalse(pages[1].needs_ocr)
+        self.assertEqual(pages[1].text, "Chapter 1")
+        self.assertIsNone(pages[1].image_bytes)
+
+        self.assertFalse(pages[2].needs_ocr)
+        self.assertEqual(pages[2].text, "")
+        self.assertTrue(any("Blank page" in w for w in pages[2].warnings))
+
+        self.assertTrue(pages[3].needs_ocr)
+        self.assertIsNotNone(pages[3].image_bytes)
+        self.assertTrue(pages[3].image_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        # On-demand rendering produces valid PNG for lazy clean text page 1.
+        lazy_png = render_single_pdf_page_png(raw, 1)
+        self.assertTrue(lazy_png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_save_extracted_pages_batch_uses_single_connection(self):
+        cur = MagicMock()
+        conn = MagicMock()
+        conn.cursor.return_value.__enter__.return_value = cur
+        cm = MagicMock()
+        cm.__enter__.return_value = conn
+
+        with patch("app.documents.schema.get_user_connection", return_value=cm) as get_conn_mock:
+            save_extracted_pages_batch(
+                "user-1",
+                42,
+                [
+                    {"page_number": 1, "extracted_text": "hello", "method": "text", "warnings": [], "ocr_done": True, "has_image": True},
+                    {"page_number": 2, "extracted_text": "", "method": "ocr", "warnings": [], "ocr_done": False, "has_image": True},
+                ],
+                [(2, "image/png", b"\x89PNGdata")],
+                page_count=2,
+                ocr_total=1,
+                warnings=[],
+            )
+        self.assertEqual(get_conn_mock.call_count, 1)
+        self.assertEqual(cur.executemany.call_count, 2)
+        self.assertEqual(cur.execute.call_count, 1)
 
 
 if __name__ == "__main__":

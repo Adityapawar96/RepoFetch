@@ -70,11 +70,14 @@ export default function CodeViewer({
   const [highlighting, setHighlighting] = useState(false);
   const firstHighlightedRef = useRef(null);
 
+  const displayContent = chunk?.context_content ?? chunk?.content ?? "";
+  const displayStartLine = chunk?.context_start_line ?? chunk?.start_line ?? 1;
+
   useEffect(() => {
     let cancelled = false;
 
     async function highlight() {
-      if (!chunk?.content) {
+      if (!displayContent) {
         setTokenLines(null);
         return;
       }
@@ -83,7 +86,7 @@ export default function CodeViewer({
       try {
         const highlighter = await getHighlighter();
         const lang = detectLanguage(chunk.file_path);
-        const result = highlighter.codeToTokens(chunk.content, {
+        const result = highlighter.codeToTokens(displayContent, {
           lang,
           theme: "github-dark-default",
         });
@@ -106,7 +109,7 @@ export default function CodeViewer({
     return () => {
       cancelled = true;
     };
-  }, [chunk?.id, chunk?.content, chunk?.file_path]);
+  }, [chunk?.id, displayContent, chunk?.file_path]);
 
   // Smoothly scroll to the cited lines when a chunk finishes loading/highlighting.
   useEffect(() => {
@@ -129,7 +132,7 @@ export default function CodeViewer({
     }
   }
 
-  const rawLines = chunk?.content ? chunk.content.split("\n") : [];
+  const rawLines = displayContent ? displayContent.split("\n") : [];
   const githubLineUrl =
     chunk && repoUrl
       ? `${repoUrl}/blob/HEAD/${chunk.file_path}#L${chunk.start_line}-L${chunk.end_line}`
@@ -279,17 +282,16 @@ export default function CodeViewer({
           <pre className={cn("shiki", highlighting && "opacity-70 transition-opacity")}>
             <code>
               {rawLines.map((plainLine, index) => {
-                const lineNumber = chunk.start_line + index;
+                const lineNumber = displayStartLine + index;
                 const isHighlighted =
                   lineNumber >= chunk.start_line && lineNumber <= chunk.end_line;
+                const isFirstHighlighted = lineNumber === chunk.start_line;
                 const tokens = tokenLines?.[index];
 
                 return (
                   <div
                     key={lineNumber}
-                    ref={
-                      isHighlighted && index === 0 ? firstHighlightedRef : undefined
-                    }
+                    ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                     className={cn(
                       "code-line",
                       isHighlighted && "code-line-highlighted"

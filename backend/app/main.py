@@ -115,10 +115,14 @@ def list_chunks(
 
 
 @app.get("/repos/{repo_id}/chunks/{chunk_id}")
-def get_single_chunk(repo_id: int, chunk_id: int) -> dict:
-    """Fetch a single code chunk with full source text (for clickable citations)."""
+def get_single_chunk(
+    repo_id: int,
+    chunk_id: int,
+    context: int = Query(default=15, ge=0, le=100, description="Surrounding lines before/after chunk"),
+) -> dict:
+    """Fetch a single code chunk with surrounding context lines (for clickable citations)."""
     try:
-        chunk = get_chunk_by_id(repo_id, chunk_id)
+        chunk = get_chunk_by_id(repo_id, chunk_id, context_lines=context)
     except Exception as exc:
         raise HTTPException(
             status_code=500,

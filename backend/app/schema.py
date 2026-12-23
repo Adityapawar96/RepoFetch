@@ -18,7 +18,7 @@ REPOS_DIR = REPO_ROOT / "repos"
 MAX_CONTEXT_FILE_BYTES = 2 * 1024 * 1024  # 2 MB safety cap for reading source files
 
 # Reduced from default 3072 via Matryoshka Representation Learning (MRL)
-# to save 4x storage and speed up HNSW indexing on Neon's free tier.
+# to save 4x storage on Neon's free tier.
 EMBEDDING_DIM = 768
 
 SCHEMA_SQL = f"""
@@ -96,9 +96,9 @@ CREATE INDEX IF NOT EXISTS idx_code_chunks_repo_file
 CREATE INDEX IF NOT EXISTS idx_code_chunks_repo_hash
     ON code_chunks(repo_id, content_hash);
 
--- HNSW index enables fast approximate cosine similarity search.
-CREATE INDEX IF NOT EXISTS idx_code_chunks_embedding_hnsw
-    ON code_chunks USING hnsw (embedding vector_cosine_ops);
+-- Drop HNSW index so pgvector performs exact cosine search within each repo_id
+-- (an unfiltered HNSW graph scan can miss relevant rows when many repos are stored).
+DROP INDEX IF EXISTS idx_code_chunks_embedding_hnsw;
 
 -- GIN index enables fast full-text keyword search for hybrid retrieval.
 CREATE INDEX IF NOT EXISTS idx_code_chunks_search_gin

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -623,20 +623,55 @@ export default function ChatPanel({
   onToggleTheme,
   connectionError = "",
   onRetryConnection = null,
+  scrollPositionsRef = null,
 }) {
   const [question, setQuestion] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const inputId = useId();
+  const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
+  const prevRepoIdRef = useRef(selectedRepo?.repo_id ?? null);
+  const prevMsgCountRef = useRef(messages.length);
+  const prevAskingRef = useRef(asking);
   const activeFilePath = activeChunk?.file_path || null;
 
   useEffect(() => {
     setConfirmClear(false);
   }, [selectedRepo?.repo_id]);
 
+  // Restore scroll position when toggling sidebar/code remounts the chat panel.
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    const repoId = selectedRepo?.repo_id;
+    if (!el || !repoId || !scrollPositionsRef) return;
+    const saved = scrollPositionsRef.current[repoId];
+    if (typeof saved === "number") {
+      el.scrollTop = saved;
+    }
+  }, [selectedRepo?.repo_id, messagesLoading, scrollPositionsRef]);
+
+  // Only auto-scroll when the user sends a message or a new reply arrives (never on panel toggle or mount).
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, asking]);
+    const repoId = selectedRepo?.repo_id ?? null;
+    const sameRepo = repoId === prevRepoIdRef.current;
+    const addedMessage = messages.length > prevMsgCountRef.current;
+    const startedAsking = asking && !prevAskingRef.current;
+
+    if (sameRepo && !messagesLoading && (addedMessage || startedAsking)) {
+      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+
+    prevRepoIdRef.current = repoId;
+    prevMsgCountRef.current = messages.length;
+    prevAskingRef.current = asking;
+  }, [selectedRepo?.repo_id, messages.length, asking, messagesLoading]);
+
+  function handleThreadScroll(e) {
+    const repoId = selectedRepo?.repo_id;
+    if (repoId && scrollPositionsRef) {
+      scrollPositionsRef.current[repoId] = e.currentTarget.scrollTop;
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -838,6 +873,8 @@ export default function ChatPanel({
 
       {/* Conversation Thread */}
       <div
+        ref={scrollContainerRef}
+        onScroll={handleThreadScroll}
         className="rf-scroll @container flex-1 overflow-y-auto px-4 py-5 lg:px-6"
         aria-live="polite"
       >

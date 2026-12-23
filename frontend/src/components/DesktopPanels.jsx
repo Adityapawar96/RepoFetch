@@ -3,15 +3,15 @@ import { Code2, MessageSquare, PanelLeft } from "lucide-react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 
 const PANELS = [
-  { id: "sidebar", label: "Repositories", Icon: PanelLeft, size: "22%", min: "220px" },
-  { id: "chat", label: "Chat", Icon: MessageSquare, size: "43%", min: "360px" },
+  { id: "sidebar", label: "Repositories", Icon: PanelLeft, size: "11%", min: "110px" },
+  { id: "chat", label: "Chat", Icon: MessageSquare, size: "54%", min: "360px" },
   { id: "code", label: "Code", Icon: Code2, size: "35%", min: "320px" },
 ];
 
 export default function DesktopPanels({ show, onToggle, ...content }) {
   const visible = PANELS.filter((p) => show[p.id]);
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({
-    id: "rf-layout",
+    id: "rf-layout-v2",
     panelIds: visible.map((p) => p.id),
     storage: localStorage,
   });

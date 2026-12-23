@@ -49,6 +49,7 @@ export default function App() {
   const pollTimerRef = useRef(null);
 
   const [asking, setAsking] = useState(false);
+  const chatScrollPositionsRef = useRef({});
 
   const [activeChunk, setActiveChunk] = useState(null);
   const [activeCitationNumber, setActiveCitationNumber] = useState(null);
@@ -562,6 +563,7 @@ export default function App() {
       onToggleTheme={toggleTheme}
       connectionError={apiUnavailable ? ingestError : ""}
       onRetryConnection={apiUnavailable ? loadWorkspace : null}
+      scrollPositionsRef={chatScrollPositionsRef}
     />
   );
 

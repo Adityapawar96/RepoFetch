@@ -1,0 +1,350 @@
+"""FastAPI router for private per-user Documents upload, OCR status, viewer, and Q&A."""
+
+from __future__ import annotations
+
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from pydantic import BaseModel, Field
+
+from app.auth import AuthUser, get_current_user
+from app.config import (
+    get_max_doc_bytes,
+    get_max_doc_pages,
+    get_max_docs_per_user,
+    get_max_questions_per_day,
+)
+from app.documents.rag import answer_document_question
+from app.documents.schema import (
+    clear_document_chat_messages,
+    count_user_documents,
+    create_document,
+    delete_document_and_citations,
+    get_document_page,
+    get_user_document,
+    list_document_chat_messages,
+    list_document_pages,
+    list_user_documents,
+    save_document_chat_message,
+    update_document_state,
+)
+from app.documents.storage import get_blob_storage
+from app.documents.validation import validate_upload
+from app.documents.worker import start_document_processing_thread
+from app.schema import consume_question_quota
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+class DocumentAskRequest(BaseModel):
+    question: str = Field(..., max_length=1000)
+    doc_ids: list[int] | None = None
+    top_k: int = Field(default=6, ge=1, le=12)
+    mode: str = Field(default="hybrid_rerank", description="vector, hybrid, or hybrid_rerank")
+
+
+@router.get("")
+def get_documents(user: AuthUser = Depends(get_current_user)) -> dict:
+    """List ONLY the logged-in user's documents along with configured upload limits."""
+    docs = list_user_documents(user.user_id)
+    max_bytes = get_max_doc_bytes()
+    return {
+        "documents": docs,
+        "limits": {
+            "max_mb": max(1, max_bytes // (1024 * 1024)),
+            "max_pages": get_max_doc_pages(),
+            "max_docs": get_max_docs_per_user(),
+        },
+    }
+
+
+@router.post("/upload")
+async def upload_documents(
+    files: list[UploadFile] = File(...),
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Upload one or more documents (PDF, DOCX, PNG, JPG, TXT) and start background OCR/indexing."""
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+
+    max_bytes = get_max_doc_bytes()
+    max_docs = get_max_docs_per_user()
+    current_count = count_user_documents(user.user_id)
+    storage = get_blob_storage()
+
+    uploaded: list[dict] = []
+    errors: list[dict] = []
+
+    for f in files:
+        display_name = (f.filename or "document").strip()
+        if current_count >= max_docs:
+            errors.append(
+                {
+                    "filename": display_name,
+                    "error": f"Document limit reached ({max_docs} documents per user). Delete one to upload more.",
+                }
+            )
+            continue
+
+        try:
+            # Read at most max_bytes + 1 so oversized uploads cannot exhaust server memory.
+            data = await f.read(max_bytes + 1)
+            meta = validate_upload(display_name, data, max_bytes=max_bytes)
+        except ValueError as exc:
+            errors.append({"filename": display_name, "error": str(exc)})
+            continue
+        finally:
+            await f.close()
+
+        doc = create_document(
+            user.user_id,
+            filename=meta.filename,
+            file_ext=meta.file_ext,
+            mime_type=meta.mime_type,
+            size_bytes=meta.size_bytes,
+        )
+        try:
+            storage.put_blob(
+                user.user_id,
+                doc["doc_id"],
+                "original",
+                0,
+                meta.mime_type,
+                data,
+            )
+        except Exception:
+            delete_document_and_citations(user.user_id, doc["doc_id"])
+            errors.append({"filename": meta.filename, "error": "Could not store uploaded file. Please retry."})
+            continue
+
+        current_count += 1
+        start_document_processing_thread(user.user_id, doc["doc_id"])
+        uploaded.append(doc)
+
+    if not uploaded and errors:
+        raise HTTPException(status_code=400, detail=errors[0]["error"])
+
+    return {"uploaded": uploaded, "errors": errors}
+
+
+@router.get("/chat/messages")
+def get_doc_messages(user: AuthUser = Depends(get_current_user)) -> list[dict]:
+    """Fetch the logged-in user's private Documents chat history."""
+    return list_document_chat_messages(user.user_id)
+
+
+@router.delete("/chat/messages")
+def delete_doc_messages(user: AuthUser = Depends(get_current_user)) -> dict:
+    """Clear only the logged-in user's Documents chat history."""
+    deleted = clear_document_chat_messages(user.user_id)
+    return {"cleared": True, "deleted_count": deleted}
+
+
+@router.post("/ask")
+def ask_documents(
+    payload: DocumentAskRequest,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Answer a question strictly from the user's selected documents with verified page citations."""
+    cleaned = payload.question.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+    if payload.mode not in {"vector", "hybrid", "hybrid_rerank"}:
+        raise HTTPException(status_code=400, detail="Unsupported mode. Choose: vector, hybrid, hybrid_rerank.")
+
+    user_docs = list_user_documents(user.user_id)
+    owned_ready = {d["doc_id"]: d for d in user_docs if d["status"] == "ready"}
+
+    if payload.doc_ids is not None and len(payload.doc_ids) > 0:
+        owned_all = {d["doc_id"]: d for d in user_docs}
+        for did in payload.doc_ids:
+            if did not in owned_all:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Document not found in your account.",
+                )
+        target_ids = [did for did in dict.fromkeys(payload.doc_ids) if did in owned_ready]
+        if not target_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Selected document(s) are still processing or failed. Wait until status is Ready.",
+            )
+    else:
+        target_ids = list(owned_ready.keys())
+        if not target_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Upload and wait for at least one document to finish indexing first.",
+            )
+
+    limit = get_max_questions_per_day()
+    allowed, used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    history = list_document_chat_messages(user.user_id, limit=12)
+    user_msg = save_document_chat_message(user.user_id, role="user", text=cleaned, doc_ids=target_ids)
+
+    try:
+        data = answer_document_question(
+            user.user_id,
+            target_ids,
+            cleaned,
+            history=history,
+            top_k=payload.top_k,
+            mode=payload.mode,
+        )
+        bot_msg = save_document_chat_message(
+            user.user_id,
+            role="assistant",
+            text=data["answer"],
+            doc_ids=target_ids,
+            found=data["found"],
+            model=data["model"],
+            citations=data.get("citations") or [],
+        )
+        return {
+            **data,
+            "doc_ids": target_ids,
+            "user_message": user_msg,
+            "assistant_message": bot_msg,
+            "questions_used_today": used,
+            "questions_limit": limit,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except Exception as exc:
+        save_document_chat_message(
+            user.user_id,
+            role="assistant",
+            text=f"Document answer failed ({type(exc).__name__}).",
+            doc_ids=target_ids,
+            is_error=True,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Document answer failed ({type(exc).__name__}).",
+        ) from exc
+
+
+@router.get("/{doc_id}")
+def get_document_detail(
+    doc_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    pages = list_document_pages(user.user_id, doc_id, include_text=False)
+    return {**doc, "pages": pages}
+
+
+@router.post("/{doc_id}/retry")
+def retry_document(
+    doc_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Resume processing a failed/incomplete document from its last saved page or embedding batch."""
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+
+    update_document_state(
+        user.user_id,
+        doc_id,
+        status="reading" if doc["page_count"] == 0 else "ocr" if doc["ocr_done"] < doc["ocr_total"] else "indexing",
+        status_message="Resuming processing...",
+        error_message="",
+    )
+    start_document_processing_thread(user.user_id, doc_id)
+    return get_user_document(user.user_id, doc_id)
+
+
+@router.delete("/{doc_id}")
+def delete_document(
+    doc_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Delete the document, its stored file/images, pages, chunks, embeddings, and chat citations."""
+    # Delete external S3 blobs if using S3 backend; Postgres blobs cascade automatically.
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    get_blob_storage().delete_document_blobs(user.user_id, doc_id)
+    deleted = delete_document_and_citations(user.user_id, doc_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    return {"deleted": True, "doc_id": doc_id}
+
+
+@router.get("/{doc_id}/pages/{page_number}")
+def get_doc_page(
+    doc_id: int,
+    page_number: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    page = get_document_page(user.user_id, doc_id, page_number)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    return {
+        **page,
+        "filename": doc["filename"],
+        "file_ext": doc["file_ext"],
+        "page_count": doc["page_count"],
+    }
+
+
+@router.get("/{doc_id}/pages/{page_number}/image")
+def get_doc_page_image(
+    doc_id: int,
+    page_number: int,
+    user: AuthUser = Depends(get_current_user),
+) -> Response:
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    blob = get_blob_storage().get_blob(user.user_id, doc_id, "page_image", page_number)
+    if blob is None:
+        raise HTTPException(status_code=404, detail="Page preview image not available.")
+    data, content_type = blob
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/{doc_id}/file")
+def download_doc_original(
+    doc_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> Response:
+    doc = get_user_document(user.user_id, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    blob = get_blob_storage().get_blob(user.user_id, doc_id, "original", 0)
+    if blob is None:
+        raise HTTPException(status_code=404, detail="Original file not available.")
+    data, content_type = blob
+    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\;\r\n' else "_" for ch in doc["filename"]) or f"document.{doc['file_ext']}"
+    utf8_name = quote(doc["filename"], safe="")
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

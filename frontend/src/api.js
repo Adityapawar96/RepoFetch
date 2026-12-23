@@ -109,3 +109,97 @@ export function askRepo(repoId, question, topK = 5) {
 export function fetchChunk(repoId, chunkId) {
   return request(`/repos/${repoId}/chunks/${chunkId}`);
 }
+
+// ---------------------------------------------------------------------------
+// Documents API (private per-user uploads, OCR, search, Q&A)
+// ---------------------------------------------------------------------------
+
+export function listDocuments() {
+  return request("/documents");
+}
+
+export async function uploadDocuments(files) {
+  const token = await getAccessToken();
+  const form = new FormData();
+  for (const file of files) {
+    form.append("files", file);
+  }
+  const headers = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}/documents/upload`, {
+    method: "POST",
+    headers,
+    body: form,
+  });
+  if (!res.ok) {
+    let message = `Upload failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body && typeof body.detail === "string") message = body.detail;
+    } catch {
+      // Ignore non-JSON error body.
+    }
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+export function retryDocument(docId) {
+  return request(`/documents/${docId}/retry`, {
+    method: "POST",
+  });
+}
+
+export function deleteDocument(docId) {
+  return request(`/documents/${docId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getDocumentDetail(docId) {
+  return request(`/documents/${docId}`);
+}
+
+export function getDocumentPage(docId, pageNumber) {
+  return request(`/documents/${docId}/pages/${pageNumber}`);
+}
+
+export async function fetchDocumentPageImageBlob(docId, pageNumber) {
+  const token = await getAccessToken();
+  const headers = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}/documents/${docId}/pages/${pageNumber}/image`, {
+    headers,
+  });
+  if (!res.ok) {
+    throw new Error(`Preview image unavailable (${res.status})`);
+  }
+  return res.blob();
+}
+
+export function listDocumentMessages() {
+  return request("/documents/chat/messages");
+}
+
+export function clearDocumentMessages() {
+  return request("/documents/chat/messages", {
+    method: "DELETE",
+  });
+}
+
+export function askDocuments(question, docIds = null, topK = 6) {
+  return request("/documents/ask", {
+    method: "POST",
+    body: JSON.stringify({
+      question,
+      doc_ids: docIds && docIds.length > 0 ? docIds : null,
+      top_k: topK,
+    }),
+  });
+}

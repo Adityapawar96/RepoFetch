@@ -1,0 +1,366 @@
+import { useId, useRef, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import UserMenu from "@/components/UserMenu";
+import { cn } from "@/lib/utils";
+
+function formatBytes(bytes) {
+  if (!bytes) return "0 KB";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function getStatusInfo(doc) {
+  switch (doc.status) {
+    case "uploading":
+      return { label: "Uploading", busy: true, tone: "text-[var(--rf-primary)]" };
+    case "reading":
+      return { label: "Reading", busy: true, tone: "text-[var(--rf-primary)]" };
+    case "ocr":
+      return {
+        label: doc.ocr_total > 0 ? `OCR (${doc.ocr_done}/${doc.ocr_total})` : "OCR",
+        busy: true,
+        tone: "text-[var(--rf-cite)]",
+      };
+    case "indexing":
+      return {
+        label: doc.embed_total > 0 ? `Indexing (${doc.embed_done}/${doc.embed_total})` : "Indexing",
+        busy: true,
+        tone: "text-[var(--rf-primary)]",
+      };
+    case "ready":
+      return { label: "Ready", busy: false, tone: "text-[var(--rf-success-text)]" };
+    case "failed":
+      return { label: "Failed", busy: false, tone: "text-[var(--rf-danger-text)]" };
+    default:
+      return { label: doc.status || "Pending", busy: false, tone: "text-[var(--rf-text-subtle)]" };
+  }
+}
+
+export default function DocumentSidebar({
+  documents = [],
+  limits = { max_mb: 10, max_pages: 100, max_docs: 10 },
+  docsLoading = false,
+  uploading = false,
+  uploadError = "",
+  uploadWarnings = [],
+  selectedDocIds = [],
+  onToggleSelectDoc,
+  onSelectAllDocs,
+  onClearSelectedDocs,
+  onUploadFiles,
+  onRetryDoc,
+  onDeleteDoc,
+  onOpenDocViewer,
+  onRetryLoad = null,
+  user = null,
+  usage = null,
+  onSignOut,
+  onClose,
+}) {
+  const [dragging, setDragging] = useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState(null);
+  const fileInputRef = useRef(null);
+  const uploadInputId = useId();
+
+  const readyDocs = documents.filter((d) => d.status === "ready");
+  const allReadySelected =
+    readyDocs.length > 0 && readyDocs.every((d) => selectedDocIds.includes(d.doc_id));
+
+  function handleFiles(fileList) {
+    const arr = Array.from(fileList || []);
+    if (arr.length === 0) return;
+    onUploadFiles?.(arr);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  return (
+    <aside
+      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
+      aria-label="Documents"
+    >
+      {/* Header */}
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--rf-hairline)] px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
+            <FileText className="h-3.5 w-3.5" strokeWidth={2.1} aria-hidden="true" />
+          </span>
+          <h1 className="truncate font-mono text-[14px] font-semibold tracking-tight text-[var(--rf-text)]">
+            Documents
+          </h1>
+        </div>
+        {onClose && (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close documents sidebar">
+            <X className="h-4 w-4" strokeWidth={1.8} />
+          </Button>
+        )}
+      </header>
+
+      {/* Drag & Drop Multi-file Uploader */}
+      <div className="space-y-2 border-b border-[var(--rf-hairline)] p-3">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            handleFiles(e.dataTransfer.files);
+          }}
+          className={cn(
+            "rounded border border-dashed p-3 text-center transition-colors duration-100",
+            dragging
+              ? "border-[var(--rf-primary)] bg-[var(--rf-primary-muted)]"
+              : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]"
+          )}
+        >
+          <input
+            ref={fileInputRef}
+            id={uploadInputId}
+            type="file"
+            multiple
+            accept=".pdf,.docx,.png,.jpg,.jpeg,.txt"
+            onChange={(e) => handleFiles(e.target.files)}
+            className="sr-only"
+            disabled={uploading}
+          />
+          <label
+            htmlFor={uploadInputId}
+            className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 text-center"
+          >
+            {uploading ? (
+              <Loader2 className="spin-snap h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+            ) : (
+              <Upload className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+            )}
+            <span className="font-mono text-xs font-semibold text-[var(--rf-text)]">
+              {uploading ? "Uploading..." : "Drop files or click"}
+            </span>
+            <span className="font-mono text-xs text-[var(--rf-text-subtle)]">
+              PDF · DOCX · PNG · JPG · TXT
+            </span>
+          </label>
+        </div>
+
+        {/* Privacy Warning Notice */}
+        <div className="flex items-start gap-1.5 rounded border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] px-2.5 py-2 text-xs leading-snug text-[var(--rf-warning-text)]">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.9} aria-hidden="true" />
+          <span className="min-w-0 break-words">Don&apos;t upload sensitive documents.</span>
+        </div>
+
+        <p className="font-mono text-xs text-[var(--rf-text-subtle)] tabular-nums">
+          Max {limits.max_mb} MB · {limits.max_pages} pages · {documents.length}/{limits.max_docs} docs
+        </p>
+      </div>
+
+      {/* Upload Errors / Partial Warnings */}
+      {uploadError && (
+        <div
+          className="mx-3 mt-3 space-y-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
+          role="alert"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
+            <span className="break-words">{uploadError}</span>
+          </div>
+          {onRetryLoad && (
+            <Button variant="outline" size="sm" onClick={onRetryLoad} className="w-full">
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
+              <span>Retry</span>
+            </Button>
+          )}
+        </div>
+      )}
+
+      {uploadWarnings.length > 0 && (
+        <div className="mx-3 mt-2 space-y-1 rounded border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] p-2 font-mono text-xs text-[var(--rf-warning-text)]">
+          {uploadWarnings.map((w, i) => (
+            <div key={i} className="break-words">
+              {w.filename}: {w.error}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Document Selection List */}
+      <nav
+        className="rf-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-3 pb-2"
+        aria-label="Uploaded documents"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1 px-1.5 pb-2">
+          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--rf-text-subtle)]">
+            Your docs [{documents.length}]
+          </h2>
+          {readyDocs.length > 0 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={allReadySelected ? onClearSelectedDocs : onSelectAllDocs}
+                className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-primary-border)] hover:text-[var(--rf-primary)]"
+              >
+                {allReadySelected ? "None" : "All"}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {docsLoading ? (
+          <div className="space-y-1.5 px-1">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)]/60 p-2.5">
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-2.5 w-1/2" />
+              </div>
+            ))}
+          </div>
+        ) : documents.length === 0 ? (
+          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]/60 px-3 py-6 text-center">
+            <FileText className="mb-2 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} />
+            <p className="font-mono text-sm font-medium text-[var(--rf-text)]">No documents</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-subtle)]">
+              Upload PDFs, scans, phone photos, DOCX, or TXT files above
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-1.5">
+            {documents.map((doc) => {
+              const info = getStatusInfo(doc);
+              const isSelected = selectedDocIds.includes(doc.doc_id);
+              const ocrPct =
+                doc.status === "ocr" && doc.ocr_total > 0
+                  ? Math.round((doc.ocr_done / doc.ocr_total) * 100)
+                  : doc.status === "indexing" && doc.embed_total > 0
+                  ? Math.round((doc.embed_done / doc.embed_total) * 100)
+                  : undefined;
+
+              return (
+                <li
+                  key={doc.doc_id}
+                  className={cn(
+                    "space-y-1.5 rounded border p-2 transition-colors",
+                    isSelected
+                      ? "border-[var(--rf-primary-border)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]"
+                      : "border-[var(--rf-hairline)] bg-[var(--rf-surface)]/65 hover:border-[var(--rf-hairline-strong)]"
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={doc.status !== "ready"}
+                      onChange={() => onToggleSelectDoc?.(doc.doc_id)}
+                      aria-label={`Select ${doc.filename} for questions`}
+                      className="mt-1 h-4 w-4 shrink-0 accent-[var(--rf-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-xs font-semibold text-[var(--rf-text)]" title={doc.filename}>
+                        {doc.filename}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-[var(--rf-text-subtle)] tabular-nums">
+                        <span className={cn("inline-flex items-center gap-1 font-medium", info.tone)}>
+                          {info.busy ? (
+                            <Loader2 className="spin-snap h-3 w-3" strokeWidth={2} />
+                          ) : doc.status === "ready" ? (
+                            <CheckCircle2 className="h-3 w-3 text-[var(--rf-success)]" strokeWidth={2} />
+                          ) : doc.status === "failed" ? (
+                            <AlertCircle className="h-3 w-3 text-[var(--rf-danger)]" strokeWidth={2} />
+                          ) : null}
+                          {info.label}
+                        </span>
+                        {doc.page_count > 0 && <span>{doc.page_count}p</span>}
+                        <span>{formatBytes(doc.size_bytes)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {info.busy && (
+                    <div className="space-y-1">
+                      <Progress value={ocrPct} aria-label={`${doc.filename} progress`} />
+                      {doc.status_message && (
+                        <p className="truncate font-mono text-xs text-[var(--rf-text-subtle)]" title={doc.status_message}>
+                          {doc.status_message}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {doc.status === "failed" && doc.error_message && (
+                    <p className="break-words font-mono text-xs leading-snug text-[var(--rf-danger-text)]">
+                      {doc.error_message}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {doc.page_count > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDocViewer?.(doc, 1)}
+                        className="inline-flex min-h-11 items-center gap-1 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-2 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-cite-border)] hover:text-[var(--rf-cite)] lg:min-h-0"
+                        title="Open document viewer"
+                      >
+                        <Eye className="h-3 w-3" strokeWidth={1.8} />
+                        <span>View</span>
+                      </button>
+                    )}
+
+                    {(doc.status === "failed" || (doc.status !== "ready" && !info.busy)) && (
+                      <button
+                        type="button"
+                        onClick={() => onRetryDoc?.(doc.doc_id)}
+                        className="inline-flex min-h-11 items-center gap-1 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--rf-primary)] cursor-pointer hover:opacity-90 lg:min-h-0"
+                      >
+                        <RefreshCw className="h-3 w-3" strokeWidth={1.8} />
+                        <span>Retry</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteDoc(doc)}
+                      title={`Delete ${doc.filename}`}
+                      aria-label={`Delete ${doc.filename}`}
+                      className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-6 lg:w-6"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </nav>
+
+      <UserMenu user={user} usage={usage} onSignOut={onSignOut} />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDoc)}
+        onOpenChange={(open) => !open && setConfirmDeleteDoc(null)}
+        title={`Delete ${confirmDeleteDoc?.filename || "document"}?`}
+        description="This permanently deletes the original file, extracted text, page previews, embeddings, and citations referencing it."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={() => {
+          if (confirmDeleteDoc) onDeleteDoc?.(confirmDeleteDoc.doc_id);
+        }}
+      />
+    </aside>
+  );
+}

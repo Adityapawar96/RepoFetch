@@ -96,7 +96,13 @@ def _embed_with_retry(
         except Exception as exc:
             raw_msg = str(exc)
             msg = raw_msg.lower()
-            is_retryable = any(
+            is_daily_quota = (
+                "perday" in msg
+                or "per day" in msg
+                or "requests per day" in msg
+                or bool(re.search(r"retry in\s+\d+h", msg))
+            )
+            is_retryable = not is_daily_quota and any(
                 token in msg for token in ("429", "resource_exhausted", "quota", "503", "unavailable")
             )
             if not is_retryable or attempt == MAX_RETRIES:

@@ -1,0 +1,602 @@
+"""Database schema and RLS-enforced CRUD helpers for private user Documents."""
+
+from __future__ import annotations
+
+import json
+
+from app.db import get_direct_connection, get_user_connection
+from app.schema import EMBEDDING_DIM
+
+DOCUMENTS_SCHEMA_SQL = f"""
+CREATE TABLE IF NOT EXISTS documents (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    file_ext TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    page_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'uploading'
+        CHECK (status IN ('uploading', 'reading', 'ocr', 'indexing', 'ready', 'failed')),
+    status_message TEXT NOT NULL DEFAULT '',
+    ocr_done INTEGER NOT NULL DEFAULT 0,
+    ocr_total INTEGER NOT NULL DEFAULT 0,
+    embed_done INTEGER NOT NULL DEFAULT 0,
+    embed_total INTEGER NOT NULL DEFAULT 0,
+    warnings_json TEXT NOT NULL DEFAULT '[]',
+    error_message TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_user_created
+    ON documents(user_id, created_at DESC, id DESC);
+
+-- Persistent private blob store (originals + rendered page PNGs).
+CREATE TABLE IF NOT EXISTS document_blobs (
+    id BIGSERIAL PRIMARY KEY,
+    doc_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('original', 'page_image')),
+    page_number INTEGER NOT NULL DEFAULT 0,
+    content_type TEXT NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (doc_id, kind, page_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_blobs_lookup
+    ON document_blobs(user_id, doc_id, kind, page_number);
+
+-- Per-page extracted text, method ('text' | 'ocr'), warnings, and resume flag.
+CREATE TABLE IF NOT EXISTS document_pages (
+    id BIGSERIAL PRIMARY KEY,
+    doc_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    page_number INTEGER NOT NULL,
+    extracted_text TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL DEFAULT 'text' CHECK (method IN ('text', 'ocr')),
+    warnings_json TEXT NOT NULL DEFAULT '[]',
+    ocr_done BOOLEAN NOT NULL DEFAULT FALSE,
+    has_image BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (doc_id, page_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_pages_doc
+    ON document_pages(user_id, doc_id, page_number);
+
+-- Document chunks with exact per-user/per-doc cosine scan (NO HNSW index!)
+-- and Python-tokenized multilingual search_text for English/Hindi/Marathi FTS.
+CREATE TABLE IF NOT EXISTS document_chunks (
+    id BIGSERIAL PRIMARY KEY,
+    doc_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    page_number INTEGER NOT NULL,
+    section_heading TEXT NOT NULL DEFAULT '',
+    chunk_type TEXT NOT NULL DEFAULT 'text' CHECK (chunk_type IN ('text', 'table')),
+    content TEXT NOT NULL,
+    search_text TEXT NOT NULL DEFAULT '',
+    content_hash TEXT NOT NULL,
+    embedding vector({EMBEDDING_DIM}),
+    embedding_model TEXT,
+    search_vector tsvector
+        GENERATED ALWAYS AS (to_tsvector('simple'::regconfig, coalesce(search_text, ''))) STORED,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_chunks_user_doc
+    ON document_chunks(user_id, doc_id, page_number);
+
+CREATE INDEX IF NOT EXISTS idx_document_chunks_hash
+    ON document_chunks(user_id, doc_id, content_hash);
+
+CREATE INDEX IF NOT EXISTS idx_document_chunks_search_gin
+    ON document_chunks USING gin (search_vector);
+
+-- Ensure no approximate HNSW index exists on document_chunks.
+DROP INDEX IF EXISTS idx_document_chunks_embedding_hnsw;
+
+-- Per-user document chat history (separate from repo chat).
+CREATE TABLE IF NOT EXISTS document_chat_messages (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    text TEXT NOT NULL,
+    doc_ids_json TEXT NOT NULL DEFAULT '[]',
+    found BOOLEAN,
+    model TEXT,
+    citations_json TEXT NOT NULL DEFAULT '[]',
+    is_error BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_chat_user
+    ON document_chat_messages(user_id, id DESC);
+
+-- Grants & strict FORCE ROW LEVEL SECURITY for repofetch_rls (no shared data between users).
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+    documents, document_blobs, document_pages, document_chunks, document_chat_messages
+    TO repofetch_rls;
+GRANT USAGE, SELECT ON SEQUENCE
+    documents_id_seq,
+    document_blobs_id_seq,
+    document_pages_id_seq,
+    document_chunks_id_seq,
+    document_chat_messages_id_seq
+    TO repofetch_rls;
+
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS documents_owner ON documents;
+CREATE POLICY documents_owner ON documents
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE document_blobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_blobs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS document_blobs_owner ON document_blobs;
+CREATE POLICY document_blobs_owner ON document_blobs
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE document_pages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_pages FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS document_pages_owner ON document_pages;
+CREATE POLICY document_pages_owner ON document_pages
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE document_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_chunks FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS document_chunks_owner ON document_chunks;
+CREATE POLICY document_chunks_owner ON document_chunks
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE document_chat_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_chat_messages FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS document_chat_messages_owner ON document_chat_messages;
+CREATE POLICY document_chat_messages_owner ON document_chat_messages
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+"""
+
+
+def _safe_json(raw: str | None, default):
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
+def init_documents_schema() -> None:
+    """Create Documents tables, indexes, grants, and FORCE RLS policies."""
+    with get_direct_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(DOCUMENTS_SCHEMA_SQL)
+        conn.commit()
+
+
+def _row_to_doc(row: tuple) -> dict:
+    return {
+        "doc_id": row[0],
+        "filename": row[1],
+        "file_ext": row[2],
+        "mime_type": row[3],
+        "size_bytes": row[4],
+        "page_count": row[5] or 0,
+        "status": row[6],
+        "status_message": row[7] or "",
+        "ocr_done": row[8] or 0,
+        "ocr_total": row[9] or 0,
+        "embed_done": row[10] or 0,
+        "embed_total": row[11] or 0,
+        "warnings": _safe_json(row[12], []),
+        "error_message": row[13] or "",
+        "created_at": row[14].isoformat(),
+        "updated_at": row[15].isoformat(),
+    }
+
+
+def count_user_documents(user_id: str) -> int:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM documents WHERE user_id = %s;", (user_id,))
+            return int(cur.fetchone()[0])
+
+
+def create_document(
+    user_id: str,
+    *,
+    filename: str,
+    file_ext: str,
+    mime_type: str,
+    size_bytes: int,
+) -> dict:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO documents (user_id, filename, file_ext, mime_type, size_bytes, status, status_message)
+                VALUES (%s, %s, %s, %s, %s, 'uploading', 'Uploaded — queued for reading...')
+                RETURNING id, filename, file_ext, mime_type, size_bytes, page_count,
+                          status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+                          warnings_json, error_message, created_at, updated_at;
+                """,
+                (user_id, filename, file_ext, mime_type, size_bytes),
+            )
+            row = cur.fetchone()
+    return _row_to_doc(row)
+
+
+def list_user_documents(user_id: str) -> list[dict]:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
+                       status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+                       warnings_json, error_message, created_at, updated_at
+                FROM documents
+                WHERE user_id = %s
+                ORDER BY created_at DESC, id DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    return [_row_to_doc(r) for r in rows]
+
+
+def get_user_document(user_id: str, doc_id: int) -> dict | None:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
+                       status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+                       warnings_json, error_message, created_at, updated_at
+                FROM documents
+                WHERE user_id = %s AND id = %s;
+                """,
+                (user_id, doc_id),
+            )
+            row = cur.fetchone()
+    return _row_to_doc(row) if row else None
+
+
+def update_document_state(
+    user_id: str,
+    doc_id: int,
+    *,
+    status: str | None = None,
+    status_message: str | None = None,
+    page_count: int | None = None,
+    ocr_done: int | None = None,
+    ocr_total: int | None = None,
+    embed_done: int | None = None,
+    embed_total: int | None = None,
+    warnings: list[str] | None = None,
+    error_message: str | None = None,
+) -> None:
+    sets = ["updated_at = NOW()"]
+    params: list = []
+    if status is not None:
+        sets.append("status = %s")
+        params.append(status)
+    if status_message is not None:
+        sets.append("status_message = %s")
+        params.append(status_message)
+    if page_count is not None:
+        sets.append("page_count = %s")
+        params.append(page_count)
+    if ocr_done is not None:
+        sets.append("ocr_done = %s")
+        params.append(ocr_done)
+    if ocr_total is not None:
+        sets.append("ocr_total = %s")
+        params.append(ocr_total)
+    if embed_done is not None:
+        sets.append("embed_done = %s")
+        params.append(embed_done)
+    if embed_total is not None:
+        sets.append("embed_total = %s")
+        params.append(embed_total)
+    if warnings is not None:
+        sets.append("warnings_json = %s")
+        params.append(json.dumps(warnings[:50]))
+    if error_message is not None:
+        sets.append("error_message = %s")
+        params.append(error_message[:500])
+
+    params.extend([user_id, doc_id])
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"UPDATE documents SET {', '.join(sets)} WHERE user_id = %s AND id = %s;",
+                params,
+            )
+
+
+def upsert_document_page(
+    user_id: str,
+    doc_id: int,
+    *,
+    page_number: int,
+    extracted_text: str,
+    method: str,
+    warnings: list[str],
+    ocr_done: bool,
+    has_image: bool,
+) -> None:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO document_pages
+                    (doc_id, user_id, page_number, extracted_text, method, warnings_json, ocr_done, has_image, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (doc_id, page_number) DO UPDATE SET
+                    extracted_text = EXCLUDED.extracted_text,
+                    method = EXCLUDED.method,
+                    warnings_json = EXCLUDED.warnings_json,
+                    ocr_done = EXCLUDED.ocr_done,
+                    has_image = EXCLUDED.has_image,
+                    updated_at = NOW();
+                """,
+                (doc_id, user_id, page_number, extracted_text, method, json.dumps(warnings), ocr_done, has_image),
+            )
+
+
+def list_document_pages(user_id: str, doc_id: int, *, include_text: bool = False) -> list[dict]:
+    cols = (
+        "page_number, method, warnings_json, ocr_done, has_image, extracted_text"
+        if include_text
+        else "page_number, method, warnings_json, ocr_done, has_image"
+    )
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT {cols}
+                FROM document_pages
+                WHERE user_id = %s AND doc_id = %s
+                ORDER BY page_number ASC;
+                """,
+                (user_id, doc_id),
+            )
+            rows = cur.fetchall()
+    out = []
+    for r in rows:
+        item = {
+            "page_number": r[0],
+            "method": r[1],
+            "warnings": _safe_json(r[2], []),
+            "ocr_done": bool(r[3]),
+            "has_image": bool(r[4]),
+        }
+        if include_text:
+            item["extracted_text"] = r[5] or ""
+        out.append(item)
+    return out
+
+
+def get_document_page(user_id: str, doc_id: int, page_number: int) -> dict | None:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT page_number, method, warnings_json, ocr_done, has_image, extracted_text
+                FROM document_pages
+                WHERE user_id = %s AND doc_id = %s AND page_number = %s;
+                """,
+                (user_id, doc_id, page_number),
+            )
+            row = cur.fetchone()
+    if row is None:
+        return None
+    return {
+        "doc_id": doc_id,
+        "page_number": row[0],
+        "method": row[1],
+        "warnings": _safe_json(row[2], []),
+        "ocr_done": bool(row[3]),
+        "has_image": bool(row[4]),
+        "extracted_text": row[5] or "",
+    }
+
+
+def save_document_chunks_incremental(user_id: str, doc_id: int, chunks: list[dict]) -> tuple[int, int]:
+    """Keep unchanged chunks/embeddings by content_hash, delete stale ones, insert new ones.
+
+    Returns (reused_embedded_count, total_chunks).
+    """
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, content_hash, embedding IS NOT NULL
+                FROM document_chunks
+                WHERE user_id = %s AND doc_id = %s
+                ORDER BY (embedding IS NOT NULL) DESC, id ASC;
+                """,
+                (user_id, doc_id),
+            )
+            existing_by_hash: dict[str, list[tuple[int, bool]]] = {}
+            for cid, c_hash, has_emb in cur.fetchall():
+                existing_by_hash.setdefault(c_hash, []).append((cid, bool(has_emb)))
+
+            keep_ids: list[int] = []
+            reused_embedded = 0
+            insert_rows: list[tuple] = []
+            for c in chunks:
+                bucket = existing_by_hash.get(c["content_hash"])
+                if bucket:
+                    kept_id, has_emb = bucket.pop(0)
+                    keep_ids.append(kept_id)
+                    if has_emb:
+                        reused_embedded += 1
+                    continue
+                insert_rows.append(
+                    (
+                        doc_id,
+                        user_id,
+                        c["page_number"],
+                        c["section_heading"],
+                        c["chunk_type"],
+                        c["content"],
+                        c["search_text"],
+                        c["content_hash"],
+                    )
+                )
+
+            if keep_ids:
+                cur.execute(
+                    "DELETE FROM document_chunks WHERE user_id = %s AND doc_id = %s AND id <> ALL(%s);",
+                    (user_id, doc_id, keep_ids),
+                )
+            else:
+                cur.execute(
+                    "DELETE FROM document_chunks WHERE user_id = %s AND doc_id = %s;",
+                    (user_id, doc_id),
+                )
+
+            if insert_rows:
+                cur.executemany(
+                    """
+                    INSERT INTO document_chunks
+                        (doc_id, user_id, page_number, section_heading, chunk_type, content, search_text, content_hash)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                    """,
+                    insert_rows,
+                )
+
+    return reused_embedded, len(chunks)
+
+
+def delete_document_and_citations(user_id: str, doc_id: int) -> bool:
+    """Atomically remove the document, its blobs/pages/chunks/embeddings, AND citations referencing it."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            # Verify ownership & remove doc (CASCADE removes document_blobs, document_pages, document_chunks).
+            cur.execute(
+                "DELETE FROM documents WHERE user_id = %s AND id = %s RETURNING id;",
+                (user_id, doc_id),
+            )
+            if cur.fetchone() is None:
+                return False
+
+            # Scrub any citation entries pointing to the deleted doc_id from this user's doc chat history.
+            cur.execute(
+                """
+                SELECT id, citations_json, doc_ids_json
+                FROM document_chat_messages
+                WHERE user_id = %s;
+                """,
+                (user_id,),
+            )
+            for msg_id, cit_raw, doc_ids_raw in cur.fetchall():
+                cits = _safe_json(cit_raw, [])
+                doc_ids = _safe_json(doc_ids_raw, [])
+                new_cits = [c for c in cits if int(c.get("doc_id", -1)) != doc_id]
+                new_doc_ids = [d for d in doc_ids if int(d) != doc_id]
+                if len(new_cits) != len(cits) or len(new_doc_ids) != len(doc_ids):
+                    cur.execute(
+                        """
+                        UPDATE document_chat_messages
+                        SET citations_json = %s, doc_ids_json = %s
+                        WHERE user_id = %s AND id = %s;
+                        """,
+                        (json.dumps(new_cits), json.dumps(new_doc_ids), user_id, msg_id),
+                    )
+    return True
+
+
+def list_document_chat_messages(user_id: str, *, limit: int = 200) -> list[dict]:
+    """Return newest document chat messages ordered oldest-to-newest (RLS-enforced)."""
+    limit = max(1, min(limit, 500))
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
+                FROM (
+                    SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
+                    FROM document_chat_messages
+                    WHERE user_id = %s
+                    ORDER BY id DESC
+                    LIMIT %s
+                ) recent
+                ORDER BY id ASC;
+                """,
+                (user_id, limit),
+            )
+            rows = cur.fetchall()
+    return [
+        {
+            "id": str(r[0]),
+            "role": r[1],
+            "text": r[2],
+            "doc_ids": _safe_json(r[3], []),
+            "found": r[4],
+            "model": r[5],
+            "citations": _safe_json(r[6], []),
+            "isError": bool(r[7]),
+            "created_at": r[8].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+def save_document_chat_message(
+    user_id: str,
+    *,
+    role: str,
+    text: str,
+    doc_ids: list[int] | None = None,
+    found: bool | None = None,
+    model: str | None = None,
+    citations: list[dict] | None = None,
+    is_error: bool = False,
+) -> dict:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO document_chat_messages
+                    (user_id, role, text, doc_ids_json, found, model, citations_json, is_error)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, created_at;
+                """,
+                (
+                    user_id,
+                    role,
+                    text,
+                    json.dumps(doc_ids or []),
+                    found,
+                    model,
+                    json.dumps(citations or []),
+                    is_error,
+                ),
+            )
+            msg_id, created_at = cur.fetchone()
+    return {
+        "id": str(msg_id),
+        "role": role,
+        "text": text,
+        "doc_ids": doc_ids or [],
+        "found": found,
+        "model": model,
+        "citations": citations or [],
+        "isError": is_error,
+        "created_at": created_at.isoformat(),
+    }
+
+
+def clear_document_chat_messages(user_id: str) -> int:
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM document_chat_messages WHERE user_id = %s;", (user_id,))
+            return cur.rowcount

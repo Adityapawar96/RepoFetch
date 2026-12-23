@@ -625,6 +625,7 @@ export default function ChatPanel({
   connectionError = "",
   onRetryConnection = null,
   scrollPositionsRef = null,
+  onSwitchToDocs = null,
 }) {
   const [question, setQuestion] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -716,6 +717,16 @@ export default function ChatPanel({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {onSwitchToDocs && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onSwitchToDocs}
+              className="lg:hidden"
+            >
+              Docs
+            </Button>
+          )}
           {onToggleTheme && (
             <Button
               variant="outline"

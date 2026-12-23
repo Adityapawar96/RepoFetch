@@ -14,6 +14,7 @@ from app.config import (
     get_max_repos_per_day,
 )
 from app.db import check_database
+from app.documents.router import router as documents_router
 from app.embeddings import embed_repo_chunks
 from app.ingestion.git_loader import parse_github_url
 from app.ingestion.pipeline import ingest_repository
@@ -61,6 +62,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+app.include_router(documents_router)
 
 
 class IngestRequest(BaseModel):

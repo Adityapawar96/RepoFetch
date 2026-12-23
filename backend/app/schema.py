@@ -198,6 +198,9 @@ def init_schema() -> None:
         with conn.cursor() as cur:
             cur.execute(SCHEMA_SQL)
         conn.commit()
+    from app.documents.schema import init_documents_schema
+
+    init_documents_schema()
 
 
 def update_repo_index_state(

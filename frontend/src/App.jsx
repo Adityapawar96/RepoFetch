@@ -1,23 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Terminal } from "lucide-react";
 import {
+  askDocuments,
   askRepo,
+  clearDocumentMessages,
   clearMessages,
+  deleteDocument,
   deleteRepo,
   embedRepo,
   fetchChunk,
+  getDocumentPage,
   getMe,
   getRepoStatus,
   ingestRepo,
+  listDocumentMessages,
+  listDocuments,
   listMessages,
   listRepos,
   reindexRepo,
+  retryDocument,
   setUnauthorizedHandler,
+  uploadDocuments,
 } from "./api.js";
 import AuthScreen from "./components/AuthScreen.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import CodeViewer from "./components/CodeViewer.jsx";
 import DesktopPanels from "./components/DesktopPanels.jsx";
+import DocumentChatPanel from "./components/DocumentChatPanel.jsx";
+import DocumentSidebar from "./components/DocumentSidebar.jsx";
+import DocumentViewer from "./components/DocumentViewer.jsx";
 import IndexRepoArrow from "./components/IndexRepoArrow.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import {
@@ -56,6 +67,32 @@ export default function App() {
   const [activeCitationNumber, setActiveCitationNumber] = useState(null);
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState("");
+
+  // Section switcher: "repos" (default) | "documents"
+  const [section, setSection] = useState(() => {
+    try {
+      return localStorage.getItem("rf-section") === "documents" ? "documents" : "repos";
+    } catch {
+      return "repos";
+    }
+  });
+
+  // Documents section state (strictly separate from repo chat)
+  const [documents, setDocuments] = useState([]);
+  const [docLimits, setDocLimits] = useState({ max_mb: 10, max_pages: 100, max_docs: 10 });
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [docUploading, setDocUploading] = useState(false);
+  const [docUploadError, setDocUploadError] = useState("");
+  const [docUploadWarnings, setDocUploadWarnings] = useState([]);
+  const [selectedDocIds, setSelectedDocIds] = useState([]);
+  const [docMessages, setDocMessages] = useState([]);
+  const [docMessagesLoading, setDocMessagesLoading] = useState(false);
+  const [docAsking, setDocAsking] = useState(false);
+  const [activeDocPage, setActiveDocPage] = useState(null);
+  const [activeDocCitationNum, setActiveDocCitationNum] = useState(null);
+  const [docPageLoading, setDocPageLoading] = useState(false);
+  const [docPageError, setDocPageError] = useState("");
+  const docPollRef = useRef(null);
 
   const [show, setShow] = useState(() => {
     const defaults = { sidebar: true, chat: true, code: false };
@@ -129,8 +166,191 @@ export default function App() {
     setUsage(null);
     setIngestStatus("");
     setIngestError("");
+    setDocuments([]);
+    setSelectedDocIds([]);
+    setDocMessages([]);
+    setActiveDocPage(null);
+    setActiveDocCitationNum(null);
+    setDocUploadError("");
+    setDocUploadWarnings([]);
+    if (docPollRef.current) {
+      clearInterval(docPollRef.current);
+      docPollRef.current = null;
+    }
     await refetchSession?.();
   }, [refetchSession]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("rf-section", section);
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [section]);
+
+  const loadDocumentsWorkspace = useCallback(async () => {
+    if (!user?.id) return;
+    setDocsLoading(true);
+    setDocMessagesLoading(true);
+    setDocUploadError("");
+    try {
+      const [docResp, hist] = await Promise.all([listDocuments(), listDocumentMessages()]);
+      setDocuments(docResp.documents || []);
+      if (docResp.limits) setDocLimits(docResp.limits);
+      setDocMessages(hist || []);
+    } catch (err) {
+      setDocUploadError(
+        import.meta.env.PROD
+          ? "Server is waking up, please retry."
+          : `Could not load documents (${err.message}).`
+      );
+    } finally {
+      setDocsLoading(false);
+      setDocMessagesLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user?.id && section === "documents") {
+      loadDocumentsWorkspace();
+    }
+  }, [user?.id, section, loadDocumentsWorkspace]);
+
+  // Poll document processing status ONLY while at least one document is actively processing.
+  useEffect(() => {
+    const busy =
+      user?.id &&
+      section === "documents" &&
+      documents.some((d) => ["uploading", "reading", "ocr", "indexing"].includes(d.status));
+    if (!busy) {
+      if (docPollRef.current) {
+        clearInterval(docPollRef.current);
+        docPollRef.current = null;
+      }
+      return;
+    }
+    docPollRef.current = setInterval(async () => {
+      try {
+        const docResp = await listDocuments();
+        setDocuments(docResp.documents || []);
+        if (docResp.limits) setDocLimits(docResp.limits);
+      } catch {
+        // Ignore transient polling failures.
+      }
+    }, 1500);
+    return () => {
+      if (docPollRef.current) {
+        clearInterval(docPollRef.current);
+        docPollRef.current = null;
+      }
+    };
+  }, [user?.id, section, documents]);
+
+  async function handleUploadDocs(files) {
+    setDocUploading(true);
+    setDocUploadError("");
+    setDocUploadWarnings([]);
+    try {
+      const res = await uploadDocuments(files);
+      if (res.errors && res.errors.length > 0) setDocUploadWarnings(res.errors);
+      const docResp = await listDocuments();
+      setDocuments(docResp.documents || []);
+      if (docResp.limits) setDocLimits(docResp.limits);
+    } catch (err) {
+      setDocUploadError(err.message);
+    } finally {
+      setDocUploading(false);
+    }
+  }
+
+  async function handleRetryDoc(docId) {
+    setDocUploadError("");
+    try {
+      await retryDocument(docId);
+      const docResp = await listDocuments();
+      setDocuments(docResp.documents || []);
+    } catch (err) {
+      setDocUploadError(err.message);
+    }
+  }
+
+  async function handleDeleteDoc(docId) {
+    try {
+      await deleteDocument(docId);
+      setDocuments((prev) => prev.filter((d) => d.doc_id !== docId));
+      setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
+      if (activeDocPage?.doc_id === docId) {
+        setActiveDocPage(null);
+        setActiveDocCitationNum(null);
+      }
+      const hist = await listDocumentMessages();
+      setDocMessages(hist || []);
+    } catch (err) {
+      setDocUploadError(err.message);
+    }
+  }
+
+  async function handleAskDocs(question) {
+    const tempUser = { id: `du-${Date.now()}`, role: "user", text: question };
+    setDocMessages((prev) => [...prev, tempUser]);
+    setDocAsking(true);
+    try {
+      const res = await askDocuments(question, selectedDocIds);
+      setDocMessages((prev) => {
+        const replaced = res.user_message
+          ? prev.map((m) => (m.id === tempUser.id ? res.user_message : m))
+          : prev;
+        return [...replaced, res.assistant_message];
+      });
+      if (res.questions_used_today != null) {
+        setUsage((prev) => ({
+          repos_added: prev?.repos_added ?? 0,
+          repos_limit: prev?.repos_limit ?? 5,
+          questions_asked: res.questions_used_today,
+          questions_limit: res.questions_limit ?? prev?.questions_limit ?? 30,
+        }));
+      }
+    } catch (err) {
+      setDocMessages((prev) => [
+        ...prev,
+        { id: `de-${Date.now()}`, role: "assistant", text: err.message, isError: true, citations: [] },
+      ]);
+    } finally {
+      setDocAsking(false);
+    }
+  }
+
+  async function handleClearDocChat() {
+    try {
+      await clearDocumentMessages();
+      setDocMessages([]);
+      setActiveDocPage(null);
+      setActiveDocCitationNum(null);
+    } catch (err) {
+      setDocUploadError(err.message);
+    }
+  }
+
+  async function handleOpenDocPage(docOrCitation, pageNumber = 1, citationNum = null) {
+    const docId = docOrCitation?.doc_id;
+    if (!docId) return;
+    setShow((v) => ({ ...v, code: true }));
+    setActiveDocCitationNum(citationNum);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      setMobileCodeOpen(true);
+    }
+    setDocPageLoading(true);
+    setDocPageError("");
+    try {
+      const page = await getDocumentPage(docId, pageNumber);
+      setActiveDocPage(page);
+    } catch (err) {
+      setActiveDocPage(null);
+      setDocPageError(err.message);
+    } finally {
+      setDocPageLoading(false);
+    }
+  }
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -572,8 +792,77 @@ export default function App() {
       connectionError={apiUnavailable ? ingestError : ""}
       onRetryConnection={apiUnavailable ? loadWorkspace : null}
       scrollPositionsRef={chatScrollPositionsRef}
+      onSwitchToDocs={() => setSection("documents")}
     />
   );
+
+  const docSidebarProps = {
+    documents,
+    limits: docLimits,
+    docsLoading,
+    uploading: docUploading,
+    uploadError: docUploadError,
+    uploadWarnings: docUploadWarnings,
+    selectedDocIds,
+    onToggleSelectDoc: (docId) =>
+      setSelectedDocIds((prev) =>
+        prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+      ),
+    onSelectAllDocs: () =>
+      setSelectedDocIds(documents.filter((d) => d.status === "ready").map((d) => d.doc_id)),
+    onClearSelectedDocs: () => setSelectedDocIds([]),
+    onUploadFiles: handleUploadDocs,
+    onRetryDoc: handleRetryDoc,
+    onDeleteDoc: handleDeleteDoc,
+    onOpenDocViewer: (doc, pageNum) => handleOpenDocPage(doc, pageNum, null),
+    onRetryLoad: docUploadError ? loadDocumentsWorkspace : null,
+    user,
+    usage,
+    onSignOut: handleSignOut,
+  };
+
+  const docViewerProps = {
+    page: activeDocPage,
+    loading: docPageLoading,
+    error: docPageError,
+    citationNumber: activeDocCitationNum,
+    onNavigatePage: (docId, nextPage) => handleOpenDocPage({ doc_id: docId }, nextPage, null),
+    onClose: () => {
+      setActiveDocPage(null);
+      setActiveDocCitationNum(null);
+      setDocPageError("");
+      setShow((v) => (v.chat ? { ...v, code: false } : { ...v, chat: true, code: false }));
+      setMobileCodeOpen(false);
+    },
+  };
+
+  const docChatPanel = (
+    <DocumentChatPanel
+      documents={documents}
+      selectedDocIds={selectedDocIds}
+      messages={docMessages}
+      messagesLoading={docMessagesLoading}
+      asking={docAsking}
+      activeDocPage={activeDocPage}
+      activeCitationNumber={activeDocCitationNum}
+      onAsk={handleAskDocs}
+      onClearChat={handleClearDocChat}
+      onOpenCitation={(c, num) => handleOpenDocPage(c, c.page_number, num)}
+      onOpenSidebar={() => setMobileSidebarOpen(true)}
+      onToggleViewer={handleToggleCodePanel}
+      viewerOpen={isDesktop ? show.code : mobileCodeOpen}
+      isDark={isDark}
+      onToggleTheme={toggleTheme}
+      onSwitchToRepos={() => setSection("repos")}
+      scrollPositionsRef={chatScrollPositionsRef}
+    />
+  );
+
+  const activeSidebar =
+    section === "documents" ? <DocumentSidebar {...docSidebarProps} /> : <Sidebar {...sidebarProps} />;
+  const activeChat = section === "documents" ? docChatPanel : chatPanel;
+  const activeViewer =
+    section === "documents" ? <DocumentViewer {...docViewerProps} /> : <CodeViewer {...codeViewerProps} />;
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
@@ -581,44 +870,55 @@ export default function App() {
         <DesktopPanels
           show={show}
           onToggle={togglePanel}
-          sidebar={<Sidebar {...sidebarProps} />}
-          chat={chatPanel}
-          code={<CodeViewer {...codeViewerProps} />}
+          section={section}
+          onSwitchSection={(next) => {
+            setSection(next);
+            setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
+          }}
+          sidebar={activeSidebar}
+          chat={activeChat}
+          code={activeViewer}
         />
       ) : (
-        <div className="grid h-full grid-cols-1 grid-rows-1">{chatPanel}</div>
+        <div className="grid h-full grid-cols-1 grid-rows-1">{activeChat}</div>
       )}
 
       {/* Mobile Sidebar Slide-over Sheet */}
       <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
         <SheetContent side="left" hideClose className="p-0 lg:hidden">
-          <SheetTitle>Repositories</SheetTitle>
+          <SheetTitle>{section === "documents" ? "Documents" : "Repositories"}</SheetTitle>
           <SheetDescription>
-            Add a public GitHub repository or select an indexed repository.
+            {section === "documents"
+              ? "Upload private documents or select which ones to query."
+              : "Add a public GitHub repository or select an indexed repository."}
           </SheetDescription>
-          <Sidebar
-            {...sidebarProps}
-            onClose={() => setMobileSidebarOpen(false)}
-          />
+          {section === "documents" ? (
+            <DocumentSidebar {...docSidebarProps} onClose={() => setMobileSidebarOpen(false)} />
+          ) : (
+            <Sidebar {...sidebarProps} onClose={() => setMobileSidebarOpen(false)} />
+          )}
         </SheetContent>
       </Sheet>
 
-      {/* Mobile Code Panel Slide-over Sheet */}
+      {/* Mobile Viewer Slide-over Sheet */}
       <Sheet open={mobileCodeOpen} onOpenChange={setMobileCodeOpen}>
         <SheetContent side="right" hideClose className="p-0 lg:hidden">
-          <SheetTitle>Cited source code</SheetTitle>
+          <SheetTitle>{section === "documents" ? "Document page viewer" : "Cited source code"}</SheetTitle>
           <SheetDescription>
-            View the highlighted source lines for the selected citation.
+            {section === "documents"
+              ? "Compare the original page alongside extracted text."
+              : "View the highlighted source lines for the selected citation."}
           </SheetDescription>
-          <CodeViewer
-            {...codeViewerProps}
-            onClose={() => setMobileCodeOpen(false)}
-          />
+          {section === "documents" ? (
+            <DocumentViewer {...docViewerProps} onClose={() => setMobileCodeOpen(false)} />
+          ) : (
+            <CodeViewer {...codeViewerProps} onClose={() => setMobileCodeOpen(false)} />
+          )}
         </SheetContent>
       </Sheet>
 
       {/* Curved dotted arrow pointing from the first New Chat card to "Index repo" */}
-      <IndexRepoArrow active={isDesktop && show.sidebar && !selectedRepo} />
+      <IndexRepoArrow active={section === "repos" && isDesktop && show.sidebar && !selectedRepo} />
     </div>
   );
 }

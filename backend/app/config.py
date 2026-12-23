@@ -91,3 +91,28 @@ def get_max_embeds_per_day() -> int:
     """Daily per-user cap on /embed calls (protects Gemini embedding quota)."""
     raw = os.getenv("MAX_EMBEDS_PER_DAY", "10").strip()
     return max(1, int(raw)) if raw.isdigit() else 10
+
+
+def get_max_doc_bytes() -> int:
+    """Max allowed upload size per document in bytes (default 10 MB)."""
+    raw = os.getenv("MAX_DOC_MB", "10").strip()
+    mb = max(1, int(raw)) if raw.isdigit() else 10
+    return mb * 1024 * 1024
+
+
+def get_max_doc_pages() -> int:
+    """Max allowed pages per document (default 100)."""
+    raw = os.getenv("MAX_DOC_PAGES", "100").strip()
+    return max(1, int(raw)) if raw.isdigit() else 100
+
+
+def get_max_docs_per_user() -> int:
+    """Max stored documents per user (default 10)."""
+    raw = os.getenv("MAX_DOCS_PER_USER", "10").strip()
+    return max(1, int(raw)) if raw.isdigit() else 10
+
+
+def get_doc_ocr_dpi() -> int:
+    """Render DPI for PDF page images sent to OCR / viewer (default 150)."""
+    raw = os.getenv("DOC_OCR_DPI", "150").strip()
+    return max(96, min(240, int(raw))) if raw.isdigit() else 150

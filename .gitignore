@@ -28,6 +28,9 @@ uv.lock
 repos/
 tmp_repos/
 
+# Generated document test fixtures
+backend/tests/doc_fixtures/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

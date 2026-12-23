@@ -12,6 +12,7 @@ import re
 import shutil
 import stat
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +23,54 @@ REPOS_DIR = REPO_ROOT / "repos"
 GITHUB_URL_RE = re.compile(
     r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
 )
+
+MAX_REPO_BYTES = max(1, int(os.getenv("MAX_REPO_SIZE_MB", "200"))) * 1024 * 1024
+MAX_REPO_FILES = max(1, int(os.getenv("MAX_REPO_FILES", "5000")))
+
+_REPO_LOCKS_GUARD = threading.Lock()
+_REPO_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_repo_lock(repo_key: str) -> threading.Lock:
+    """Return a per-repo lock keyed case-insensitively (safe on Windows & POSIX)."""
+    normalized = repo_key.lower()
+    with _REPO_LOCKS_GUARD:
+        lock = _REPO_LOCKS.get(normalized)
+        if lock is None:
+            lock = threading.Lock()
+            _REPO_LOCKS[normalized] = lock
+        return lock
+
+
+def _enforce_repo_limits(
+    repo_dir: Path,
+    *,
+    max_bytes: int = MAX_REPO_BYTES,
+    max_files: int = MAX_REPO_FILES,
+) -> None:
+    """Reject overly large repositories (file count or byte size) before parsing."""
+    total_files = 0
+    total_bytes = 0
+    for root, dirs, files in os.walk(repo_dir, followlinks=False):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for fname in files:
+            fpath = Path(root) / fname
+            if fpath.is_symlink():
+                continue
+            try:
+                total_bytes += fpath.stat().st_size
+            except OSError:
+                continue
+            total_files += 1
+            if total_files > max_files:
+                raise ValueError(
+                    f"Repository exceeds the file limit ({max_files} files). Try a smaller repository."
+                )
+            if total_bytes > max_bytes:
+                limit_mb = max_bytes // (1024 * 1024)
+                raise ValueError(
+                    f"Repository exceeds the size limit ({limit_mb} MB). Try a smaller repository."
+                )
 
 
 @dataclass(frozen=True)
@@ -72,51 +121,64 @@ def clone_repository(url: str) -> RepoInfo:
     canonical_url, owner, name = parse_github_url(url)
     REPOS_DIR.mkdir(parents=True, exist_ok=True)
 
-    dest = REPOS_DIR / f"{owner}__{name}"
-    _safe_rmtree(dest)
+    repo_key = f"{owner}__{name}"
+    dest = REPOS_DIR / repo_key
+    git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
-    # Shallow clone (--depth 1) downloads only the latest snapshot, saving time and disk.
-    clone_cmd = [
-        "git",
-        "-c", "core.symlinks=false",
-        "-c", "protocol.file.allow=never",
-        "clone",
-        "--depth", "1",
-        "--no-recurse-submodules",
-        "--single-branch",
-        "--",
-        f"{canonical_url}.git",
-        str(dest),
-    ]
+    # Serialize clones/deletes per repo so concurrent requests cannot wipe each other's folder.
+    with _get_repo_lock(repo_key):
+        _safe_rmtree(dest)
 
-    try:
-        result = subprocess.run(
-            clone_cmd,
+        # Shallow clone (--depth 1) downloads only the latest snapshot, saving time and disk.
+        clone_cmd = [
+            "git",
+            "-c", "core.symlinks=false",
+            "-c", "protocol.file.allow=never",
+            "clone",
+            "--depth", "1",
+            "--no-recurse-submodules",
+            "--single-branch",
+            "--",
+            f"{canonical_url}.git",
+            str(dest),
+        ]
+
+        try:
+            result = subprocess.run(
+                clone_cmd,
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=git_env,
+            )
+        except subprocess.TimeoutExpired as exc:
+            _safe_rmtree(dest)
+            raise RuntimeError("Cloning timed out after 120 seconds. Try a smaller repository.") from exc
+        except FileNotFoundError as exc:
+            raise RuntimeError("Git is not installed or not available on PATH.") from exc
+
+        if result.returncode != 0:
+            _safe_rmtree(dest)
+            stderr_hint = (result.stderr or "").strip().splitlines()
+            msg = stderr_hint[-1] if stderr_hint else "Unknown git error."
+            raise RuntimeError(f"Could not clone repository (make sure it is public): {msg}")
+
+        try:
+            _enforce_repo_limits(dest)
+        except ValueError:
+            _safe_rmtree(dest)
+            raise
+
+        sha_result = subprocess.run(
+            ["git", "-C", str(dest), "rev-parse", "HEAD"],
             shell=False,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=15,
+            env=git_env,
         )
-    except subprocess.TimeoutExpired as exc:
-        _safe_rmtree(dest)
-        raise RuntimeError("Cloning timed out after 120 seconds. Try a smaller repository.") from exc
-    except FileNotFoundError as exc:
-        raise RuntimeError("Git is not installed or not available on PATH.") from exc
-
-    if result.returncode != 0:
-        _safe_rmtree(dest)
-        stderr_hint = (result.stderr or "").strip().splitlines()
-        msg = stderr_hint[-1] if stderr_hint else "Unknown git error."
-        raise RuntimeError(f"Could not clone repository (make sure it is public): {msg}")
-
-    sha_result = subprocess.run(
-        ["git", "-C", str(dest), "rev-parse", "HEAD"],
-        shell=False,
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
-    commit_sha = sha_result.stdout.strip() if sha_result.returncode == 0 else ""
+        commit_sha = sha_result.stdout.strip() if sha_result.returncode == 0 else ""
 
     return RepoInfo(
         canonical_url=canonical_url,

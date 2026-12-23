@@ -21,8 +21,8 @@ const SheetOverlay = forwardRef(({ className, ...props }, ref) => (
 SheetOverlay.displayName = "SheetOverlay";
 
 const sideClasses = {
-  left: "inset-y-0 left-0 h-dvh w-[min(86vw,320px)] border-r border-[#1e293b] bg-[#121a2d]",
-  right: "inset-y-0 right-0 h-dvh w-[min(94vw,520px)] border-l border-[#1e293b] bg-[#0a0f1c]",
+  left: "inset-y-0 left-0 h-dvh w-[min(86vw,320px)] border-r border-white/[0.08] bg-[#121a2d]",
+  right: "inset-y-0 right-0 h-dvh w-[min(94vw,520px)] border-l border-white/[0.08] bg-[#0a0f1c]",
 };
 
 const SheetContent = forwardRef(
@@ -33,7 +33,7 @@ const SheetContent = forwardRef(
         ref={ref}
         data-side={side}
         className={cn(
-          "rf-sheet-content fixed z-50 flex flex-col shadow-2xl outline-none",
+          "rf-sheet-content fixed z-50 flex flex-col outline-none",
           sideClasses[side] || sideClasses.right,
           className
         )}
@@ -42,10 +42,10 @@ const SheetContent = forwardRef(
         {children}
         {!hideClose && (
           <DialogPrimitive.Close
-            className="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#26324b] bg-[#131b30] text-slate-300 transition-colors hover:bg-[#1a243d] hover:text-white"
+            className="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#151e33] text-[#a3a9b8] transition-colors duration-150 hover:bg-[#1c2742] hover:text-[#eef0f5]"
             aria-label="Close panel"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

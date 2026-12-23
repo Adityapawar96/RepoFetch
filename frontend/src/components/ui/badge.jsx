@@ -2,15 +2,15 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center justify-center rounded-md font-medium transition-colors whitespace-nowrap",
+  "inline-flex items-center justify-center rounded-md font-medium whitespace-nowrap",
   {
     variants: {
       variant: {
-        default: "bg-[#1a243d] text-slate-200 border border-[#26324b] px-2 py-0.5 text-xs",
+        default: "bg-[#151e33] text-[#a3a9b8] border border-white/[0.08] px-2 py-0.5 text-xs",
         citation:
-          "bg-[#fbbf24] text-[#111827] font-bold leading-none tabular-nums select-none",
-        primary: "bg-[#6366f1]/15 text-[#a5b4fc] border border-[#6366f1]/30 px-2 py-0.5 text-xs",
-        muted: "bg-transparent text-[#8b98b2] px-1.5 py-0.5 text-xs",
+          "bg-[#fbbf24] text-[#111827] font-semibold leading-none tabular-nums select-none",
+        primary: "bg-[#6366f1]/15 text-[#c7d2fe] border border-[#6366f1]/25 px-2 py-0.5 text-xs",
+        muted: "bg-transparent text-[#7a8296] px-1.5 py-0.5 text-xs",
       },
     },
     defaultVariants: {

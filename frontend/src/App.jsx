@@ -75,6 +75,18 @@ export default function App() {
   }
 
   useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleDesktop = (e) => {
+      if (e.matches) {
+        setMobileSidebarOpen(false);
+        setMobileCodeOpen(false);
+      }
+    };
+    mq.addEventListener("change", handleDesktop);
+    return () => mq.removeEventListener("change", handleDesktop);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     async function load() {
       setReposLoading(true);
@@ -302,7 +314,7 @@ export default function App() {
       )}
     >
       {/* Desktop Sidebar */}
-      <div className="hidden min-h-0 border-r border-[#1a2338] lg:block">
+      <div className="hidden min-h-0 border-r border-white/[0.08] lg:block">
         <Sidebar {...sidebarProps} />
       </div>
 
@@ -322,7 +334,7 @@ export default function App() {
 
       {/* Desktop Code Panel */}
       {codePanelOpen && (
-        <div className="hidden min-h-0 border-l border-[#1a2338] lg:block">
+        <div className="hidden min-h-0 border-l border-white/[0.08] lg:block">
           <CodeViewer {...codeViewerProps} />
         </div>
       )}

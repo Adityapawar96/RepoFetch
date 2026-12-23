@@ -3,16 +3,19 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-50 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-[#6366f1] text-white hover:bg-[#5558e6] active:bg-[#4f46e5]",
-        secondary: "bg-[#1a243d] text-slate-100 border border-[#2b3a55] hover:bg-[#223052]",
-        ghost: "text-slate-300 hover:bg-[#1a243d] hover:text-white",
+        default:
+          "bg-[#6366f1] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-[#5558e6]",
+        secondary:
+          "bg-[#1c2742] text-[#eef0f5] border border-white/[0.1] hover:bg-[#243152]",
+        ghost: "text-[#a3a9b8] hover:bg-white/[0.06] hover:text-[#eef0f5]",
         outline:
-          "border border-[#26324b] bg-[#131b30] text-slate-200 hover:bg-[#1a243d] hover:text-white hover:border-[#36476a]",
-        destructive: "bg-red-500/15 text-red-300 border border-red-500/40 hover:bg-red-500/25",
+          "border border-white/[0.08] bg-[#151e33] text-[#a3a9b8] hover:border-white/[0.16] hover:bg-[#1c2742] hover:text-[#eef0f5]",
+        destructive:
+          "bg-[#e5484d]/10 text-[#f3a3a6] border border-[#e5484d]/30 hover:bg-[#e5484d]/20",
       },
       size: {
         default: "h-10 px-4 py-2",

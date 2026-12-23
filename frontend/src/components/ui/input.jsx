@@ -6,7 +6,7 @@ const Input = forwardRef(({ className, type = "text", ...props }, ref) => (
     ref={ref}
     type={type}
     className={cn(
-      "flex h-10 w-full rounded-lg border border-[#26324b] bg-[#0e1526] px-3.5 py-2 text-sm text-slate-100 placeholder:text-[#64748b] transition-colors focus-visible:outline-none focus-visible:border-[#6366f1] focus-visible:ring-1 focus-visible:ring-[#6366f1] disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-10 w-full rounded-lg border border-white/[0.08] bg-[#0e1424] px-3 py-2 text-sm text-[#eef0f5] placeholder:text-[#7a8296] transition-[border-color,background-color] duration-150 focus-visible:outline-none focus-visible:border-[#6366f1] disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}

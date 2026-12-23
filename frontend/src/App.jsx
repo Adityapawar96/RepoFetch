@@ -306,15 +306,15 @@ export default function App() {
   return (
     <div
       className={cn(
-        "grid h-dvh w-full overflow-hidden bg-[#0e1424] text-[#e6ebf5]",
+        "grid h-dvh w-full overflow-hidden bg-[#0B0C0E] text-[#ECEFF4]",
         "grid-cols-1",
         codePanelOpen
-          ? "lg:grid-cols-[272px_minmax(0,1fr)_minmax(360px,41%)]"
-          : "lg:grid-cols-[272px_minmax(0,1fr)]"
+          ? "lg:grid-cols-[276px_minmax(0,1fr)_minmax(380px,40%)]"
+          : "lg:grid-cols-[276px_minmax(0,1fr)]"
       )}
     >
       {/* Desktop Sidebar */}
-      <div className="hidden min-h-0 border-r border-white/[0.08] lg:block">
+      <div className="hidden min-h-0 border-r border-[#23272F] lg:block">
         <Sidebar {...sidebarProps} />
       </div>
 
@@ -334,7 +334,7 @@ export default function App() {
 
       {/* Desktop Code Panel */}
       {codePanelOpen && (
-        <div className="hidden min-h-0 border-l border-white/[0.08] lg:block">
+        <div className="hidden min-h-0 border-l border-[#23272F] lg:block">
           <CodeViewer {...codeViewerProps} />
         </div>
       )}

@@ -1,33 +1,40 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "IBM Plex Sans", "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-background: #0e1424;
-  --color-sidebar: #121a2d;
-  --color-code-panel: #0a0f1c;
-  --color-surface: #151e33;
-  --color-surface-raised: #1c2742;
-  --color-hairline: rgba(238, 240, 245, 0.08);
-  --color-hairline-strong: rgba(238, 240, 245, 0.14);
-  --color-foreground: #eef0f5;
-  --color-secondary: #a3a9b8;
-  --color-muted: #7a8296;
-  --color-primary: #6366f1;
-  --color-primary-hover: #5558e6;
-  --color-citation: #fbbf24;
-  --color-citation-fg: #111827;
-  --color-positive: #4cc38a;
-  --color-negative: #e5484d;
-  --ease-unslop: cubic-bezier(0.22, 1, 0.36, 1);
+  --color-ground: #0B0C0E;
+  --color-sidebar: #101215;
+  --color-surface: #15181C;
+  --color-surface-elevated: #1C2026;
+  --color-surface-hover: #22272E;
+  --color-code: #08090B;
+  --color-code-gutter: #0C0D10;
+  --color-primary: #10B981;
+  --color-primary-hover: #059669;
+  --color-primary-muted: rgba(16, 185, 129, 0.12);
+  --color-on-primary: #03120C;
+  --color-cite: #22D3EE;
+  --color-cite-gold: #F59E0B;
+  --color-cite-bg: rgba(34, 211, 238, 0.09);
+  --color-cite-border: rgba(34, 211, 238, 0.30);
+  --color-cite-line: rgba(34, 211, 238, 0.075);
+  --color-on-surface: #ECEFF4;
+  --color-on-surface-muted: #A4ACB9;
+  --color-on-surface-subtle: #8B94A3;
+  --color-hairline: #23272F;
+  --color-hairline-strong: #333944;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
 }
 
 :root {
   color-scheme: dark;
-  accent-color: #6366f1;
-  --scrollbar-thumb: rgba(238, 240, 245, 0.14);
-  --scrollbar-track: transparent;
+  accent-color: #10B981;
+  --scrollbar-thumb: #23272F;
+  --scrollbar-track: #08090B;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
@@ -37,22 +44,22 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: #0e1424;
-    color: #eef0f5;
+    background-color: #0B0C0E;
+    color: #ECEFF4;
     font-family: var(--font-sans);
   }
 
   * {
-    border-color: rgba(238, 240, 245, 0.08);
+    border-color: #23272F;
   }
 
   :where(button, input, textarea, a):focus-visible {
-    outline: 2px solid #6366f1;
+    outline: 2px solid rgba(16, 185, 129, 0.65);
     outline-offset: 2px;
   }
 }
 
-/* Scrollbar styling with legacy WebKit fallback */
+/* Sharp Obsidian Terminal scrollbars with legacy WebKit fallback */
 .rf-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -65,27 +72,75 @@
   }
 
   .rf-scroll::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
 
   .rf-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--scrollbar-thumb);
-    border-radius: 9999px;
+    background-color: #23272F;
+  }
+
+  .rf-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #333944;
   }
 
   .rf-scroll::-webkit-scrollbar-track {
-    background-color: var(--scrollbar-track);
+    background-color: #08090B;
   }
 }
 
-/* Shiki code panel layout & cited line highlighting */
+/* Snappy keyboard-driven entrance animations */
+@keyframes rf-snap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-snap-1 {
+  animation: rf-snap-in 0.18s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.anim-snap-2 {
+  animation: rf-snap-in 0.22s cubic-bezier(0.2, 0, 0, 1) 0.04s both;
+}
+.anim-snap-3 {
+  animation: rf-snap-in 0.26s cubic-bezier(0.2, 0, 0, 1) 0.08s both;
+}
+
+/* Terminal cyan citation sweep */
+@keyframes rf-terminal-sweep {
+  0% {
+    background-position: -100% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes rf-spin-snap {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-snap {
+  animation: rf-spin-snap 0.8s linear infinite;
+}
+
+/* Shiki code panel layout & cyan cited line highlighting */
 .shiki-container pre.shiki {
   margin: 0;
   padding: 0.75rem 0;
   background-color: transparent !important;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.65;
   overflow-x: visible;
 }
@@ -97,31 +152,53 @@
 }
 
 .shiki-container .code-line {
+  position: relative;
   display: flex;
   align-items: stretch;
   padding-right: 1.25rem;
   border-left: 2px solid transparent;
   min-height: 1.65em;
+  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.shiki-container .code-line-context {
+  opacity: 0.82;
 }
 
 .shiki-container .code-line-highlighted {
-  background-color: rgba(251, 191, 36, 0.12);
-  border-left-color: #fbbf24;
+  background-color: rgba(34, 211, 238, 0.075);
+  border-left-color: #22D3EE;
+}
+
+.shiki-container .code-line-highlighted.sweep-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 211, 238, 0.14) 50%,
+    transparent 100%
+  );
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: rf-terminal-sweep 1.05s cubic-bezier(0.2, 0, 0, 1) 0.12s 1 forwards;
 }
 
 .shiki-container .code-line-number {
-  width: 3.5rem;
+  width: 3.25rem;
   flex-shrink: 0;
   padding-right: 1rem;
   padding-left: 0.75rem;
   text-align: right;
-  color: #5c6578;
+  color: #6B7280;
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
 
 .shiki-container .code-line-highlighted .code-line-number {
-  color: #fbbf24;
+  color: #22D3EE;
 }
 
 .shiki-container .code-line-content {
@@ -129,22 +206,16 @@
   flex: 1;
 }
 
-/* Styled native <progress> bar for indexing state */
+/* Styled native <progress> bar (emerald terminal) */
 progress.rf-progress {
   appearance: none;
   border: 0 solid;
   overflow: clip;
-  border-radius: 9999px;
-  background: #1e293b;
+  border-radius: 3px;
+  background: #23272F;
   container-type: inline-size;
   --progress-bar-indeterminate-size: 35%;
-  --progress-bar-indeterminate-duration: 1.4s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  progress.rf-progress {
-    --progress-bar-indeterminate-duration: 10s;
-  }
+  --progress-bar-indeterminate-duration: 1.3s;
 }
 
 progress.rf-progress::-webkit-progress-bar {
@@ -152,16 +223,16 @@ progress.rf-progress::-webkit-progress-bar {
 }
 
 progress.rf-progress::-webkit-progress-value {
-  background: #6366f1;
-  border-radius: 9999px;
-  transition: inline-size 0.3s ease;
+  background: #10B981;
+  border-radius: 3px;
+  transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
   animation: var(--progress-bar-animation, none);
 }
 
 progress.rf-progress::-moz-progress-bar {
-  background: #6366f1;
-  border-radius: 9999px;
-  transition: inline-size 0.3s ease;
+  background: #10B981;
+  border-radius: 3px;
+  transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
   animation: var(--progress-bar-animation, none);
 }
 
@@ -183,14 +254,7 @@ progress.rf-progress:indeterminate {
   }
 }
 
-/* Respect reduced motion for skeleton shimmer */
-@media (prefers-reduced-motion: reduce) {
-  .rf-skeleton {
-    animation: none !important;
-  }
-}
-
-/* Sheet slide-in/out keyframes (Radix Dialog data-state) */
+/* Sheet slide-in/out keyframes (snappy terminal curve) */
 @keyframes rf-fade-in {
   from {
     opacity: 0;
@@ -246,29 +310,43 @@ progress.rf-progress:indeterminate {
 }
 
 .rf-sheet-overlay[data-state="open"] {
-  animation: rf-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-fade-in 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 .rf-sheet-overlay[data-state="closed"] {
-  animation: rf-fade-out 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-fade-out 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .rf-sheet-content[data-side="left"][data-state="open"] {
-  animation: rf-slide-in-left 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-slide-in-left 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 .rf-sheet-content[data-side="left"][data-state="closed"] {
-  animation: rf-slide-out-left 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-slide-out-left 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .rf-sheet-content[data-side="right"][data-state="open"] {
-  animation: rf-slide-in-right 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-slide-in-right 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 .rf-sheet-content[data-side="right"][data-state="closed"] {
-  animation: rf-slide-out-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rf-slide-out-right 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
+  .anim-snap-1,
+  .anim-snap-2,
+  .anim-snap-3,
+  .cited-line.sweep-active::after,
+  .code-line-highlighted.sweep-active::after,
+  .spin-snap,
+  .rf-skeleton,
   .rf-sheet-overlay,
   .rf-sheet-content {
     animation: none !important;
+  }
+  progress.rf-progress {
+    --progress-bar-indeterminate-duration: 10s;
+  }
+  * {
+    transition-duration: 0.01ms !important;
   }
 }

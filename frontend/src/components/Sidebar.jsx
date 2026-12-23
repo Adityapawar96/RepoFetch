@@ -1,15 +1,12 @@
 import { useId, useState } from "react";
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Code2,
   FolderGit2,
   Loader2,
   Plus,
   RefreshCw,
+  Terminal,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,19 +16,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 const SKIP_REASON_LABELS = {
-  skipped_dir: "Ignored folders",
-  lock_file: "Lock files",
-  secret_file: "Secrets and keys",
-  minified_file: "Minified files",
-  source_map: "Source maps",
-  auto_generated: "Auto-generated",
-  binary_or_media: "Binary and media",
-  too_large: "Too large",
-  unsupported_extension: "Other extensions",
-  symlink: "Symlinks",
-  empty_file: "Empty files",
-  unreadable: "Unreadable",
-  outside_repo: "Outside repo",
+  skipped_dir: "ignored dirs",
+  lock_file: "lockfiles",
+  secret_file: "secrets/keys",
+  minified_file: "minified",
+  source_map: "source maps",
+  auto_generated: "generated",
+  binary_or_media: "binary/assets",
+  too_large: "too large",
+  unsupported_extension: "other ext",
+  symlink: "symlinks",
+  empty_file: "empty",
+  unreadable: "unreadable",
+  outside_repo: "outside repo",
 };
 
 function getProgressPercent(status, embedProgress) {
@@ -55,27 +52,31 @@ function IndexingSummary({ repo }) {
   if (!hasInfo) return null;
 
   return (
-    <div className="shrink-0 border-t border-white/[0.08] px-4 py-3 text-xs">
-      <div className="flex items-center justify-between gap-2 pb-2">
-        <span className="font-medium text-[#a3a9b8]">Index summary</span>
-        <span className="font-mono tabular-nums text-[#7a8296]">
+    <section className="shrink-0 space-y-2.5 border-t border-[#23272F] bg-[#08090B]/70 p-3">
+      <div className="flex items-center justify-between">
+        <span className="font-mono text-[10.5px] uppercase tracking-widest text-[#8B94A3]">
+          Index summary
+        </span>
+        <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[#10B981]">
           {repo.file_count} files
         </span>
       </div>
 
       {languages.length > 0 && (
-        <div className="flex flex-wrap gap-1 pb-2">
-          {languages.slice(0, 8).map(([lang, count]) => (
+        <div className="flex flex-wrap gap-1">
+          {languages.slice(0, 8).map(([lang, count], i) => (
             <span
               key={lang}
-              className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#151e33] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#a3a9b8]"
+              className={cn(
+                "rounded border border-[#23272F] bg-[#15181C] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums",
+                i === 0 ? "text-[#ECEFF4]" : "text-[#A4ACB9]"
+              )}
             >
-              <span className="text-[#eef0f5]">{lang}</span>
-              <span>{count}</span>
+              {lang} {count}
             </span>
           ))}
           {languages.length > 8 && (
-            <span className="px-1 py-0.5 font-mono text-[11px] tabular-nums text-[#7a8296]">
+            <span className="px-1 py-0.5 font-mono text-[10.5px] tabular-nums text-[#8B94A3]">
               +{languages.length - 8}
             </span>
           )}
@@ -83,39 +84,34 @@ function IndexingSummary({ repo }) {
       )}
 
       {(repo.skipped_count || 0) > 0 && (
-        <div className="border-t border-white/[0.06] pt-2">
+        <div>
           <button
             type="button"
+            aria-expanded={showSkipped}
             onClick={() => setShowSkipped((v) => !v)}
-            className="flex w-full items-center justify-between gap-2 rounded-md py-1 text-left text-xs text-[#a3a9b8] transition-colors duration-150 cursor-pointer hover:text-[#eef0f5]"
+            className="flex w-full items-center justify-between rounded border border-[#23272F] bg-[#15181C] px-2 py-1.5 font-mono text-[11px] text-[#A4ACB9] transition-colors duration-100 cursor-pointer hover:bg-[#1C2026] hover:text-[#ECEFF4]"
           >
-            <span className="flex items-center gap-2">
-              {showSkipped ? (
-                <ChevronDown className="h-4 w-4 text-[#7a8296]" strokeWidth={1.5} />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-[#7a8296]" strokeWidth={1.5} />
-              )}
-              <span>Skipped</span>
+            <span className="flex items-center gap-1.5 tabular-nums">
+              <span className="h-1.5 w-1.5 bg-[#F59E0B]" aria-hidden="true" />
+              Skipped {repo.skipped_count}
             </span>
-            <span className="font-mono tabular-nums text-[#7a8296]">
-              {repo.skipped_count}
+            <span className="text-[10px] text-[#8B94A3]">
+              {showSkipped ? "−" : "+"}
             </span>
           </button>
 
           {showSkipped && (
-            <div className="mt-2 flex flex-col gap-2">
-              <div className="flex flex-wrap gap-1">
+            <div className="mt-1.5 space-y-1.5 rounded border border-[#23272F] bg-[#0B0C0E] px-2 py-1.5 font-mono text-[10.5px] text-[#8B94A3]">
+              <div className="space-y-1">
                 {skipSummary.map(([reason, count]) => (
-                  <span
-                    key={reason}
-                    className="rounded-md bg-white/[0.04] px-2 py-0.5 text-[11px] tabular-nums text-[#a3a9b8]"
-                  >
-                    {SKIP_REASON_LABELS[reason] || reason}: {count}
-                  </span>
+                  <div key={reason} className="flex justify-between gap-2">
+                    <span>{SKIP_REASON_LABELS[reason] || reason}</span>
+                    <span className="tabular-nums text-[#A4ACB9]">{count}</span>
+                  </div>
                 ))}
               </div>
               {skippedFiles.length > 0 && (
-                <ul className="rf-scroll max-h-24 space-y-1 overflow-y-auto pr-1 font-mono text-[11px] text-[#7a8296]">
+                <ul className="rf-scroll max-h-20 space-y-0.5 overflow-y-auto border-t border-[#23272F] pt-1.5 pr-1 text-[10px]">
                   {skippedFiles.slice(0, 40).map((item, idx) => (
                     <li
                       key={`${item.path}-${idx}`}
@@ -124,7 +120,7 @@ function IndexingSummary({ repo }) {
                       <span className="truncate" title={item.path}>
                         {item.path}
                       </span>
-                      <span className="shrink-0 text-[#7a8296]">
+                      <span className="shrink-0 text-[#6B7280]">
                         {SKIP_REASON_LABELS[item.reason] || item.reason}
                       </span>
                     </li>
@@ -135,7 +131,7 @@ function IndexingSummary({ repo }) {
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -169,83 +165,95 @@ export default function Sidebar({
 
   return (
     <aside
-      className="flex h-full min-w-0 flex-col bg-[#121a2d] text-[#eef0f5]"
+      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[#101215] text-[#ECEFF4]"
       aria-label="Repositories"
     >
       {/* Brand Header */}
-      <div className="flex h-16 shrink-0 items-center justify-between px-4">
-        <div className="flex items-center gap-2">
-          <Code2
-            className="h-5 w-5 text-[#fbbf24]"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <h1 className="text-[17px] font-semibold leading-none text-[#eef0f5]">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#23272F] px-4">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#10B981]/40 bg-[rgba(16,185,129,0.12)] text-[#10B981]">
+            <Terminal className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+          </span>
+          <h1 className="font-mono text-[14px] font-semibold tracking-tight text-[#ECEFF4]">
             RepoFetch
           </h1>
         </div>
-        {onClose && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            aria-label="Close sidebar"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </Button>
-        )}
-      </div>
+        <div className="flex items-center gap-1.5">
+          <span className="rounded border border-[#10B981]/30 bg-[rgba(16,185,129,0.12)] px-1.5 py-0.5 font-mono text-[10px] text-[#10B981]">
+            CLI//WEB
+          </span>
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              aria-label="Close sidebar"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.8} />
+            </Button>
+          )}
+        </div>
+      </header>
 
-      {/* Add Repo Form */}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2 px-4 pb-6">
-        <label
-          htmlFor={urlInputId}
-          className="text-[13px] font-normal text-[#a3a9b8]"
-        >
-          Add a public GitHub repo
-        </label>
-        <Input
-          id={urlInputId}
-          type="url"
-          placeholder="https://github.com/owner/repo"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          required
-          disabled={ingesting}
-        />
-        <Button type="submit" disabled={ingesting} className="mt-1 w-full">
+      {/* Public GitHub URL Input + Index Repo */}
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-2 border-b border-[#23272F] p-3"
+      >
+        <div className="relative">
+          <label htmlFor={urlInputId} className="sr-only">
+            Public GitHub repository URL
+          </label>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-[11px] text-[#10B981]"
+          >
+            $
+          </span>
+          <Input
+            id={urlInputId}
+            type="url"
+            placeholder="https://github.com/owner/repo"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            required
+            disabled={ingesting}
+            className="pl-6"
+          />
+        </div>
+        <Button type="submit" disabled={ingesting} className="w-full">
           {ingesting ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-              Indexing
+              <Loader2 className="spin-snap h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+              <span>Indexing</span>
             </>
           ) : (
             <>
-              <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              Index repo
+              <Plus className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+              <span>Index repo</span>
             </>
           )}
         </Button>
       </form>
 
-      {/* Indexing Progress / Status */}
+      {/* Live Indexing Progress / Status */}
       {ingesting && (
         <div
-          className="mx-4 mb-4 rounded-xl border border-[#6366f1]/25 bg-[#6366f1]/10 p-3"
+          className="mx-3 mt-3 space-y-2 rounded border border-[#10B981]/35 bg-[rgba(16,185,129,0.08)] p-2.5"
           role="status"
           aria-live="polite"
         >
-          <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-[#eef0f5]">
-            <span id={statusId} className="flex items-center gap-2 truncate">
-              <Loader2 className="h-4 w-4 animate-spin shrink-0 text-[#a5b4fc]" strokeWidth={1.5} aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-medium text-[#ECEFF4]">
+            <span id={statusId} className="flex items-center gap-1.5 truncate">
+              <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[#10B981]" strokeWidth={2} aria-hidden="true" />
               {embedProgress?.total > 0
-                ? "Embedding chunks"
+                ? "Embedding"
                 : ingestStatus?.includes("Step 2/2")
-                ? "Generating embeddings"
-                : "Cloning and parsing"}
+                ? "Embedding"
+                : "Cloning"}
             </span>
             {progressValue != null && (
-              <span className="shrink-0 font-mono text-xs tabular-nums text-[#a3a9b8]">
+              <span className="shrink-0 tabular-nums text-[#10B981]">
                 {embedProgress?.total > 0
                   ? `${embedProgress.done}/${embedProgress.total}`
                   : `${progressValue}%`}
@@ -253,7 +261,7 @@ export default function Sidebar({
             )}
           </div>
           <Progress value={progressValue} aria-labelledby={statusId} />
-          <p className="mt-2 text-xs leading-relaxed text-[#a3a9b8]">
+          <p className="font-mono text-[10.5px] leading-relaxed text-[#A4ACB9]">
             {embedProgress?.message || ingestStatus}
           </p>
         </div>
@@ -261,88 +269,104 @@ export default function Sidebar({
 
       {!ingesting && ingestStatus && (
         <div
-          className="mx-4 mb-4 flex items-start gap-2 rounded-xl border border-[#4cc38a]/25 bg-[#4cc38a]/10 p-3 text-xs leading-relaxed text-[#d7f3e5]"
+          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[#10B981]/30 bg-[rgba(16,185,129,0.08)] p-2.5 font-mono text-[11px] leading-relaxed text-[#D1FAE5]"
           role="status"
           aria-live="polite"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#4cc38a]" strokeWidth={1.5} aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" strokeWidth={1.8} aria-hidden="true" />
           <span className="break-words">{ingestStatus}</span>
         </div>
       )}
 
       {ingestError && (
         <div
-          className="mx-4 mb-4 flex items-start gap-2 rounded-xl border border-[#e5484d]/30 bg-[#e5484d]/10 p-3 text-xs leading-relaxed text-[#f5c2c4]"
+          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[#EF4444]/35 bg-[#EF4444]/10 p-2.5 font-mono text-[11px] leading-relaxed text-[#FCA5A5]"
           role="alert"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#e5484d]" strokeWidth={1.5} aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EF4444]" strokeWidth={1.8} aria-hidden="true" />
           <span className="break-words">{ingestError}</span>
         </div>
       )}
 
-      {/* Repo List */}
+      {/* Your Repos List */}
       <nav
-        className="rf-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3"
+        className="rf-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-3 pb-2"
         aria-label="Indexed repositories"
       >
-        <h2 className="px-2 pb-2 text-[13px] font-medium text-[#a3a9b8]">
-          Your repos
-        </h2>
+        <div className="flex items-center justify-between px-2 pb-2">
+          <h2 className="font-mono text-[10.5px] uppercase tracking-widest text-[#8B94A3]">
+            Your repos
+          </h2>
+          {!reposLoading && (
+            <span className="font-mono text-[10.5px] tabular-nums text-[#8B94A3]">
+              [{repos.length}]
+            </span>
+          )}
+        </div>
 
         {reposLoading ? (
-          <div className="flex flex-col gap-1 px-1" role="status" aria-label="Loading repositories">
+          <div className="space-y-1 px-1" role="status" aria-label="Loading repositories">
             {[0, 1, 2, 3].map((item) => (
               <div
                 key={item}
-                className="flex flex-col gap-2 rounded-lg bg-[#151e33]/60 px-3 py-3"
+                className="flex flex-col gap-1.5 rounded border border-[#23272F]/60 bg-[#15181C]/60 px-2.5 py-2.5"
               >
-                <Skeleton className="h-3.5 w-3/4 bg-white/[0.08]" />
-                <Skeleton className="h-2.5 w-1/2 bg-white/[0.05]" />
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="h-2.5 w-1/2 bg-[#15181C]" />
               </div>
             ))}
           </div>
         ) : repos.length === 0 ? (
-          <div className="mx-1 flex flex-col items-center rounded-xl border border-dashed border-white/[0.1] bg-[#0e1424]/50 px-4 py-6 text-center">
-            <FolderGit2 className="mb-2 h-5 w-5 text-[#7a8296]" strokeWidth={1.5} aria-hidden="true" />
-            <p className="text-[13px] font-medium text-[#eef0f5]">No repositories yet</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#7a8296]">
+          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[#333944] bg-[#08090B]/50 px-3 py-6 text-center">
+            <FolderGit2 className="mb-2 h-5 w-5 text-[#8B94A3]" strokeWidth={1.6} aria-hidden="true" />
+            <p className="font-mono text-xs font-medium text-[#ECEFF4]">No repositories</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#8B94A3]">
               Paste a public GitHub URL above to index code, configs, and notebooks
             </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="space-y-0.5">
             {repos.map((repo) => {
               const isSelected = repo.repo_id === selectedRepoId;
               const isReindexingThis = reindexingRepoId === repo.repo_id;
               return (
-                <li key={repo.repo_id} className="group/item relative flex items-center">
+                <li key={repo.repo_id} className="group relative flex items-center">
                   <button
                     type="button"
                     aria-current={isSelected ? "true" : undefined}
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
                     className={cn(
-                      "flex w-full items-start gap-2 rounded-lg border px-2 py-2.5 pr-9 text-left transition-[background-color,border-color,color] duration-150 cursor-pointer",
+                      "flex w-full items-center gap-2 rounded border px-2.5 py-2 pr-8 text-left transition-[background-color,border-color,color] duration-100 cursor-pointer",
                       isSelected
-                        ? "border-white/[0.1] bg-[#1c2742] text-[#eef0f5] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "border-transparent text-[#a3a9b8] hover:bg-white/[0.04] hover:text-[#eef0f5]"
+                        ? "border-[#10B981]/50 bg-[#1C2026] text-[#ECEFF4]"
+                        : "border-transparent text-[#A4ACB9] hover:border-[#23272F] hover:bg-[#15181C] hover:text-[#ECEFF4]"
                     )}
                   >
-                    {/* Fixed indicator column keeps all repo names vertically aligned */}
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
-                      {isSelected && (
-                        <Check
-                          className="h-4 w-4 text-[#4cc38a]"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "w-1.5 shrink-0 transition-[height,background-color] duration-100",
+                        isSelected
+                          ? "h-3.5 bg-[#10B981]"
+                          : "h-1.5 bg-[#8B94A3] group-hover:bg-[#A4ACB9]"
                       )}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-sm font-medium leading-5">
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={cn(
+                          "block truncate font-mono text-[12.5px] leading-tight",
+                          isSelected ? "font-semibold text-[#ECEFF4]" : "font-medium"
+                        )}
+                      >
                         {repo.name}
                       </span>
-                      <span className="font-mono text-xs tabular-nums text-[#7a8296]">
+                      <span
+                        className={cn(
+                          "block font-mono text-[11px] tabular-nums",
+                          isSelected ? "text-[#10B981]/90" : "text-[#8B94A3]"
+                        )}
+                      >
                         {repo.file_count} files, {repo.chunk_count} chunks
                       </span>
                     </span>
@@ -356,18 +380,18 @@ export default function Sidebar({
                         e.stopPropagation();
                         onReindexRepo(repo.repo_id);
                       }}
-                      title="Re-index repository"
+                      title={`Re-index ${repo.name}`}
                       aria-label={`Re-index ${repo.name}`}
                       className={cn(
-                        "absolute right-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[#7a8296] transition-[opacity,background-color,color] duration-150 cursor-pointer hover:bg-white/[0.08] hover:text-[#eef0f5] disabled:pointer-events-none disabled:opacity-40",
+                        "absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[opacity,background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#22272E] hover:text-[#10B981] disabled:pointer-events-none disabled:opacity-40",
                         isSelected || isReindexingThis
-                          ? "opacity-100"
-                          : "opacity-0 group-hover/item:opacity-100 focus:opacity-100"
+                          ? "opacity-100 text-[#A4ACB9]"
+                          : "opacity-0 group-hover:opacity-100 focus:opacity-100"
                       )}
                     >
                       <RefreshCw
-                        className={cn("h-4 w-4", isReindexingThis && "animate-spin text-[#a5b4fc]")}
-                        strokeWidth={1.5}
+                        className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[#10B981]")}
+                        strokeWidth={1.8}
                       />
                     </button>
                   )}
@@ -378,7 +402,7 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Active Repo Indexing Summary */}
+      {/* Compact Index Summary */}
       <IndexingSummary repo={selectedRepo} />
     </aside>
   );

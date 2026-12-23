@@ -3,25 +3,26 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-50 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded text-xs font-mono font-semibold transition-[background-color,border-color,color,transform] duration-100 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-50 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-[#6366f1] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-[#5558e6]",
+          "bg-[#10B981] text-[#03120C] shadow-[0_0_0_1px_rgba(16,185,129,0.35),0_2px_8px_-2px_rgba(16,185,129,0.25)] hover:bg-[#059669]",
         secondary:
-          "bg-[#1c2742] text-[#eef0f5] border border-white/[0.1] hover:bg-[#243152]",
-        ghost: "text-[#a3a9b8] hover:bg-white/[0.06] hover:text-[#eef0f5]",
+          "bg-[#1C2026] text-[#ECEFF4] border border-[#333944] hover:bg-[#22272E]",
+        ghost:
+          "text-[#A4ACB9] hover:bg-[#15181C] hover:text-[#ECEFF4]",
         outline:
-          "border border-white/[0.08] bg-[#151e33] text-[#a3a9b8] hover:border-white/[0.16] hover:bg-[#1c2742] hover:text-[#eef0f5]",
+          "border border-[#23272F] bg-[#15181C] text-[#A4ACB9] hover:border-[#333944] hover:bg-[#1C2026] hover:text-[#ECEFF4]",
         destructive:
-          "bg-[#e5484d]/10 text-[#f3a3a6] border border-[#e5484d]/30 hover:bg-[#e5484d]/20",
+          "bg-[#EF4444]/10 text-[#FCA5A5] border border-[#EF4444]/30 hover:bg-[#EF4444]/20",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        icon: "h-9 w-9 rounded-lg",
-        "icon-sm": "h-8 w-8 rounded-lg",
+        default: "h-8 px-3",
+        sm: "h-7 px-2.5 text-[11px]",
+        icon: "h-8 w-8 rounded",
+        "icon-sm": "h-7 w-7 rounded",
       },
     },
     defaultVariants: {

@@ -142,31 +142,23 @@ def ingest_repo(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    # If the user already has this repo in their list, return it directly without charging quota.
+    # Reuse existing cached/owned repo — only mark reused_shared_repo=True when fully embedded.
     existing = get_repo_by_url(canonical_url)
-    if existing is not None and user_has_repo(user.user_id, existing["repo_id"]):
-        return {
-            **existing,
-            "files_scanned": existing["file_count"],
-            "files_indexed": existing["file_count"],
-            "chunks_saved": existing["chunk_count"],
-            "chunks_reused": existing["chunk_count"],
-            "chunks_needing_embed": max(0, existing["chunk_count"] - existing["embed_done"]),
-            "reused_shared_repo": True,
-        }
-
-    # If another user already indexed this public repo, reuse its shared cache & embeddings immediately!
-    if existing is not None and existing["chunk_count"] > 0 and existing["embed_done"] > 0:
-        link_user_repo(user.user_id, existing["repo_id"])
-        return {
-            **existing,
-            "files_scanned": existing["file_count"],
-            "files_indexed": existing["file_count"],
-            "chunks_saved": existing["chunk_count"],
-            "chunks_reused": existing["embed_done"],
-            "chunks_needing_embed": max(0, existing["chunk_count"] - existing["embed_done"]),
-            "reused_shared_repo": True,
-        }
+    if existing is not None and existing["chunk_count"] > 0:
+        owned = user_has_repo(user.user_id, existing["repo_id"])
+        complete = existing["embed_done"] >= existing["chunk_count"]
+        if owned or existing["embed_done"] > 0:
+            if not owned:
+                link_user_repo(user.user_id, existing["repo_id"])
+            return {
+                **existing,
+                "files_scanned": existing["file_count"],
+                "files_indexed": existing["file_count"],
+                "chunks_saved": existing["chunk_count"],
+                "chunks_reused": existing["embed_done"],
+                "chunks_needing_embed": max(0, existing["chunk_count"] - existing["embed_done"]),
+                "reused_shared_repo": complete,  # False makes the UI call /embed
+            }
 
     # Otherwise enforce daily per-user repo indexing limit before cloning/embedding.
     limit = get_max_repos_per_day()

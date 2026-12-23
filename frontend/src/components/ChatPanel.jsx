@@ -14,11 +14,35 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-const SAMPLE_QUESTIONS = [
-  "How does Express register middleware with app.use?",
-  "How does res.send send an HTTP response?",
-  "How does Express connect to MongoDB with Mongoose?",
-];
+function getSampleQuestions(repo) {
+  const langs = Object.keys(repo?.languages || {});
+  if (langs.includes("python")) {
+    return [
+      "What are the main entry points and modules in this project?",
+      "How is configuration or environment setup handled?",
+      "What are the core classes and how do they interact?",
+    ];
+  }
+  if (langs.includes("java") || langs.includes("kotlin")) {
+    return [
+      "What is the main entry point class and application structure?",
+      "How are dependencies and builds configured?",
+      "How are core errors or exceptions handled?",
+    ];
+  }
+  if (langs.includes("cpp") || langs.includes("c")) {
+    return [
+      "Where is the main entry point and build configuration?",
+      "What are the primary classes, structs, or data structures?",
+      "How is core logic organized across source and header files?",
+    ];
+  }
+  return [
+    "How is this repository structured and what are the main entry points?",
+    "How are configuration, dependencies, and environment variables handled?",
+    "How is authentication, routing, or core request handling implemented?",
+  ];
+}
 
 function getBaseFilename(filePath) {
   if (!filePath) return "";
@@ -342,7 +366,7 @@ export default function ChatPanel({
             </p>
 
             <div className="mt-6 grid w-full gap-2.5">
-              {SAMPLE_QUESTIONS.map((sample) => (
+              {getSampleQuestions(selectedRepo).map((sample) => (
                 <button
                   key={sample}
                   type="button"

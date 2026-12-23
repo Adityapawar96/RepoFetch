@@ -10,7 +10,13 @@ from app.embeddings import embed_repo_chunks
 from app.ingestion.pipeline import ingest_repository
 from app.rag import answer_question
 from app.reranker import rerank_chunks
-from app.schema import get_chunk_by_id, get_repo_chunks, list_repos
+from app.schema import (
+    get_chunk_by_id,
+    get_repo_by_id,
+    get_repo_chunks,
+    get_repo_status,
+    list_repos,
+)
 from app.search import hybrid_search, vector_search
 
 app = FastAPI(
@@ -66,7 +72,7 @@ def health_db() -> dict[str, str]:
 
 @app.post("/repos/ingest")
 def ingest_repo(payload: IngestRequest) -> dict:
-    """Clone a public GitHub repo, split .js/.jsx by function/class, and save chunks."""
+    """Clone a public GitHub repo (any language), parse with Tree-sitter, and save chunks."""
     try:
         return ingest_repository(payload.url)
     except ValueError as exc:
@@ -78,6 +84,43 @@ def ingest_repo(payload: IngestRequest) -> dict:
             status_code=500,
             detail=f"Ingestion failed ({type(exc).__name__}). Check your terminal logs.",
         ) from exc
+
+
+@app.post("/repos/{repo_id}/reindex")
+def reindex_repo(repo_id: int) -> dict:
+    """Re-clone and incrementally re-index a saved repo (reusing embeddings for unchanged chunks)."""
+    repo = get_repo_by_id(repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail=f"Repository {repo_id} not found.")
+
+    try:
+        ingest_result = ingest_repository(repo["url"], repo_id_hint=repo_id)
+        embed_result = embed_repo_chunks(repo_id, force=False)
+        return {**ingest_result, **embed_result}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        msg = str(exc)
+        if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            raise HTTPException(
+                status_code=429,
+                detail="Gemini free-tier rate limit reached. Progress is saved — wait ~1 minute and click re-index to resume.",
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail=f"Re-index failed ({type(exc).__name__}). Check your terminal logs.",
+        ) from exc
+
+
+@app.get("/repos/{repo_id}/status")
+def repo_status(repo_id: int) -> dict:
+    """Lightweight status endpoint for live UI progress bars during indexing/embedding."""
+    status = get_repo_status(repo_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail=f"Repository {repo_id} not found.")
+    return status
 
 
 @app.get("/repos")

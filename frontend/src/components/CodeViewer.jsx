@@ -14,45 +14,134 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+const LANG_LOADERS = {
+  javascript: () => import("@shikijs/langs/javascript"),
+  jsx: () => import("@shikijs/langs/jsx"),
+  typescript: () => import("@shikijs/langs/typescript"),
+  tsx: () => import("@shikijs/langs/tsx"),
+  json: () => import("@shikijs/langs/json"),
+  css: () => import("@shikijs/langs/css"),
+  scss: () => import("@shikijs/langs/scss"),
+  html: () => import("@shikijs/langs/html"),
+  xml: () => import("@shikijs/langs/xml"),
+  python: () => import("@shikijs/langs/python"),
+  java: () => import("@shikijs/langs/java"),
+  kotlin: () => import("@shikijs/langs/kotlin"),
+  c: () => import("@shikijs/langs/c"),
+  cpp: () => import("@shikijs/langs/cpp"),
+  csharp: () => import("@shikijs/langs/csharp"),
+  go: () => import("@shikijs/langs/go"),
+  rust: () => import("@shikijs/langs/rust"),
+  ruby: () => import("@shikijs/langs/ruby"),
+  php: () => import("@shikijs/langs/php"),
+  swift: () => import("@shikijs/langs/swift"),
+  dart: () => import("@shikijs/langs/dart"),
+  scala: () => import("@shikijs/langs/scala"),
+  yaml: () => import("@shikijs/langs/yaml"),
+  toml: () => import("@shikijs/langs/toml"),
+  ini: () => import("@shikijs/langs/ini"),
+  sql: () => import("@shikijs/langs/sql"),
+  bash: () => import("@shikijs/langs/bash"),
+  powershell: () => import("@shikijs/langs/powershell"),
+  dockerfile: () => import("@shikijs/langs/dockerfile"),
+  makefile: () => import("@shikijs/langs/makefile"),
+  cmake: () => import("@shikijs/langs/cmake"),
+  markdown: () => import("@shikijs/langs/markdown"),
+  graphql: () => import("@shikijs/langs/graphql"),
+};
+
+const loadedLangs = new Set();
 let highlighterPromise = null;
 
 function getHighlighter() {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
       themes: [import("@shikijs/themes/github-dark-default")],
-      langs: [
-        import("@shikijs/langs/javascript"),
-        import("@shikijs/langs/jsx"),
-        import("@shikijs/langs/typescript"),
-        import("@shikijs/langs/tsx"),
-        import("@shikijs/langs/json"),
-        import("@shikijs/langs/css"),
-        import("@shikijs/langs/html"),
-        import("@shikijs/langs/python"),
-        import("@shikijs/langs/markdown"),
-      ],
+      langs: [],
       engine: createJavaScriptRegexEngine(),
     });
   }
   return highlighterPromise;
 }
 
-function detectLanguage(filePath) {
-  if (!filePath) return "javascript";
-  const ext = filePath.split(".").pop()?.toLowerCase();
+async function ensureLanguage(highlighter, lang) {
+  if (lang === "text" || loadedLangs.has(lang)) return lang;
+  const loader = LANG_LOADERS[lang];
+  if (!loader) return "text";
+  try {
+    const mod = await loader();
+    await highlighter.loadLanguage(mod.default || mod);
+    loadedLangs.add(lang);
+    return lang;
+  } catch {
+    return "text";
+  }
+}
+
+function detectLanguage(filePath, declaredLanguage) {
+  if (declaredLanguage) {
+    const normalized = declaredLanguage.toLowerCase();
+    if (normalized === "jupyter") return "python";
+    if (normalized === "dotenv" || normalized === "pip") return "ini";
+    if (normalized === "gradle") return "java";
+    if (LANG_LOADERS[normalized]) return normalized;
+  }
+  if (!filePath) return "text";
+  const lower = filePath.toLowerCase();
+  const base = lower.split("/").pop() || "";
+  if (base.startsWith("dockerfile")) return "dockerfile";
+  if (base.startsWith("makefile")) return "makefile";
+  if (base === "cmakelists.txt") return "cmake";
+  const ext = base.includes(".") ? base.split(".").pop() : "";
   const map = {
     js: "javascript",
     mjs: "javascript",
     cjs: "javascript",
     jsx: "jsx",
     ts: "typescript",
+    mts: "typescript",
+    cts: "typescript",
     tsx: "tsx",
     json: "json",
+    jsonc: "json",
     css: "css",
+    scss: "scss",
     html: "html",
     htm: "html",
+    xml: "xml",
     py: "python",
+    ipynb: "python",
+    java: "java",
+    kt: "kotlin",
+    kts: "kotlin",
+    c: "c",
+    h: "c",
+    cpp: "cpp",
+    cc: "cpp",
+    cxx: "cpp",
+    hpp: "cpp",
+    cs: "csharp",
+    go: "go",
+    rs: "rust",
+    rb: "ruby",
+    php: "php",
+    swift: "swift",
+    dart: "dart",
+    scala: "scala",
+    yml: "yaml",
+    yaml: "yaml",
+    toml: "toml",
+    ini: "ini",
+    cfg: "ini",
+    sql: "sql",
+    sh: "bash",
+    bash: "bash",
+    zsh: "bash",
+    ps1: "powershell",
     md: "markdown",
+    mdx: "markdown",
+    graphql: "graphql",
+    gql: "graphql",
   };
   return map[ext] || "text";
 }
@@ -85,9 +174,10 @@ export default function CodeViewer({
       setHighlighting(true);
       try {
         const highlighter = await getHighlighter();
-        const lang = detectLanguage(chunk.file_path);
+        const targetLang = detectLanguage(chunk.file_path, chunk.language);
+        const loadedLang = await ensureLanguage(highlighter, targetLang);
         const result = highlighter.codeToTokens(displayContent, {
-          lang,
+          lang: loadedLang,
           theme: "github-dark-default",
         });
         if (!cancelled) {

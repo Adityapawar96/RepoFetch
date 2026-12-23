@@ -1,28 +1,31 @@
 """Generates and stores Gemini embeddings for code chunks and search queries.
 
 Key design choices:
-- Uses `gemini-embedding-001` (free tier) with `output_dimensionality=768` (MRL)
-  to keep vector storage compact on Neon's 1 GB free tier.
+- Uses `gemini-embedding-001` (free tier) with `output_dimensionality=768` (MRL).
 - Uses asymmetric task types: RETRIEVAL_DOCUMENT for code, RETRIEVAL_QUERY for questions.
 - L2-normalizes 768-dim vectors as recommended by Google for truncated MRL embeddings.
-- Commits after each batch so progress is preserved if free-tier rate limits (429) trigger.
+- Commits after each batch AND updates repos.embed_done/embed_total so large repos
+  show live progress in the UI and resume cleanly after rate limits or failures.
 """
+
+from __future__ import annotations
 
 import math
 import re
 import time
+from collections.abc import Callable
 
 from google import genai
 from google.genai import types
 
 from app.config import get_gemini_api_key
 from app.db import get_connection
-from app.schema import EMBEDDING_DIM, init_schema
+from app.schema import EMBEDDING_DIM, init_schema, update_repo_index_state
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 BATCH_SIZE = 20  # Small batches stay safely under free-tier RPM and TPM limits
 MAX_EMBED_CHARS = 6000  # Safely under gemini-embedding-001's 2,048-token limit
-MAX_RETRIES = 4
+MAX_RETRIES = 5
 RETRY_DELAY_RE = re.compile(r"retry in\s+(\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 
@@ -43,15 +46,17 @@ def _to_vector_literal(vec: list[float]) -> str:
 
 def _build_chunk_text(
     file_path: str,
+    language: str,
     symbol_name: str,
     chunk_type: str,
     start_line: int,
     end_line: int,
     content: str,
 ) -> str:
-    """Prefix each chunk with file/symbol metadata so filenames help retrieval."""
+    """Prefix each chunk with file/language/symbol metadata so filenames help retrieval."""
     header = (
         f"File: {file_path}\n"
+        f"Language: {language}\n"
         f"Symbol: {symbol_name} ({chunk_type})\n"
         f"Lines: {start_line}-{end_line}\n\n"
     )
@@ -65,7 +70,7 @@ def _parse_retry_wait(message: str, attempt: int) -> float:
     match = RETRY_DELAY_RE.search(message)
     if match:
         return min(75.0, float(match.group(1)) + 3.0)
-    return min(65.0, 20.0 * (attempt + 1))
+    return min(65.0, 15.0 * (attempt + 1))
 
 
 def _embed_with_retry(
@@ -97,7 +102,10 @@ def _embed_with_retry(
             if not is_retryable or attempt == MAX_RETRIES:
                 raise
             wait_seconds = _parse_retry_wait(raw_msg, attempt)
-            print(f"[embeddings] Rate limit hit; waiting {wait_seconds:.1f}s before retry {attempt + 1}/{MAX_RETRIES}...")
+            print(
+                f"[embeddings] Rate limit hit; waiting {wait_seconds:.1f}s before retry "
+                f"{attempt + 1}/{MAX_RETRIES}..."
+            )
             time.sleep(wait_seconds)
 
     raise RuntimeError("Embedding failed after maximum retries.")
@@ -114,8 +122,13 @@ def embed_query(query: str) -> list[float]:
     return vectors[0]
 
 
-def embed_repo_chunks(repo_id: int, *, force: bool = False) -> dict:
-    """Embed all unembedded chunks (or all chunks if force=True) for a repository."""
+def embed_repo_chunks(
+    repo_id: int,
+    *,
+    force: bool = False,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> dict:
+    """Embed unembedded chunks (resumable after failure) with batch progress tracking."""
     init_schema()
     client = _get_client()
 
@@ -125,10 +138,16 @@ def embed_repo_chunks(repo_id: int, *, force: bool = False) -> dict:
             if cur.fetchone() is None:
                 raise ValueError(f"Repository with id {repo_id} not found.")
 
+            cur.execute(
+                "SELECT COUNT(*), COUNT(embedding) FROM code_chunks WHERE repo_id = %s;",
+                (repo_id,),
+            )
+            total_chunks, already_embedded = cur.fetchone()
+
             filter_sql = "" if force else "AND embedding IS NULL"
             cur.execute(
                 f"""
-                SELECT id, file_path, symbol_name, chunk_type, start_line, end_line, content
+                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content
                 FROM code_chunks
                 WHERE repo_id = %s {filter_sql}
                 ORDER BY id;
@@ -137,33 +156,69 @@ def embed_repo_chunks(repo_id: int, *, force: bool = False) -> dict:
             )
             rows = cur.fetchall()
 
+    base_done = 0 if force else already_embedded
+    update_repo_index_state(
+        repo_id,
+        status="embedding" if rows else "ready",
+        message=(
+            f"Embedding {len(rows)} chunks ({base_done}/{total_chunks} already cached)..."
+            if rows
+            else "All chunks are already embedded."
+        ),
+        embed_done=base_done,
+        embed_total=total_chunks,
+    )
+
     embedded_count = 0
-    for start in range(0, len(rows), BATCH_SIZE):
-        batch = rows[start : start + BATCH_SIZE]
-        texts = [
-            _build_chunk_text(row[1], row[2], row[3], row[4], row[5], row[6])
-            for row in batch
-        ]
-        vectors = _embed_with_retry(client, texts, task_type="RETRIEVAL_DOCUMENT")
-
-        # Save each batch immediately so progress isn't lost if a rate limit interrupts later.
-        with get_connection() as conn:
-            with conn.cursor() as cur:
-                cur.executemany(
-                    """
-                    UPDATE code_chunks
-                    SET embedding = %s::vector, embedding_model = %s
-                    WHERE id = %s;
-                    """,
-                    [
-                        (_to_vector_literal(vec), EMBEDDING_MODEL, row[0])
-                        for row, vec in zip(batch, vectors)
-                    ],
+    try:
+        for start in range(0, len(rows), BATCH_SIZE):
+            batch = rows[start : start + BATCH_SIZE]
+            texts = [
+                _build_chunk_text(
+                    row[1], row[2] or "text", row[3], row[4], row[5], row[6], row[7]
                 )
-            conn.commit()
+                for row in batch
+            ]
+            vectors = _embed_with_retry(client, texts, task_type="RETRIEVAL_DOCUMENT")
 
-        embedded_count += len(batch)
-        print(f"[embeddings] Saved {embedded_count}/{len(rows)} chunks")
+            # Save each batch immediately so progress isn't lost if a rate limit interrupts later.
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        """
+                        UPDATE code_chunks
+                        SET embedding = %s::vector, embedding_model = %s
+                        WHERE id = %s;
+                        """,
+                        [
+                            (_to_vector_literal(vec), EMBEDDING_MODEL, row[0])
+                            for row, vec in zip(batch, vectors)
+                        ],
+                    )
+                conn.commit()
+
+            embedded_count += len(batch)
+            done_so_far = min(total_chunks, base_done + embedded_count)
+            msg = f"Embedded {done_so_far}/{total_chunks} chunks..."
+            update_repo_index_state(
+                repo_id,
+                status="embedding",
+                message=msg,
+                embed_done=done_so_far,
+                embed_total=total_chunks,
+            )
+            if on_progress:
+                on_progress(done_so_far, total_chunks, msg)
+            print(f"[embeddings] Saved {done_so_far}/{total_chunks} chunks")
+    except Exception as exc:
+        update_repo_index_state(
+            repo_id,
+            status="failed",
+            message=f"Paused at {base_done + embedded_count}/{total_chunks} chunks: {type(exc).__name__}. Click re-index to resume.",
+            embed_done=base_done + embedded_count,
+            embed_total=total_chunks,
+        )
+        raise
 
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -176,6 +231,14 @@ def embed_repo_chunks(repo_id: int, *, force: bool = False) -> dict:
                 (repo_id,),
             )
             total_chunks, total_embedded = cur.fetchone()
+
+    update_repo_index_state(
+        repo_id,
+        status="ready",
+        message=f"Ready ({total_embedded}/{total_chunks} chunks embedded).",
+        embed_done=total_embedded,
+        embed_total=total_chunks,
+    )
 
     return {
         "repo_id": repo_id,

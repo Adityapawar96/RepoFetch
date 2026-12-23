@@ -54,7 +54,7 @@ def vector_search(repo_id: int, query: str, *, top_k: int = 5) -> list[dict]:
 
             cur.execute(
                 """
-                SELECT id, file_path, symbol_name, chunk_type, start_line, end_line, content,
+                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
                        1 - (embedding <=> %s::vector) AS score
                 FROM code_chunks
                 WHERE repo_id = %s AND embedding IS NOT NULL
@@ -69,12 +69,13 @@ def vector_search(repo_id: int, query: str, *, top_k: int = 5) -> list[dict]:
         {
             "id": row[0],
             "file_path": row[1],
-            "symbol_name": row[2],
-            "chunk_type": row[3],
-            "start_line": row[4],
-            "end_line": row[5],
-            "score": round(float(row[7]), 4),
-            "content": row[6],
+            "language": row[2] or "javascript",
+            "symbol_name": row[3],
+            "chunk_type": row[4],
+            "start_line": row[5],
+            "end_line": row[6],
+            "score": round(float(row[8]), 4),
+            "content": row[7],
         }
         for row in rows
     ]
@@ -93,7 +94,7 @@ def keyword_search(repo_id: int, query: str, *, top_k: int = 20) -> list[dict]:
             # from dominating short focused backend functions like logoutUser or errorHandler).
             cur.execute(
                 """
-                SELECT id, file_path, symbol_name, chunk_type, start_line, end_line, content,
+                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
                        ts_rank_cd(search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
                 FROM code_chunks
                 WHERE repo_id = %s
@@ -109,12 +110,13 @@ def keyword_search(repo_id: int, query: str, *, top_k: int = 20) -> list[dict]:
         {
             "id": row[0],
             "file_path": row[1],
-            "symbol_name": row[2],
-            "chunk_type": row[3],
-            "start_line": row[4],
-            "end_line": row[5],
-            "score": round(float(row[7]), 4),
-            "content": row[6],
+            "language": row[2] or "javascript",
+            "symbol_name": row[3],
+            "chunk_type": row[4],
+            "start_line": row[5],
+            "end_line": row[6],
+            "score": round(float(row[8]), 4),
+            "content": row[7],
         }
         for row in rows
     ]

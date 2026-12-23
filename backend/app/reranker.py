@@ -53,7 +53,7 @@ def rerank_chunks(
     for c in candidates:
         preview = c["content"][:PREVIEW_CHARS]
         blocks.append(
-            f'<candidate id="{c["id"]}" file="{c["file_path"]}" '
+            f'<candidate id="{c["id"]}" file="{c["file_path"]}" language="{c.get("language", "text")}" '
             f'symbol="{c["symbol_name"]}" type="{c["chunk_type"]}" '
             f'lines="{c["start_line"]}-{c["end_line"]}">\n'
             f"{preview}\n"

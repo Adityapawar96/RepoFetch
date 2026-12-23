@@ -1,5 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
-import { askRepo, embedRepo, fetchChunk, ingestRepo, listRepos } from "./api.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  askRepo,
+  embedRepo,
+  fetchChunk,
+  getRepoStatus,
+  ingestRepo,
+  listRepos,
+  reindexRepo,
+} from "./api.js";
 import ChatPanel from "./components/ChatPanel.jsx";
 import CodeViewer from "./components/CodeViewer.jsx";
 import Sidebar from "./components/Sidebar.jsx";
@@ -18,8 +26,11 @@ export default function App() {
   const [messagesByRepo, setMessagesByRepo] = useState({});
 
   const [ingesting, setIngesting] = useState(false);
+  const [reindexingRepoId, setReindexingRepoId] = useState(null);
   const [ingestStatus, setIngestStatus] = useState("");
   const [ingestError, setIngestError] = useState("");
+  const [embedProgress, setEmbedProgress] = useState(null);
+  const pollTimerRef = useRef(null);
 
   const [asking, setAsking] = useState(false);
 
@@ -39,6 +50,29 @@ export default function App() {
   );
 
   const messages = selectedRepoId ? messagesByRepo[selectedRepoId] || [] : [];
+
+  function stopStatusPolling() {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }
+
+  function startStatusPolling(repoId) {
+    stopStatusPolling();
+    pollTimerRef.current = setInterval(async () => {
+      try {
+        const st = await getRepoStatus(repoId);
+        setEmbedProgress({
+          done: st.embed_done ?? st.total_embedded ?? 0,
+          total: st.embed_total ?? st.total_chunks ?? 0,
+          message: st.index_message || "",
+        });
+      } catch {
+        // Ignore transient polling failures while main request finishes.
+      }
+    }, 1200);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +100,7 @@ export default function App() {
     load();
     return () => {
       cancelled = true;
+      stopStatusPolling();
     };
   }, []);
 
@@ -79,30 +114,78 @@ export default function App() {
 
   async function handleIngestAndEmbed(url) {
     setIngesting(true);
+    setReindexingRepoId(null);
     setIngestError("");
-    setIngestStatus("Step 1/2: Cloning repository and splitting .js/.jsx files...");
+    setEmbedProgress(null);
+    setIngestStatus("Step 1/2: Cloning repository and scanning all supported files...");
     try {
       const ingestResult = await ingestRepo(url);
+      setEmbedProgress({
+        done: ingestResult.chunks_reused || 0,
+        total: ingestResult.chunks_saved || 0,
+        message: `Found ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${ingestResult.chunks_reused || 0} unchanged chunks reused)...`,
+      });
       setIngestStatus(
-        `Step 2/2: Found ${ingestResult.chunks_saved} chunks. Generating embeddings (free tier may wait briefly on rate limits)...`
+        `Step 2/2: Embedding ${ingestResult.chunks_needing_embed ?? ingestResult.chunks_saved} chunks...`
       );
+      startStatusPolling(ingestResult.repo_id);
       const embedResult = await embedRepo(ingestResult.repo_id);
+      stopStatusPolling();
+
       const updated = await listRepos();
       setRepos(updated);
       setSelectedRepoId(ingestResult.repo_id);
       setActiveChunk(null);
       setActiveCitationNumber(null);
+      const langCount = Object.keys(ingestResult.languages || {}).length;
       setIngestStatus(
-        `Ready: ${ingestResult.owner}/${ingestResult.name} (${embedResult.total_embedded}/${embedResult.total_chunks} chunks embedded).`
+        `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages), ${embedResult.total_embedded}/${embedResult.total_chunks} chunks embedded.`
       );
+      setEmbedProgress(null);
       setMobileSidebarOpen(false);
       return true;
     } catch (err) {
+      stopStatusPolling();
+      setEmbedProgress(null);
       setIngestStatus("");
       setIngestError(err.message);
       return false;
     } finally {
       setIngesting(false);
+    }
+  }
+
+  async function handleReindexRepo(repoId) {
+    const repo = repos.find((r) => r.repo_id === repoId);
+    if (!repo || ingesting) return;
+
+    setIngesting(true);
+    setReindexingRepoId(repoId);
+    setIngestError("");
+    setEmbedProgress({ done: 0, total: 0, message: `Re-indexing ${repo.name}...` });
+    setIngestStatus(`Re-indexing ${repo.name} (unchanged embeddings are preserved)...`);
+    startStatusPolling(repoId);
+
+    try {
+      const result = await reindexRepo(repoId);
+      stopStatusPolling();
+      const updated = await listRepos();
+      setRepos(updated);
+      setSelectedRepoId(repoId);
+      setActiveChunk(null);
+      setActiveCitationNumber(null);
+      setEmbedProgress(null);
+      setIngestStatus(
+        `Re-indexed ${repo.name}: ${result.files_indexed ?? result.files_scanned} files, ${result.chunks_reused || 0} reused, ${result.embedded_now || 0} newly embedded.`
+      );
+    } catch (err) {
+      stopStatusPolling();
+      setEmbedProgress(null);
+      setIngestStatus("");
+      setIngestError(err.message);
+    } finally {
+      setIngesting(false);
+      setReindexingRepoId(null);
     }
   }
 
@@ -191,9 +274,12 @@ export default function App() {
     selectedRepoId,
     onSelectRepo: handleSelectRepo,
     onIngestAndEmbed: handleIngestAndEmbed,
+    onReindexRepo: handleReindexRepo,
     ingesting,
+    reindexingRepoId,
     ingestStatus,
     ingestError,
+    embedProgress,
   };
 
   const codeViewerProps = {

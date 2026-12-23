@@ -39,6 +39,16 @@ export function embedRepo(repoId) {
   });
 }
 
+export function reindexRepo(repoId) {
+  return request(`/repos/${repoId}/reindex`, {
+    method: "POST",
+  });
+}
+
+export function getRepoStatus(repoId) {
+  return request(`/repos/${repoId}/status`);
+}
+
 export function askRepo(repoId, question, topK = 5) {
   return request(`/repos/${repoId}/ask`, {
     method: "POST",

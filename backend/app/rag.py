@@ -44,8 +44,8 @@ def _format_context(chunks: list[dict]) -> str:
     blocks = []
     for c in chunks:
         blocks.append(
-            f'<chunk id="{c["id"]}" file="{c["file_path"]}" symbol="{c["symbol_name"]}" '
-            f'type="{c["chunk_type"]}" lines="{c["start_line"]}-{c["end_line"]}">\n'
+            f'<chunk id="{c["id"]}" file="{c["file_path"]}" language="{c.get("language", "text")}" '
+            f'symbol="{c["symbol_name"]}" type="{c["chunk_type"]}" lines="{c["start_line"]}-{c["end_line"]}">\n'
             f'{c["content"]}\n'
             f"</chunk>"
         )
@@ -148,6 +148,7 @@ def answer_question(
                 {
                     "chunk_id": c["id"],
                     "file_path": c["file_path"],
+                    "language": c.get("language", "text"),
                     "symbol_name": c["symbol_name"],
                     "chunk_type": c["chunk_type"],
                     "start_line": c["start_line"],

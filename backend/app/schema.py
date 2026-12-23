@@ -653,10 +653,14 @@ def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[
             cur.execute(
                 """
                 SELECT id, role, text, found, model, citations_json, is_error, created_at
-                FROM chat_messages
-                WHERE user_id = %s AND repo_id = %s
-                ORDER BY id ASC
-                LIMIT %s;
+                FROM (
+                    SELECT id, role, text, found, model, citations_json, is_error, created_at
+                    FROM chat_messages
+                    WHERE user_id = %s AND repo_id = %s
+                    ORDER BY id DESC
+                    LIMIT %s
+                ) recent
+                ORDER BY id ASC;
                 """,
                 (user_id, repo_id, limit),
             )

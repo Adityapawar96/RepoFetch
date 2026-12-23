@@ -20,17 +20,17 @@ export default function UserMenu({ user, usage, onSignOut }) {
       {open && (
         <div className="absolute right-2.5 bottom-full left-2.5 z-30 mb-1.5 space-y-2.5 rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]">
           <div className="border-b border-[var(--rf-hairline)] pb-2">
-            <div className="truncate font-mono text-[12px] font-semibold text-[var(--rf-text)]">
+            <div className="truncate font-mono text-xs font-semibold text-[var(--rf-text)]">
               {displayName}
             </div>
             {user.email && (
-              <div className="truncate font-mono text-[10.5px] text-[var(--rf-text-subtle)]">
+              <div className="truncate font-mono text-xs text-[var(--rf-text-subtle)]">
                 {user.email}
               </div>
             )}
           </div>
 
-          <div className="space-y-2 font-mono text-[10.5px]">
+          <div className="space-y-2 font-mono text-xs">
             <div>
               <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
                 <span>Repos today</span>
@@ -54,7 +54,7 @@ export default function UserMenu({ user, usage, onSignOut }) {
           <button
             type="button"
             onClick={onSignOut}
-            className="flex w-full items-center justify-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] py-1.5 font-mono text-[11px] font-medium text-[var(--rf-danger-text)] transition-colors duration-100 cursor-pointer hover:border-[var(--rf-danger)]/40 hover:bg-[var(--rf-danger-bg)]"
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] py-1.5 font-mono text-xs font-medium text-[var(--rf-danger-text)] transition-colors duration-100 cursor-pointer hover:border-[var(--rf-danger)]/40 hover:bg-[var(--rf-danger-bg)] lg:min-h-0"
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={1.8} />
             <span>Sign out</span>
@@ -66,17 +66,17 @@ export default function UserMenu({ user, usage, onSignOut }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 rounded border border-transparent px-2 py-1.5 text-left transition-colors duration-100 cursor-pointer hover:border-[var(--rf-hairline)] hover:bg-[var(--rf-surface)]"
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded border border-transparent px-2 py-1.5 text-left transition-colors duration-100 cursor-pointer hover:border-[var(--rf-hairline)] hover:bg-[var(--rf-surface)] lg:min-h-0"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] font-mono text-[11px] font-semibold text-[var(--rf-primary)]">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] font-mono text-xs font-semibold text-[var(--rf-primary)]">
             {initial}
           </span>
           <span className="min-w-0">
-            <span className="block truncate font-mono text-[12px] font-medium text-[var(--rf-text)]">
+            <span className="block truncate font-mono text-xs font-medium text-[var(--rf-text)]">
               {displayName}
             </span>
-            <span className="block truncate font-mono text-[10px] tabular-nums text-[var(--rf-text-subtle)]">
+            <span className="block truncate font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
               {qUsed}/{qLimit} Q · {reposUsed}/{reposLimit} repos
             </span>
           </span>

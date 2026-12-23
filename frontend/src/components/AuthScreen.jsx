@@ -128,17 +128,17 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               RepoFetch
             </span>
           </div>
-          <span className="rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--rf-primary)]">
+          <span className="rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-primary)]">
             AUTH
           </span>
         </div>
 
         <div className="space-y-4 p-5">
           <div>
-            <h1 className="font-mono text-[15px] font-semibold text-[var(--rf-text)]">
+            <h1 className="font-mono text-[16px] font-semibold text-[var(--rf-text)]">
               {mode === "signin" ? "Sign in to your workspace" : "Create your account"}
             </h1>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--rf-text-muted)]">
+            <p className="mt-1 text-sm leading-relaxed text-[var(--rf-text-muted)]">
               Your indexed repositories and chat history stay private to your account.
             </p>
           </div>
@@ -152,7 +152,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rounded py-1.5 font-mono text-[11.5px] font-medium transition-colors duration-100 cursor-pointer",
+                "min-h-11 rounded py-1.5 font-mono text-xs font-medium transition-colors duration-100 cursor-pointer lg:min-h-0",
                 mode === "signin"
                   ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
                   : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
@@ -167,7 +167,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rounded py-1.5 font-mono text-[11.5px] font-medium transition-colors duration-100 cursor-pointer",
+                "min-h-11 rounded py-1.5 font-mono text-xs font-medium transition-colors duration-100 cursor-pointer lg:min-h-0",
                 mode === "signup"
                   ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
                   : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
@@ -183,7 +183,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("google")}
-              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[var(--rf-text)]"
+              className="min-h-11 justify-center font-mono text-xs font-medium text-[var(--rf-text)] lg:h-9 lg:min-h-0"
             >
               {socialPending === "google" ? (
                 <Loader2 className="spin-snap h-3.5 w-3.5" />
@@ -196,7 +196,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("github")}
-              className="h-9 justify-center font-mono text-[11.5px] font-medium text-[var(--rf-text)]"
+              className="min-h-11 justify-center font-mono text-xs font-medium text-[var(--rf-text)] lg:h-9 lg:min-h-0"
             >
               {socialPending === "github" ? (
                 <Loader2 className="spin-snap h-3.5 w-3.5" />
@@ -207,7 +207,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-widest text-[var(--rf-text-subtle)]">
+          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[var(--rf-text-subtle)]">
             <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
             <span>or email</span>
             <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
@@ -215,7 +215,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rf-danger-text)]"
+              className="flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
               role="alert"
             >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
@@ -227,7 +227,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === "signup" && (
               <div className="space-y-1">
-                <label htmlFor={nameId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
+                <label htmlFor={nameId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
                   Name
                 </label>
                 <Input
@@ -238,13 +238,13 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={busy}
-                  className="h-9"
+                  className="lg:h-9"
                 />
               </div>
             )}
 
             <div className="space-y-1">
-              <label htmlFor={emailId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
+              <label htmlFor={emailId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
                 Email
               </label>
               <Input
@@ -256,12 +256,12 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={busy}
-                className="h-9"
+                className="lg:h-9"
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={passwordId} className="block font-mono text-[11px] text-[var(--rf-text-muted)]">
+              <label htmlFor={passwordId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
                 Password
               </label>
               <Input
@@ -274,11 +274,11 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 disabled={busy}
-                className="h-9"
+                className="lg:h-9"
               />
             </div>
 
-            <Button type="submit" disabled={busy} className="h-9 w-full">
+            <Button type="submit" disabled={busy} className="w-full lg:h-9">
               {pending ? (
                 <>
                   <Loader2 className="spin-snap h-3.5 w-3.5" strokeWidth={2.2} />
@@ -291,7 +291,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           </form>
         </div>
 
-        <div className="border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-5 py-3 text-center font-mono text-[10.5px] text-[var(--rf-text-subtle)]">
+        <div className="border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-5 py-3 text-center font-mono text-xs text-[var(--rf-text-subtle)]">
           Secured by Neon Auth · Per-user Postgres RLS
         </div>
       </div>

@@ -17,6 +17,7 @@ import {
 import AuthScreen from "./components/AuthScreen.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import CodeViewer from "./components/CodeViewer.jsx";
+import DesktopPanels from "./components/DesktopPanels.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import {
   Sheet,
@@ -26,7 +27,6 @@ import {
 } from "./components/ui/sheet.jsx";
 import { authClient, clearCachedToken } from "./lib/auth.js";
 import { useTheme } from "./lib/theme.js";
-import { cn } from "./lib/utils.js";
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
@@ -55,9 +55,22 @@ export default function App() {
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState("");
 
-  const [codePanelOpen, setCodePanelOpen] = useState(true);
+  const [show, setShow] = useState(() => {
+    const defaults = { sidebar: true, chat: true, code: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem("rf-panels"));
+      // Keep the code panel closed until a citation is clicked on load.
+      return { ...defaults, ...saved, code: false };
+    } catch {
+      return defaults;
+    }
+  });
+  const [isDesktop, setIsDesktop] = useState(() =>
+    window.matchMedia("(min-width: 1024px)").matches
+  );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileCodeOpen, setMobileCodeOpen] = useState(false);
+  const [apiUnavailable, setApiUnavailable] = useState(false);
 
   const selectedRepo = useMemo(
     () => repos.find((r) => r.repo_id === selectedRepoId) || null,
@@ -127,6 +140,7 @@ export default function App() {
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const handleDesktop = (e) => {
+      setIsDesktop(e.matches);
       if (e.matches) {
         setMobileSidebarOpen(false);
         setMobileCodeOpen(false);
@@ -136,6 +150,35 @@ export default function App() {
     return () => mq.removeEventListener("change", handleDesktop);
   }, []);
 
+  const loadWorkspace = useCallback(async () => {
+    if (!user?.id) return;
+    setReposLoading(true);
+    setIngestError("");
+    setApiUnavailable(false);
+    try {
+      const [data, me] = await Promise.all([listRepos(), getMe()]);
+      setRepos(data);
+      setUsage(me.usage || null);
+      if (data.length > 0) {
+        setSelectedRepoId((prev) =>
+          prev && data.some((r) => r.repo_id === prev) ? prev : data[0].repo_id
+        );
+      } else {
+        setSelectedRepoId(null);
+      }
+    } catch (err) {
+      const isProd = Boolean(import.meta.env.PROD);
+      setApiUnavailable(true);
+      setIngestError(
+        isProd
+          ? "Server is waking up, please retry."
+          : `Could not reach backend API (${err.message}). Make sure FastAPI is running on http://127.0.0.1:8000.`
+      );
+    } finally {
+      setReposLoading(false);
+    }
+  }, [user?.id]);
+
   // Load user profile/usage and ONLY this user's repositories whenever session becomes active.
   useEffect(() => {
     if (!user?.id) {
@@ -143,43 +186,15 @@ export default function App() {
       setSelectedRepoId(null);
       setMessagesByRepo({});
       setUsage(null);
+      setApiUnavailable(false);
       return;
     }
 
-    let cancelled = false;
-    async function load() {
-      setReposLoading(true);
-      setIngestError("");
-      try {
-        const [data, me] = await Promise.all([listRepos(), getMe()]);
-        if (cancelled) return;
-        setRepos(data);
-        setUsage(me.usage || null);
-        if (data.length > 0) {
-          setSelectedRepoId((prev) =>
-            prev && data.some((r) => r.repo_id === prev) ? prev : data[0].repo_id
-          );
-        } else {
-          setSelectedRepoId(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setIngestError(
-            `Could not reach backend API (${err.message}). Make sure FastAPI is running on http://127.0.0.1:8000.`
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setReposLoading(false);
-        }
-      }
-    }
-    load();
+    loadWorkspace();
     return () => {
-      cancelled = true;
       stopStatusPolling();
     };
-  }, [user?.id]);
+  }, [user?.id, loadWorkspace]);
 
   // Load persisted per-user chat history when selecting a repo.
   useEffect(() => {
@@ -406,7 +421,7 @@ export default function App() {
 
   async function handleOpenCitation(citation, citationNumber = null) {
     if (!selectedRepoId) return;
-    setCodePanelOpen(true);
+    setShow((v) => ({ ...v, code: true }));
     setActiveCitationNumber(citationNumber);
     if (window.matchMedia("(max-width: 1023px)").matches) {
       setMobileCodeOpen(true);
@@ -429,11 +444,39 @@ export default function App() {
     }
   }
 
+  // At least one of chat or code always stays visible.
+  const togglePanel = useCallback((name) => {
+    setShow((v) => {
+      const next = { ...v, [name]: !v[name] };
+      return next.chat || next.code ? next : v;
+    });
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("rf-panels", JSON.stringify({ ...show, code: false }));
+    } catch {
+      // Storage can be blocked; the layout still works.
+    }
+  }, [show]);
+
+  useEffect(() => {
+    const keys = { Digit1: "sidebar", Digit2: "chat", Digit3: "code" };
+    const onKey = (e) => {
+      if (e.altKey && keys[e.code]) {
+        e.preventDefault();
+        togglePanel(keys[e.code]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePanel]);
+
   function handleCloseCodePanel() {
     setActiveChunk(null);
     setActiveCitationNumber(null);
     setChunkError("");
-    setCodePanelOpen(false);
+    setShow((v) => (v.chat ? { ...v, code: false } : { ...v, chat: true, code: false }));
     setMobileCodeOpen(false);
   }
 
@@ -441,7 +484,7 @@ export default function App() {
     if (window.matchMedia("(max-width: 1023px)").matches) {
       setMobileCodeOpen((open) => !open);
     } else {
-      setCodePanelOpen((open) => !open);
+      togglePanel("code");
     }
   }
 
@@ -482,6 +525,7 @@ export default function App() {
     reindexingRepoId,
     ingestStatus,
     ingestError,
+    onRetryLoad: apiUnavailable ? loadWorkspace : null,
     embedProgress,
     user,
     usage,
@@ -498,46 +542,41 @@ export default function App() {
     isDark,
   };
 
+  const chatPanel = (
+    <ChatPanel
+      selectedRepo={selectedRepo}
+      messages={messages}
+      messagesLoading={messagesLoading}
+      onAsk={handleAsk}
+      onClearChat={handleClearChat}
+      asking={asking}
+      activeChunk={activeChunk}
+      activeChunkId={activeChunk?.id ?? null}
+      activeCitationNumber={activeCitationNumber}
+      onOpenCitation={handleOpenCitation}
+      onOpenSidebar={() => setMobileSidebarOpen(true)}
+      onToggleCodePanel={handleToggleCodePanel}
+      codePanelOpen={isDesktop ? show.code : mobileCodeOpen}
+      hasActiveChunk={Boolean(activeChunk)}
+      isDark={isDark}
+      onToggleTheme={toggleTheme}
+      connectionError={apiUnavailable ? ingestError : ""}
+      onRetryConnection={apiUnavailable ? loadWorkspace : null}
+    />
+  );
+
   return (
-    <div
-      className={cn(
-        "grid h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]",
-        "grid-cols-1",
-        codePanelOpen
-          ? "lg:grid-cols-[276px_minmax(0,1fr)_minmax(380px,40%)]"
-          : "lg:grid-cols-[276px_minmax(0,1fr)]"
-      )}
-    >
-      {/* Desktop Sidebar */}
-      <div className="hidden min-h-0 border-r border-[var(--rf-hairline)] lg:block">
-        <Sidebar {...sidebarProps} />
-      </div>
-
-      {/* Main Chat Panel */}
-      <ChatPanel
-        selectedRepo={selectedRepo}
-        messages={messages}
-        messagesLoading={messagesLoading}
-        onAsk={handleAsk}
-        onClearChat={handleClearChat}
-        asking={asking}
-        activeChunk={activeChunk}
-        activeChunkId={activeChunk?.id ?? null}
-        activeCitationNumber={activeCitationNumber}
-        onOpenCitation={handleOpenCitation}
-        onOpenSidebar={() => setMobileSidebarOpen(true)}
-        onToggleCodePanel={handleToggleCodePanel}
-        codePanelOpen={codePanelOpen}
-        hasActiveChunk={Boolean(activeChunk)}
-        isDark={isDark}
-        onToggleTheme={toggleTheme}
-      />
-
-      {/* Desktop Code Panel */}
-      {codePanelOpen && (
-        <div className="hidden min-h-0 border-l border-[var(--rf-hairline)] lg:block">
-          <CodeViewer {...codeViewerProps} />
-        </div>
+    <div className="h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
+      {isDesktop ? (
+        <DesktopPanels
+          show={show}
+          onToggle={togglePanel}
+          sidebar={<Sidebar {...sidebarProps} />}
+          chat={chatPanel}
+          code={<CodeViewer {...codeViewerProps} />}
+        />
+      ) : (
+        <div className="grid h-full grid-cols-1 grid-rows-1">{chatPanel}</div>
       )}
 
       {/* Mobile Sidebar Slide-over Sheet */}

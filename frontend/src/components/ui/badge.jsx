@@ -7,12 +7,12 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--rf-surface)] text-[var(--rf-text-muted)] border border-[var(--rf-hairline)] px-1.5 py-0.5 text-[10.5px]",
+          "bg-[var(--rf-surface)] text-[var(--rf-text-muted)] border border-[var(--rf-hairline)] px-1.5 py-0.5 text-xs",
         citation:
           "bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] border border-[var(--rf-cite-border)] leading-none tabular-nums select-none",
         primary:
-          "bg-[var(--rf-primary-muted)] text-[var(--rf-primary)] border border-[var(--rf-primary-border)] px-1.5 py-0.5 text-[10px]",
-        muted: "bg-transparent text-[var(--rf-text-subtle)] px-1.5 py-0.5 text-[10.5px]",
+          "bg-[var(--rf-primary-muted)] text-[var(--rf-primary)] border border-[var(--rf-primary-border)] px-1.5 py-0.5 text-xs",
+        muted: "bg-transparent text-[var(--rf-text-subtle)] px-1.5 py-0.5 text-xs",
       },
     },
     defaultVariants: {

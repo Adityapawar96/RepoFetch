@@ -19,10 +19,10 @@ const buttonVariants = cva(
           "bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] border border-[var(--rf-danger)]/30 hover:opacity-90",
       },
       size: {
-        default: "h-8 px-3",
-        sm: "h-7 px-2.5 text-[11px]",
-        icon: "h-8 w-8 rounded",
-        "icon-sm": "h-7 w-7 rounded",
+        default: "min-h-11 px-3 lg:h-8 lg:min-h-0",
+        sm: "min-h-11 px-3 text-xs lg:h-7 lg:min-h-0 lg:px-2.5",
+        icon: "h-11 w-11 rounded lg:h-8 lg:w-8",
+        "icon-sm": "h-11 w-11 rounded lg:h-7 lg:w-7",
       },
     },
     defaultVariants: {

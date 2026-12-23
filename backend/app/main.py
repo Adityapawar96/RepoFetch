@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.auth import AuthUser, get_current_user
 from app.config import (
     get_allowed_origins,
+    get_max_embeds_per_day,
     get_max_questions_per_day,
     get_max_repos_per_day,
 )
@@ -18,6 +19,7 @@ from app.rag import answer_question
 from app.reranker import rerank_chunks
 from app.schema import (
     clear_chat_messages,
+    consume_embed_quota,
     consume_question_quota,
     consume_repo_quota,
     get_chunk_by_id,
@@ -55,13 +57,13 @@ class IngestRequest(BaseModel):
 
 
 class SearchRequest(BaseModel):
-    query: str
+    query: str = Field(..., max_length=1000)
     top_k: int = Field(default=5, ge=1, le=25)
     mode: str = Field(default="hybrid", description="vector, hybrid, or hybrid_rerank")
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(..., max_length=1000)
     top_k: int = Field(default=5, ge=1, le=15)
     mode: str = Field(default="hybrid_rerank", description="vector, hybrid, or hybrid_rerank")
 
@@ -207,6 +209,13 @@ def reindex_repo(
 ) -> dict:
     """Re-clone and incrementally re-index a repo belonging to the logged-in user."""
     repo = _require_user_repo(user, repo_id)
+    limit = get_max_repos_per_day()
+    allowed, _used = consume_repo_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily repo/reindex limit reached ({limit}/day). Try again tomorrow.",
+        )
     try:
         ingest_result = ingest_repository(repo["url"], repo_id_hint=repo_id)
         embed_result = embed_repo_chunks(repo_id, force=False)
@@ -293,13 +302,19 @@ def get_single_chunk(
 @app.post("/repos/{repo_id}/embed")
 def embed_repo(
     repo_id: int,
-    force: bool = Query(default=False, description="Re-embed all chunks even if already embedded"),
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Generate and save Gemini vector embeddings for a repo in the user's account."""
+    """Generate and save Gemini vector embeddings for unembedded chunks in the user's repo."""
     _require_user_repo(user, repo_id)
+    limit = get_max_embeds_per_day()
+    allowed, _used = consume_embed_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily embedding limit reached ({limit}/day). Try again tomorrow.",
+        )
     try:
-        return embed_repo_chunks(repo_id, force=force)
+        return embed_repo_chunks(repo_id, force=False)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -325,17 +340,32 @@ def search_repo(
 ) -> dict:
     """Search code chunks for a repo in the user's account."""
     _require_user_repo(user, repo_id)
+    cleaned = payload.query.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Query cannot be empty.")
+    if payload.mode not in {"vector", "hybrid", "hybrid_rerank"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported mode. Choose: vector, hybrid, hybrid_rerank.",
+        )
+
+    limit = get_max_questions_per_day()
+    allowed, _used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question/search limit reached ({limit}/day). Try again tomorrow.",
+        )
+
     try:
         if payload.mode == "vector":
-            results = vector_search(repo_id, payload.query, top_k=payload.top_k)
+            results = vector_search(repo_id, cleaned, top_k=payload.top_k)
         elif payload.mode == "hybrid":
-            results = hybrid_search(repo_id, payload.query, top_k=payload.top_k, candidate_k=20)
-        elif payload.mode == "hybrid_rerank":
-            candidates = hybrid_search(repo_id, payload.query, top_k=15, candidate_k=25)
-            results = rerank_chunks(payload.query, candidates, top_k=payload.top_k)
+            results = hybrid_search(repo_id, cleaned, top_k=payload.top_k, candidate_k=20)
         else:
-            raise ValueError("Unsupported mode. Choose: vector, hybrid, hybrid_rerank.")
-        return {"repo_id": repo_id, "query": payload.query, "mode": payload.mode, "results": results}
+            candidates = hybrid_search(repo_id, cleaned, top_k=15, candidate_k=25)
+            results = rerank_chunks(cleaned, candidates, top_k=payload.top_k)
+        return {"repo_id": repo_id, "query": cleaned, "mode": payload.mode, "results": results}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -377,6 +407,10 @@ def ask_repo(
     """Answer a question using ONLY retrieved code, persist per-user chat, and enforce daily quota."""
     _require_user_repo(user, repo_id)
 
+    cleaned = payload.question.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
     limit = get_max_questions_per_day()
     allowed, used = consume_question_quota(user.user_id, limit)
     if not allowed:
@@ -384,10 +418,6 @@ def ask_repo(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
         )
-
-    cleaned = payload.question.strip()
-    if not cleaned:
-        raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
     user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
     try:

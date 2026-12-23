@@ -82,6 +82,12 @@ def get_max_repos_per_day() -> int:
 
 
 def get_max_questions_per_day() -> int:
-    """Daily per-user cap on asking questions (protects Gemini generation quota)."""
+    """Daily per-user cap on asking questions/searches (protects Gemini generation quota)."""
     raw = os.getenv("MAX_QUESTIONS_PER_DAY", "30").strip()
     return max(1, int(raw)) if raw.isdigit() else 30
+
+
+def get_max_embeds_per_day() -> int:
+    """Daily per-user cap on /embed calls (protects Gemini embedding quota)."""
+    raw = os.getenv("MAX_EMBEDS_PER_DAY", "10").strip()
+    return max(1, int(raw)) if raw.isdigit() else 10

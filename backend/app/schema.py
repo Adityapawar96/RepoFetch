@@ -138,8 +138,11 @@ CREATE TABLE IF NOT EXISTS daily_usage (
     usage_date DATE NOT NULL DEFAULT CURRENT_DATE,
     repos_added INTEGER NOT NULL DEFAULT 0,
     questions_asked INTEGER NOT NULL DEFAULT 0,
+    embeds_run INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, usage_date)
 );
+
+ALTER TABLE daily_usage ADD COLUMN IF NOT EXISTS embeds_run INTEGER NOT NULL DEFAULT 0;
 
 -- Enable and FORCE Row-Level Security (applies even to table owner connections).
 DO $$
@@ -584,6 +587,32 @@ def consume_repo_quota(user_id: str, limit: int) -> tuple[bool, int]:
                 return True, row[0]
             cur.execute(
                 "SELECT repos_added FROM daily_usage WHERE user_id = %s AND usage_date = CURRENT_DATE;",
+                (user_id,),
+            )
+            current = cur.fetchone()
+            return False, (current[0] if current else limit)
+
+
+def consume_embed_quota(user_id: str, limit: int) -> tuple[bool, int]:
+    """Atomically increment today's embed count if under limit. Returns (allowed, used)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO daily_usage (user_id, usage_date, repos_added, questions_asked, embeds_run)
+                VALUES (%s, CURRENT_DATE, 0, 0, 1)
+                ON CONFLICT (user_id, usage_date) DO UPDATE
+                  SET embeds_run = daily_usage.embeds_run + 1
+                  WHERE daily_usage.embeds_run < %s
+                RETURNING embeds_run;
+                """,
+                (user_id, limit),
+            )
+            row = cur.fetchone()
+            if row is not None:
+                return True, row[0]
+            cur.execute(
+                "SELECT embeds_run FROM daily_usage WHERE user_id = %s AND usage_date = CURRENT_DATE;",
                 (user_id,),
             )
             current = cur.fetchone()

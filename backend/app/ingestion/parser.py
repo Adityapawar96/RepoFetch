@@ -854,6 +854,31 @@ def _parse_notebook(file_path: str, normalized_text: str, lines: list[str]) -> l
     return chunks
 
 
+def _add_uncovered(chunks, file_path, language, lines):
+    covered = set()
+    for c in chunks:
+        covered.update(range(c["start_line"], c["end_line"] + 1))
+    start = None
+    for n in range(1, len(lines) + 2):
+        free = n <= len(lines) and n not in covered
+        if free and start is None:
+            start = n
+        elif not free and start is not None:
+            if any(line.strip() for line in lines[start - 1 : n - 1]):
+                chunks.extend(
+                    _fallback_windows(
+                        file_path,
+                        language,
+                        lines,
+                        start_line=start,
+                        end_line=n - 1,
+                        prefix=Path(file_path).name,
+                    )
+                )
+            start = None
+    return chunks
+
+
 # ---------------------------------------------------------------------------
 # Public entrypoint
 # ---------------------------------------------------------------------------
@@ -915,4 +940,5 @@ def parse_file_to_chunks(
             chunk_type="document" if resolved_lang in {"markdown", "rst", "text"} else "module",
         )
 
+    chunks = _add_uncovered(chunks, file_path, resolved_lang, lines)
     return chunks

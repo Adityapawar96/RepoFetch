@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Terminal } from "lucide-react";
 import {
   askRepo,
+  clearMessages,
+  deleteRepo,
   embedRepo,
   fetchChunk,
+  getMe,
   getRepoStatus,
   ingestRepo,
+  listMessages,
   listRepos,
   reindexRepo,
+  setUnauthorizedHandler,
 } from "./api.js";
+import AuthScreen from "./components/AuthScreen.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import CodeViewer from "./components/CodeViewer.jsx";
 import Sidebar from "./components/Sidebar.jsx";
@@ -17,13 +24,20 @@ import {
   SheetDescription,
   SheetTitle,
 } from "./components/ui/sheet.jsx";
+import { authClient, clearCachedToken } from "./lib/auth.js";
 import { cn } from "./lib/utils.js";
 
 export default function App() {
+  const { data: sessionData, isPending: sessionPending, refetch: refetchSession } =
+    authClient.useSession();
+  const user = sessionData?.user || null;
+
+  const [usage, setUsage] = useState(null);
   const [repos, setRepos] = useState([]);
-  const [reposLoading, setReposLoading] = useState(true);
+  const [reposLoading, setReposLoading] = useState(false);
   const [selectedRepoId, setSelectedRepoId] = useState(null);
   const [messagesByRepo, setMessagesByRepo] = useState({});
+  const [messagesLoading, setMessagesLoading] = useState(false);
 
   const [ingesting, setIngesting] = useState(false);
   const [reindexingRepoId, setReindexingRepoId] = useState(null);
@@ -39,7 +53,6 @@ export default function App() {
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState("");
 
-  // UI-only panel states for desktop collapse and mobile slide-over sheets.
   const [codePanelOpen, setCodePanelOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileCodeOpen, setMobileCodeOpen] = useState(false);
@@ -74,6 +87,41 @@ export default function App() {
     }, 1200);
   }
 
+  const refreshProfileAndUsage = useCallback(async () => {
+    try {
+      const me = await getMe();
+      setUsage(me.usage || null);
+    } catch {
+      // Non-fatal if quota badge can't refresh immediately.
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    stopStatusPolling();
+    clearCachedToken();
+    try {
+      await authClient.signOut();
+    } catch {
+      // Clear local state regardless of network hiccup.
+    }
+    setRepos([]);
+    setSelectedRepoId(null);
+    setMessagesByRepo({});
+    setActiveChunk(null);
+    setActiveCitationNumber(null);
+    setUsage(null);
+    setIngestStatus("");
+    setIngestError("");
+    await refetchSession?.();
+  }, [refetchSession]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      handleSignOut();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleSignOut]);
+
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const handleDesktop = (e) => {
@@ -86,16 +134,31 @@ export default function App() {
     return () => mq.removeEventListener("change", handleDesktop);
   }, []);
 
+  // Load user profile/usage and ONLY this user's repositories whenever session becomes active.
   useEffect(() => {
+    if (!user?.id) {
+      setRepos([]);
+      setSelectedRepoId(null);
+      setMessagesByRepo({});
+      setUsage(null);
+      return;
+    }
+
     let cancelled = false;
     async function load() {
       setReposLoading(true);
+      setIngestError("");
       try {
-        const data = await listRepos();
+        const [data, me] = await Promise.all([listRepos(), getMe()]);
         if (cancelled) return;
         setRepos(data);
+        setUsage(me.usage || null);
         if (data.length > 0) {
-          setSelectedRepoId((prev) => prev ?? data[0].repo_id);
+          setSelectedRepoId((prev) =>
+            prev && data.some((r) => r.repo_id === prev) ? prev : data[0].repo_id
+          );
+        } else {
+          setSelectedRepoId(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -114,7 +177,37 @@ export default function App() {
       cancelled = true;
       stopStatusPolling();
     };
-  }, []);
+  }, [user?.id]);
+
+  // Load persisted per-user chat history when selecting a repo.
+  useEffect(() => {
+    if (!user?.id || !selectedRepoId) return;
+    let cancelled = false;
+
+    async function loadHistory() {
+      setMessagesLoading(true);
+      try {
+        const history = await listMessages(selectedRepoId);
+        if (!cancelled) {
+          setMessagesByRepo((prev) => ({
+            ...prev,
+            [selectedRepoId]: history,
+          }));
+        }
+      } catch {
+        // Leave existing messages intact if fetch fails transiently.
+      } finally {
+        if (!cancelled) {
+          setMessagesLoading(false);
+        }
+      }
+    }
+
+    loadHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, selectedRepoId]);
 
   function handleSelectRepo(repoId) {
     setSelectedRepoId(repoId);
@@ -132,6 +225,23 @@ export default function App() {
     setIngestStatus("Step 1/2: Cloning repository and scanning all supported files...");
     try {
       const ingestResult = await ingestRepo(url);
+
+      // Shared public repo already cached with embeddings — link instantly with zero re-embedding!
+      if (ingestResult.reused_shared_repo) {
+        const updated = await listRepos();
+        setRepos(updated);
+        setSelectedRepoId(ingestResult.repo_id);
+        setActiveChunk(null);
+        setActiveCitationNumber(null);
+        setIngestStatus(
+          `Added ${ingestResult.name} from shared cache (${ingestResult.chunks_reused} embeddings reused).`
+        );
+        setEmbedProgress(null);
+        setMobileSidebarOpen(false);
+        await refreshProfileAndUsage();
+        return true;
+      }
+
       setEmbedProgress({
         done: ingestResult.chunks_reused || 0,
         total: ingestResult.chunks_saved || 0,
@@ -155,6 +265,7 @@ export default function App() {
       );
       setEmbedProgress(null);
       setMobileSidebarOpen(false);
+      await refreshProfileAndUsage();
       return true;
     } catch (err) {
       stopStatusPolling();
@@ -201,20 +312,54 @@ export default function App() {
     }
   }
 
+  async function handleRemoveRepo(repoId) {
+    try {
+      await deleteRepo(repoId);
+      const updated = await listRepos();
+      setRepos(updated);
+      setMessagesByRepo((prev) => {
+        const next = { ...prev };
+        delete next[repoId];
+        return next;
+      });
+      if (selectedRepoId === repoId) {
+        setSelectedRepoId(updated.length > 0 ? updated[0].repo_id : null);
+        setActiveChunk(null);
+        setActiveCitationNumber(null);
+      }
+      setIngestStatus("Removed repository from your list.");
+    } catch (err) {
+      setIngestError(err.message);
+    }
+  }
+
+  async function handleClearChat() {
+    if (!selectedRepoId) return;
+    const repoId = selectedRepoId;
+    try {
+      await clearMessages(repoId);
+      setMessagesByRepo((prev) => ({ ...prev, [repoId]: [] }));
+      setActiveChunk(null);
+      setActiveCitationNumber(null);
+    } catch (err) {
+      setIngestError(err.message);
+    }
+  }
+
   async function handleAsk(question) {
     if (!selectedRepoId) return;
     const repoId = selectedRepoId;
-    const userMsg = { id: `u-${Date.now()}`, role: "user", text: question };
+    const tempUserMsg = { id: `u-${Date.now()}`, role: "user", text: question };
 
     setMessagesByRepo((prev) => ({
       ...prev,
-      [repoId]: [...(prev[repoId] || []), userMsg],
+      [repoId]: [...(prev[repoId] || []), tempUserMsg],
     }));
     setAsking(true);
 
     try {
       const data = await askRepo(repoId, question);
-      const botMsg = {
+      const botMsg = data.assistant_message || {
         id: `a-${Date.now()}`,
         role: "assistant",
         text: data.answer,
@@ -222,10 +367,24 @@ export default function App() {
         model: data.model,
         citations: data.citations || [],
       };
-      setMessagesByRepo((prev) => ({
-        ...prev,
-        [repoId]: [...(prev[repoId] || []), botMsg],
-      }));
+      setMessagesByRepo((prev) => {
+        const existing = prev[repoId] || [];
+        const replaced = data.user_message
+          ? existing.map((m) => (m.id === tempUserMsg.id ? data.user_message : m))
+          : existing;
+        return {
+          ...prev,
+          [repoId]: [...replaced, botMsg],
+        };
+      });
+      if (data.questions_used_today != null) {
+        setUsage((prev) => ({
+          repos_added: prev?.repos_added ?? 0,
+          repos_limit: prev?.repos_limit ?? 5,
+          questions_asked: data.questions_used_today,
+          questions_limit: data.questions_limit ?? prev?.questions_limit ?? 30,
+        }));
+      }
     } catch (err) {
       const errMsg = {
         id: `e-${Date.now()}`,
@@ -280,6 +439,25 @@ export default function App() {
     }
   }
 
+  // Session restoration splash (prevents login screen flash on refresh).
+  if (sessionPending) {
+    return (
+      <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[#0B0C0E] text-[#ECEFF4]">
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#10B981]/40 bg-[rgba(16,185,129,0.12)] text-[#10B981]">
+          <Terminal className="h-4 w-4" strokeWidth={2.2} />
+        </span>
+        <div className="flex items-center gap-2 font-mono text-xs text-[#8B94A3]">
+          <Loader2 className="spin-snap h-3.5 w-3.5 text-[#10B981]" />
+          <span>Restoring session</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={() => refetchSession?.()} />;
+  }
+
   const sidebarProps = {
     repos,
     reposLoading,
@@ -287,11 +465,15 @@ export default function App() {
     onSelectRepo: handleSelectRepo,
     onIngestAndEmbed: handleIngestAndEmbed,
     onReindexRepo: handleReindexRepo,
+    onRemoveRepo: handleRemoveRepo,
     ingesting,
     reindexingRepoId,
     ingestStatus,
     ingestError,
     embedProgress,
+    user,
+    usage,
+    onSignOut: handleSignOut,
   };
 
   const codeViewerProps = {
@@ -322,7 +504,9 @@ export default function App() {
       <ChatPanel
         selectedRepo={selectedRepo}
         messages={messages}
+        messagesLoading={messagesLoading}
         onAsk={handleAsk}
+        onClearChat={handleClearChat}
         asking={asking}
         activeChunkId={activeChunk?.id ?? null}
         onOpenCitation={handleOpenCitation}

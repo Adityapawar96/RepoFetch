@@ -8,6 +8,7 @@ import {
   Info,
   Menu,
   Terminal,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -306,7 +307,9 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
 export default function ChatPanel({
   selectedRepo,
   messages,
+  messagesLoading = false,
   onAsk,
+  onClearChat,
   asking,
   activeChunkId,
   onOpenCitation,
@@ -368,6 +371,18 @@ export default function ChatPanel({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {selectedRepo && messages.length > 0 && onClearChat && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={onClearChat}
+              title="Clear chat history"
+              aria-label="Clear chat history"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+            </Button>
+          )}
+
           {onToggleCodePanel && (
             <Button
               variant="outline"
@@ -406,21 +421,50 @@ export default function ChatPanel({
         aria-live="polite"
       >
         {!selectedRepo ? (
-          <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center text-center">
+          <div className="mx-auto flex h-full max-w-lg flex-col items-center justify-center py-8 text-center">
             <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded border border-[#10B981]/35 bg-[rgba(16,185,129,0.10)] text-[#10B981]">
               <Terminal className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
             </span>
             <h3 className="font-mono text-base font-semibold text-[#ECEFF4]">
-              Query any GitHub repo
+              Welcome to RepoFetch
             </h3>
-            <p className="mt-2 text-[13px] leading-relaxed text-[#A4ACB9]">
-              Pick an indexed repository from the sidebar or paste a public GitHub URL to inspect grounded answers with exact line citations.
+            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#A4ACB9]">
+              Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations.
             </p>
+            <div className="mt-6 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-3">
+              {[
+                { step: "01", title: "Paste a URL", desc: "Public GitHub repo in any language" },
+                { step: "02", title: "Ask anything", desc: "Answers come only from indexed code" },
+                { step: "03", title: "Inspect lines", desc: "Click cyan chips to open the source" },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="rounded border border-[#23272F] bg-[#101215] p-3"
+                >
+                  <div className="font-mono text-[10.5px] font-semibold text-[#10B981]">
+                    {item.step}
+                  </div>
+                  <div className="mt-1 font-mono text-[12px] font-medium text-[#ECEFF4]">
+                    {item.title}
+                  </div>
+                  <div className="mt-0.5 text-[11px] leading-relaxed text-[#8B94A3]">
+                    {item.desc}
+                  </div>
+                </div>
+              ))}
+            </div>
             {onOpenSidebar && (
-              <Button className="mt-5 lg:hidden" onClick={onOpenSidebar}>
-                Open repositories
+              <Button className="mt-6 lg:hidden" onClick={onOpenSidebar}>
+                Add your first repo
               </Button>
             )}
+          </div>
+        ) : messagesLoading ? (
+          <div className="mx-auto flex max-w-3xl flex-col gap-3 py-4" role="status" aria-label="Loading chat history">
+            <Skeleton className="ml-auto h-9 w-56" />
+            <Skeleton className="h-3.5 w-[88%]" />
+            <Skeleton className="h-3.5 w-[72%]" />
+            <Skeleton className="h-3.5 w-[60%]" />
           </div>
         ) : messages.length === 0 ? (
           <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">

@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 
 from app.config import REPO_ROOT
-from app.db import ensure_pgvector_extension, get_connection, get_direct_connection
+from app.db import (
+    ensure_pgvector_extension,
+    get_connection,
+    get_direct_connection,
+    get_user_connection,
+)
 from app.ingestion.parser import compute_chunk_hash
 
 REPOS_DIR = REPO_ROOT / "repos"
@@ -98,6 +103,79 @@ CREATE INDEX IF NOT EXISTS idx_code_chunks_embedding_hnsw
 -- GIN index enables fast full-text keyword search for hybrid retrieval.
 CREATE INDEX IF NOT EXISTS idx_code_chunks_search_gin
     ON code_chunks USING gin (search_vector);
+
+-- Per-user repository ownership links (shared repos/code_chunks cache reused across users).
+CREATE TABLE IF NOT EXISTS user_repos (
+    user_id TEXT NOT NULL,
+    repo_id BIGINT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, repo_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_repos_user
+    ON user_repos(user_id, added_at DESC);
+
+-- Per-user persisted chat history scoped by (user_id, repo_id).
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    repo_id BIGINT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    text TEXT NOT NULL,
+    found BOOLEAN,
+    model TEXT,
+    citations_json TEXT,
+    is_error BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_user_repo
+    ON chat_messages(user_id, repo_id, id);
+
+-- Per-user daily quota counters to protect shared Gemini API quota.
+CREATE TABLE IF NOT EXISTS daily_usage (
+    user_id TEXT NOT NULL,
+    usage_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    repos_added INTEGER NOT NULL DEFAULT 0,
+    questions_asked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, usage_date)
+);
+
+-- Enable and FORCE Row-Level Security (applies even to table owner connections).
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'repofetch_rls') THEN
+        CREATE ROLE repofetch_rls NOLOGIN NOBYPASSRLS;
+    END IF;
+    EXECUTE format('GRANT repofetch_rls TO %I', current_user);
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO repofetch_rls;
+GRANT SELECT ON repos, code_chunks TO repofetch_rls;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_repos, chat_messages, daily_usage TO repofetch_rls;
+GRANT USAGE, SELECT ON SEQUENCE chat_messages_id_seq TO repofetch_rls;
+
+ALTER TABLE user_repos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_repos FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS user_repos_owner ON user_repos;
+CREATE POLICY user_repos_owner ON user_repos
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chat_messages FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS chat_messages_owner ON chat_messages;
+CREATE POLICY chat_messages_owner ON chat_messages
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
+
+ALTER TABLE daily_usage ENABLE ROW LEVEL SECURITY;
+ALTER TABLE daily_usage FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS daily_usage_owner ON daily_usage;
+CREATE POLICY daily_usage_owner ON daily_usage
+    USING (user_id = current_setting('app.user_id', true))
+    WITH CHECK (user_id = current_setting('app.user_id', true));
 """
 
 
@@ -352,6 +430,238 @@ def _row_to_repo(row: tuple) -> dict:
         "embed_total": row[14] or row[6] or 0,
         "ingested_at": row[15].isoformat(),
     }
+
+
+def get_repo_by_url(url: str) -> dict | None:
+    """Look up a shared cached repository by its canonical GitHub URL."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
+                       languages_json, skipped_count, skipped_summary_json, skipped_files_json,
+                       index_status, index_message, embed_done, embed_total, ingested_at
+                FROM repos
+                WHERE url = %s;
+                """,
+                (url,),
+            )
+            row = cur.fetchone()
+    if row is None:
+        return None
+    return _row_to_repo(row)
+
+
+def user_has_repo(user_id: str, repo_id: int) -> bool:
+    """Return True if the authenticated user has linked this repository in user_repos (RLS-scoped)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;",
+                (user_id, repo_id),
+            )
+            return cur.fetchone() is not None
+
+
+def link_user_repo(user_id: str, repo_id: int) -> bool:
+    """Link a shared repository to a user's list. Returns True if newly added."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO user_repos (user_id, repo_id)
+                VALUES (%s, %s)
+                ON CONFLICT (user_id, repo_id) DO NOTHING
+                RETURNING repo_id;
+                """,
+                (user_id, repo_id),
+            )
+            return cur.fetchone() is not None
+
+
+def unlink_user_repo(user_id: str, repo_id: int) -> bool:
+    """Remove a repo ONLY from this user's list and delete ONLY their chat messages for it."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM chat_messages WHERE user_id = %s AND repo_id = %s;",
+                (user_id, repo_id),
+            )
+            cur.execute(
+                "DELETE FROM user_repos WHERE user_id = %s AND repo_id = %s RETURNING repo_id;",
+                (user_id, repo_id),
+            )
+            return cur.fetchone() is not None
+
+
+def list_user_repos(user_id: str) -> list[dict]:
+    """Return ONLY repositories linked to the authenticated user (RLS-enforced)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
+                       r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
+                       r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at
+                FROM user_repos ur
+                JOIN repos r ON r.id = ur.repo_id
+                WHERE ur.user_id = %s
+                ORDER BY ur.added_at DESC, r.id DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    return [_row_to_repo(row) for row in rows]
+
+
+def get_daily_usage(user_id: str) -> dict:
+    """Return today's repo and question counts for a user (RLS-scoped)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT repos_added, questions_asked
+                FROM daily_usage
+                WHERE user_id = %s AND usage_date = CURRENT_DATE;
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+    return {
+        "repos_added": row[0] if row else 0,
+        "questions_asked": row[1] if row else 0,
+    }
+
+
+def consume_repo_quota(user_id: str, limit: int) -> tuple[bool, int]:
+    """Atomically increment today's repo count if under limit. Returns (allowed, used)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO daily_usage (user_id, usage_date, repos_added, questions_asked)
+                VALUES (%s, CURRENT_DATE, 1, 0)
+                ON CONFLICT (user_id, usage_date) DO UPDATE
+                  SET repos_added = daily_usage.repos_added + 1
+                  WHERE daily_usage.repos_added < %s
+                RETURNING repos_added;
+                """,
+                (user_id, limit),
+            )
+            row = cur.fetchone()
+            if row is not None:
+                return True, row[0]
+            cur.execute(
+                "SELECT repos_added FROM daily_usage WHERE user_id = %s AND usage_date = CURRENT_DATE;",
+                (user_id,),
+            )
+            current = cur.fetchone()
+            return False, (current[0] if current else limit)
+
+
+def consume_question_quota(user_id: str, limit: int) -> tuple[bool, int]:
+    """Atomically increment today's question count if under limit. Returns (allowed, used)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO daily_usage (user_id, usage_date, repos_added, questions_asked)
+                VALUES (%s, CURRENT_DATE, 0, 1)
+                ON CONFLICT (user_id, usage_date) DO UPDATE
+                  SET questions_asked = daily_usage.questions_asked + 1
+                  WHERE daily_usage.questions_asked < %s
+                RETURNING questions_asked;
+                """,
+                (user_id, limit),
+            )
+            row = cur.fetchone()
+            if row is not None:
+                return True, row[0]
+            cur.execute(
+                "SELECT questions_asked FROM daily_usage WHERE user_id = %s AND usage_date = CURRENT_DATE;",
+                (user_id,),
+            )
+            current = cur.fetchone()
+            return False, (current[0] if current else limit)
+
+
+def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[dict]:
+    """Return persisted chat messages for one (user_id, repo_id) pair (RLS-enforced)."""
+    limit = max(1, min(limit, 500))
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, role, text, found, model, citations_json, is_error, created_at
+                FROM chat_messages
+                WHERE user_id = %s AND repo_id = %s
+                ORDER BY id ASC
+                LIMIT %s;
+                """,
+                (user_id, repo_id, limit),
+            )
+            rows = cur.fetchall()
+    return [
+        {
+            "id": str(row[0]),
+            "role": row[1],
+            "text": row[2],
+            "found": row[3],
+            "model": row[4],
+            "citations": _safe_json_loads(row[5], []),
+            "isError": bool(row[6]),
+            "created_at": row[7].isoformat(),
+        }
+        for row in rows
+    ]
+
+
+def save_chat_message(
+    user_id: str,
+    repo_id: int,
+    *,
+    role: str,
+    text: str,
+    found: bool | None = None,
+    model: str | None = None,
+    citations: list[dict] | None = None,
+    is_error: bool = False,
+) -> dict:
+    """Persist one chat message for (user_id, repo_id) (RLS-enforced)."""
+    citations_json = json.dumps(citations or [])
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO chat_messages
+                    (user_id, repo_id, role, text, found, model, citations_json, is_error)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, created_at;
+                """,
+                (user_id, repo_id, role, text, found, model, citations_json, is_error),
+            )
+            msg_id, created_at = cur.fetchone()
+    return {
+        "id": str(msg_id),
+        "role": role,
+        "text": text,
+        "found": found,
+        "model": model,
+        "citations": citations or [],
+        "isError": is_error,
+        "created_at": created_at.isoformat(),
+    }
+
+
+def clear_chat_messages(user_id: str, repo_id: int) -> int:
+    """Delete ONLY this user's chat history for the specified repo."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM chat_messages WHERE user_id = %s AND repo_id = %s;",
+                (user_id, repo_id),
+            )
+            return cur.rowcount
 
 
 def list_repos() -> list[dict]:

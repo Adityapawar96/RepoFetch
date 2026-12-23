@@ -7,12 +7,14 @@ import {
   Plus,
   RefreshCw,
   Terminal,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import UserMenu from "@/components/UserMenu";
 import { cn } from "@/lib/utils";
 
 const SKIP_REASON_LABELS = {
@@ -141,15 +143,20 @@ export default function Sidebar({
   onSelectRepo,
   onIngestAndEmbed,
   onReindexRepo,
+  onRemoveRepo,
   ingesting,
   reindexingRepoId = null,
   ingestStatus,
   ingestError,
   embedProgress = null,
   reposLoading = false,
+  user = null,
+  usage = null,
+  onSignOut,
   onClose,
 }) {
   const [url, setUrl] = useState("");
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
   const urlInputId = useId();
   const statusId = useId();
   const progressValue = ingesting ? getProgressPercent(ingestStatus, embedProgress) : undefined;
@@ -337,7 +344,7 @@ export default function Sidebar({
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded border px-2.5 py-2 pr-8 text-left transition-[background-color,border-color,color] duration-100 cursor-pointer",
+                      "flex w-full items-center gap-2 rounded border px-2.5 py-2 pr-14 text-left transition-[background-color,border-color,color] duration-100 cursor-pointer",
                       isSelected
                         ? "border-[#10B981]/50 bg-[#1C2026] text-[#ECEFF4]"
                         : "border-transparent text-[#A4ACB9] hover:border-[#23272F] hover:bg-[#15181C] hover:text-[#ECEFF4]"
@@ -372,29 +379,77 @@ export default function Sidebar({
                     </span>
                   </button>
 
-                  {onReindexRepo && (
-                    <button
-                      type="button"
-                      disabled={ingesting}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onReindexRepo(repo.repo_id);
-                      }}
-                      title={`Re-index ${repo.name}`}
-                      aria-label={`Re-index ${repo.name}`}
-                      className={cn(
-                        "absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[opacity,background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#22272E] hover:text-[#10B981] disabled:pointer-events-none disabled:opacity-40",
-                        isSelected || isReindexingThis
-                          ? "opacity-100 text-[#A4ACB9]"
-                          : "opacity-0 group-hover:opacity-100 focus:opacity-100"
-                      )}
-                    >
-                      <RefreshCw
-                        className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[#10B981]")}
-                        strokeWidth={1.8}
-                      />
-                    </button>
-                  )}
+                  <div
+                    className={cn(
+                      "absolute right-1.5 flex items-center gap-0.5 transition-opacity duration-100",
+                      isSelected || isReindexingThis || confirmRemoveId === repo.repo_id
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                    )}
+                  >
+                    {confirmRemoveId === repo.repo_id ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmRemoveId(null);
+                            onRemoveRepo?.(repo.repo_id);
+                          }}
+                          className="rounded bg-[#EF4444]/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FCA5A5] cursor-pointer hover:bg-[#EF4444]/30"
+                        >
+                          Remove
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmRemoveId(null);
+                          }}
+                          aria-label="Cancel remove"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] cursor-pointer hover:bg-[#22272E] hover:text-[#ECEFF4]"
+                        >
+                          <X className="h-3 w-3" strokeWidth={1.8} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {onReindexRepo && (
+                          <button
+                            type="button"
+                            disabled={ingesting}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onReindexRepo(repo.repo_id);
+                            }}
+                            title={`Re-index ${repo.name}`}
+                            aria-label={`Re-index ${repo.name}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#22272E] hover:text-[#10B981] disabled:pointer-events-none disabled:opacity-40"
+                          >
+                            <RefreshCw
+                              className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[#10B981]")}
+                              strokeWidth={1.8}
+                            />
+                          </button>
+                        )}
+                        {onRemoveRepo && (
+                          <button
+                            type="button"
+                            disabled={ingesting}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmRemoveId(repo.repo_id);
+                            }}
+                            title={`Remove ${repo.name} from your list`}
+                            aria-label={`Remove ${repo.name} from your list`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-[#8B94A3] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[#EF4444]/15 hover:text-[#FCA5A5] disabled:pointer-events-none disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -404,6 +459,9 @@ export default function Sidebar({
 
       {/* Compact Index Summary */}
       <IndexingSummary repo={selectedRepo} />
+
+      {/* User Menu & Daily Quota */}
+      <UserMenu user={user} usage={usage} onSignOut={onSignOut} />
     </aside>
   );
 }

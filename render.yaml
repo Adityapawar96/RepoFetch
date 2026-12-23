@@ -15,6 +15,14 @@ services:
         sync: false
       - key: DATABASE_URL_UNPOOLED
         sync: false
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
+        sync: false
+      - key: MAX_REPOS_PER_DAY
+        value: "5"
+      - key: MAX_QUESTIONS_PER_DAY
+        value: "30"
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

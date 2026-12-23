@@ -1,10 +1,38 @@
+import { clearCachedToken, getAccessToken } from "./lib/auth.js";
+
 const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
-async function request(path, options = {}) {
+let onUnauthorizedHandler = null;
+
+export function setUnauthorizedHandler(fn) {
+  onUnauthorizedHandler = fn;
+}
+
+async function request(path, options = {}, { retryOn401 = true } = {}) {
+  const token = await getAccessToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
+    headers,
   });
+
+  if (res.status === 401 && retryOn401) {
+    clearCachedToken();
+    const refreshed = await getAccessToken({ forceRefresh: true });
+    if (refreshed) {
+      return request(path, options, { retryOn401: false });
+    }
+    if (onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    }
+  }
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
@@ -16,10 +44,16 @@ async function request(path, options = {}) {
     } catch {
       // Keep default status message when error body is not JSON.
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
 
   return res.json();
+}
+
+export function getMe() {
+  return request("/me");
 }
 
 export function listRepos() {
@@ -30,6 +64,12 @@ export function ingestRepo(url) {
   return request("/repos/ingest", {
     method: "POST",
     body: JSON.stringify({ url }),
+  });
+}
+
+export function deleteRepo(repoId) {
+  return request(`/repos/${repoId}`, {
+    method: "DELETE",
   });
 }
 
@@ -47,6 +87,16 @@ export function reindexRepo(repoId) {
 
 export function getRepoStatus(repoId) {
   return request(`/repos/${repoId}/status`);
+}
+
+export function listMessages(repoId) {
+  return request(`/repos/${repoId}/messages`);
+}
+
+export function clearMessages(repoId) {
+  return request(`/repos/${repoId}/messages`, {
+    method: "DELETE",
+  });
 }
 
 export function askRepo(repoId, question, topK = 5) {

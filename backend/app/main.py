@@ -1,36 +1,52 @@
-"""FastAPI entrypoint for RepoFetch."""
+"""FastAPI entrypoint for RepoFetch (multi-user, Neon Auth JWT + RLS + quotas)."""
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app.config import get_allowed_origins
+from app.auth import AuthUser, get_current_user
+from app.config import (
+    get_allowed_origins,
+    get_max_questions_per_day,
+    get_max_repos_per_day,
+)
 from app.db import check_database
 from app.embeddings import embed_repo_chunks
+from app.ingestion.git_loader import parse_github_url
 from app.ingestion.pipeline import ingest_repository
 from app.rag import answer_question
 from app.reranker import rerank_chunks
 from app.schema import (
+    clear_chat_messages,
+    consume_question_quota,
+    consume_repo_quota,
     get_chunk_by_id,
+    get_daily_usage,
     get_repo_by_id,
+    get_repo_by_url,
     get_repo_chunks,
     get_repo_status,
-    list_repos,
+    link_user_repo,
+    list_chat_messages,
+    list_user_repos,
+    save_chat_message,
+    unlink_user_repo,
+    user_has_repo,
 )
 from app.search import hybrid_search, vector_search
 
 app = FastAPI(
     title="RepoFetch API",
-    description="Chat with a GitHub repository with exact file and line citations.",
-    version="0.7.0",
+    description="Multi-user grounded Q&A over GitHub repositories with exact file and line citations.",
+    version="1.0.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_allowed_origins(),
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -50,15 +66,31 @@ class AskRequest(BaseModel):
     mode: str = Field(default="hybrid_rerank", description="vector, hybrid, or hybrid_rerank")
 
 
+def _require_user_repo(user: AuthUser, repo_id: int) -> dict:
+    """Verify the authenticated user owns/linked this repo; return 404 to avoid leaking IDs."""
+    if not user_has_repo(user.user_id, repo_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
+    repo = get_repo_by_id(repo_id)
+    if repo is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found.",
+        )
+    return repo
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
-    """Simple liveness check to verify the FastAPI server is running."""
-    return {"status": "ok", "phase": "7"}
+    """Simple public liveness check."""
+    return {"status": "ok", "auth": "neon_auth_jwt"}
 
 
 @app.get("/health/db")
 def health_db() -> dict[str, str]:
-    """Verify Neon PostgreSQL connectivity and ensure pgvector is enabled."""
+    """Verify Neon PostgreSQL connectivity and pgvector."""
     try:
         return check_database()
     except RuntimeError as exc:
@@ -70,11 +102,86 @@ def health_db() -> dict[str, str]:
         ) from exc
 
 
-@app.post("/repos/ingest")
-def ingest_repo(payload: IngestRequest) -> dict:
-    """Clone a public GitHub repo (any language), parse with Tree-sitter, and save chunks."""
+@app.get("/me")
+def get_me(user: AuthUser = Depends(get_current_user)) -> dict:
+    """Return the authenticated user's profile and today's Gemini quota usage."""
+    usage = get_daily_usage(user.user_id)
+    return {
+        "user_id": user.user_id,
+        "email": user.email,
+        "name": user.name,
+        "usage": {
+            "repos_added": usage["repos_added"],
+            "repos_limit": get_max_repos_per_day(),
+            "questions_asked": usage["questions_asked"],
+            "questions_limit": get_max_questions_per_day(),
+        },
+    }
+
+
+@app.get("/repos")
+def get_repos(user: AuthUser = Depends(get_current_user)) -> list[dict]:
+    """List only repositories belonging to the logged-in user."""
     try:
-        return ingest_repository(payload.url)
+        return list_user_repos(user.user_id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not list repos ({type(exc).__name__}).",
+        ) from exc
+
+
+@app.post("/repos/ingest")
+def ingest_repo(
+    payload: IngestRequest,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Add a public GitHub repo to the user's list, reusing shared embeddings if already cached."""
+    try:
+        canonical_url, owner, name = parse_github_url(payload.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # If the user already has this repo in their list, return it directly without charging quota.
+    existing = get_repo_by_url(canonical_url)
+    if existing is not None and user_has_repo(user.user_id, existing["repo_id"]):
+        return {
+            **existing,
+            "files_scanned": existing["file_count"],
+            "files_indexed": existing["file_count"],
+            "chunks_saved": existing["chunk_count"],
+            "chunks_reused": existing["chunk_count"],
+            "chunks_needing_embed": max(0, existing["chunk_count"] - existing["embed_done"]),
+            "reused_shared_repo": True,
+        }
+
+    # If another user already indexed this public repo, reuse its shared cache & embeddings immediately!
+    if existing is not None and existing["chunk_count"] > 0 and existing["embed_done"] > 0:
+        link_user_repo(user.user_id, existing["repo_id"])
+        return {
+            **existing,
+            "files_scanned": existing["file_count"],
+            "files_indexed": existing["file_count"],
+            "chunks_saved": existing["chunk_count"],
+            "chunks_reused": existing["embed_done"],
+            "chunks_needing_embed": max(0, existing["chunk_count"] - existing["embed_done"]),
+            "reused_shared_repo": True,
+        }
+
+    # Otherwise enforce daily per-user repo indexing limit before cloning/embedding.
+    limit = get_max_repos_per_day()
+    allowed, _used = consume_repo_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily repo limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    try:
+        result = ingest_repository(canonical_url)
+        link_user_repo(user.user_id, result["repo_id"])
+        result["reused_shared_repo"] = False
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -86,13 +193,28 @@ def ingest_repo(payload: IngestRequest) -> dict:
         ) from exc
 
 
-@app.post("/repos/{repo_id}/reindex")
-def reindex_repo(repo_id: int) -> dict:
-    """Re-clone and incrementally re-index a saved repo (reusing embeddings for unchanged chunks)."""
-    repo = get_repo_by_id(repo_id)
-    if repo is None:
-        raise HTTPException(status_code=404, detail=f"Repository {repo_id} not found.")
+@app.delete("/repos/{repo_id}")
+def remove_repo(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Remove a repository ONLY from the logged-in user's list (and clear only their chats)."""
+    removed = unlink_user_repo(user.user_id, repo_id)
+    if not removed:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
+    return {"removed": True, "repo_id": repo_id}
 
+
+@app.post("/repos/{repo_id}/reindex")
+def reindex_repo(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Re-clone and incrementally re-index a repo belonging to the logged-in user."""
+    repo = _require_user_repo(user, repo_id)
     try:
         ingest_result = ingest_repository(repo["url"], repo_id_hint=repo_id)
         embed_result = embed_repo_chunks(repo_id, force=False)
@@ -115,24 +237,16 @@ def reindex_repo(repo_id: int) -> dict:
 
 
 @app.get("/repos/{repo_id}/status")
-def repo_status(repo_id: int) -> dict:
-    """Lightweight status endpoint for live UI progress bars during indexing/embedding."""
-    status = get_repo_status(repo_id)
-    if status is None:
-        raise HTTPException(status_code=404, detail=f"Repository {repo_id} not found.")
-    return status
-
-
-@app.get("/repos")
-def get_repos() -> list[dict]:
-    """List all ingested repositories."""
-    try:
-        return list_repos()
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not list repos ({type(exc).__name__}). Make sure you ingested a repo or initialized the schema.",
-        ) from exc
+def repo_status(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Return live indexing/embedding status for a repo in the user's account."""
+    _require_user_repo(user, repo_id)
+    st = get_repo_status(repo_id)
+    if st is None:
+        raise HTTPException(status_code=404, detail="Repository not found.")
+    return st
 
 
 @app.get("/repos/{repo_id}/chunks")
@@ -141,8 +255,10 @@ def list_chunks(
     file_path: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     include_content: bool = Query(default=False),
+    user: AuthUser = Depends(get_current_user),
 ) -> list[dict]:
-    """Inspect stored code chunks (file path, symbol, type, line numbers)."""
+    """Inspect stored code chunks for a repo in the user's account."""
+    _require_user_repo(user, repo_id)
     try:
         return get_repo_chunks(
             repo_id,
@@ -153,7 +269,7 @@ def list_chunks(
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Could not fetch chunks ({type(exc).__name__}). Check your terminal logs.",
+            detail=f"Could not fetch chunks ({type(exc).__name__}).",
         ) from exc
 
 
@@ -162,14 +278,16 @@ def get_single_chunk(
     repo_id: int,
     chunk_id: int,
     context: int = Query(default=15, ge=0, le=100, description="Surrounding lines before/after chunk"),
+    user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Fetch a single code chunk with surrounding context lines (for clickable citations)."""
+    """Fetch a single code chunk + surrounding context lines for a repo in the user's account."""
+    _require_user_repo(user, repo_id)
     try:
         chunk = get_chunk_by_id(repo_id, chunk_id, context_lines=context)
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Could not fetch chunk ({type(exc).__name__}). Check your terminal logs.",
+            detail=f"Could not fetch chunk ({type(exc).__name__}).",
         ) from exc
 
     if chunk is None:
@@ -181,8 +299,10 @@ def get_single_chunk(
 def embed_repo(
     repo_id: int,
     force: bool = Query(default=False, description="Re-embed all chunks even if already embedded"),
+    user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Generate and save Gemini vector embeddings for a repo's code chunks."""
+    """Generate and save Gemini vector embeddings for a repo in the user's account."""
+    _require_user_repo(user, repo_id)
     try:
         return embed_repo_chunks(repo_id, force=force)
     except ValueError as exc:
@@ -194,17 +314,22 @@ def embed_repo(
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             raise HTTPException(
                 status_code=429,
-                detail="Gemini free-tier rate limit reached during embedding. Completed batches are saved — wait ~1 minute and click Embed again to resume.",
+                detail="Gemini free-tier rate limit reached during embedding. Completed batches are saved — wait ~1 minute and click re-index to resume.",
             ) from exc
         raise HTTPException(
             status_code=502,
-            detail=f"Embedding failed ({type(exc).__name__}). Check GEMINI_API_KEY and free-tier rate limits in your terminal.",
+            detail=f"Embedding failed ({type(exc).__name__}). Check GEMINI_API_KEY and free-tier rate limits.",
         ) from exc
 
 
 @app.post("/repos/{repo_id}/search")
-def search_repo(repo_id: int, payload: SearchRequest) -> dict:
-    """Search a repo's code chunks using vector, hybrid (RRF), or hybrid_rerank mode."""
+def search_repo(
+    repo_id: int,
+    payload: SearchRequest,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Search code chunks for a repo in the user's account."""
+    _require_user_repo(user, repo_id)
     try:
         if payload.mode == "vector":
             results = vector_search(repo_id, payload.query, top_k=payload.top_k)
@@ -223,20 +348,83 @@ def search_repo(repo_id: int, payload: SearchRequest) -> dict:
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Search failed ({type(exc).__name__}). Check GEMINI_API_KEY and terminal logs.",
+            detail=f"Search failed ({type(exc).__name__}).",
         ) from exc
 
 
+@app.get("/repos/{repo_id}/messages")
+def get_messages(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> list[dict]:
+    """Fetch the logged-in user's persisted chat history for a repo."""
+    _require_user_repo(user, repo_id)
+    return list_chat_messages(user.user_id, repo_id)
+
+
+@app.delete("/repos/{repo_id}/messages")
+def delete_messages(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Clear only the logged-in user's chat history for a repo."""
+    _require_user_repo(user, repo_id)
+    deleted = clear_chat_messages(user.user_id, repo_id)
+    return {"cleared": True, "deleted_count": deleted}
+
+
 @app.post("/repos/{repo_id}/ask")
-def ask_repo(repo_id: int, payload: AskRequest) -> dict:
-    """Answer a question about a repo using ONLY retrieved code, with verified citations."""
+def ask_repo(
+    repo_id: int,
+    payload: AskRequest,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Answer a question using ONLY retrieved code, persist per-user chat, and enforce daily quota."""
+    _require_user_repo(user, repo_id)
+
+    limit = get_max_questions_per_day()
+    allowed, used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    cleaned = payload.question.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
+    user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
     try:
-        return answer_question(repo_id, payload.question, top_k=payload.top_k, mode=payload.mode)
+        data = answer_question(repo_id, cleaned, top_k=payload.top_k, mode=payload.mode)
+        bot_msg = save_chat_message(
+            user.user_id,
+            repo_id,
+            role="assistant",
+            text=data["answer"],
+            found=data["found"],
+            model=data["model"],
+            citations=data.get("citations") or [],
+        )
+        return {
+            **data,
+            "user_message": user_msg,
+            "assistant_message": bot_msg,
+            "questions_used_today": used,
+            "questions_limit": limit,
+        }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception as exc:
+        save_chat_message(
+            user.user_id,
+            repo_id,
+            role="assistant",
+            text=f"Answer generation failed ({type(exc).__name__}).",
+            is_error=True,
+        )
         raise HTTPException(
             status_code=502,
             detail=f"Answer generation failed ({type(exc).__name__}). Check GEMINI_API_KEY and terminal logs.",

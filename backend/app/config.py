@@ -55,3 +55,33 @@ def get_allowed_origins() -> list[str]:
     """Comma-separated CORS origins for the React frontend."""
     raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
+def get_neon_auth_base_url() -> str:
+    """Neon Auth (Managed Better Auth) base URL for this branch."""
+    url = os.getenv("NEON_AUTH_BASE_URL", "").strip().rstrip("/")
+    if not url:
+        raise RuntimeError(
+            "NEON_AUTH_BASE_URL is missing. Add it to .env.local or your Render env vars."
+        )
+    return url
+
+
+def get_neon_auth_jwks_url() -> str:
+    """Neon Auth JWKS endpoint used to verify EdDSA (Ed25519) session JWTs."""
+    url = os.getenv("NEON_AUTH_JWKS_URL", "").strip()
+    if url:
+        return url
+    return f"{get_neon_auth_base_url()}/.well-known/jwks.json"
+
+
+def get_max_repos_per_day() -> int:
+    """Daily per-user cap on adding new repositories (protects Gemini embedding quota)."""
+    raw = os.getenv("MAX_REPOS_PER_DAY", "5").strip()
+    return max(1, int(raw)) if raw.isdigit() else 5
+
+
+def get_max_questions_per_day() -> int:
+    """Daily per-user cap on asking questions (protects Gemini generation quota)."""
+    raw = os.getenv("MAX_QUESTIONS_PER_DAY", "30").strip()
+    return max(1, int(raw)) if raw.isdigit() else 30

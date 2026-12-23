@@ -5,6 +5,7 @@ import {
   Check,
   Code2,
   Copy,
+  FileCode2,
   Info,
   Menu,
   Moon,
@@ -74,25 +75,41 @@ function findMatchingCitation(rawRef, citations, citationByRef) {
   return best;
 }
 
-function renderInlineFormatting(text, keyPrefix) {
+function isMatchingActiveFile(codeText, activeFilePath) {
+  if (!codeText || !activeFilePath) return false;
+  const cleaned = codeText.trim().replace(/^\.\//, "").replace(/:\d+(?:-\d+)?$/, "");
+  if (!cleaned) return false;
+  const activeClean = activeFilePath.trim().replace(/^\.\//, "");
+  return cleaned === activeClean || cleaned === getBaseFilename(activeClean);
+}
+
+function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
   // Handle inline `code`, **bold**, and *italic* safely without dangerouslySetInnerHTML.
   const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`;
     if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      const codeText = tok.slice(1, -1);
+      const isCurrentFile = isMatchingActiveFile(codeText, activeFilePath);
       return (
         <code
           key={key}
-          className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface-elevated)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--rf-text)]"
+          title={isCurrentFile ? `Currently open file: ${activeFilePath}` : undefined}
+          className={cn(
+            "rounded border px-1.5 py-0.5 font-mono text-[12px] transition-colors duration-100",
+            isCurrentFile
+              ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite-bg-active)] font-semibold text-[var(--rf-cite)]"
+              : "border-[var(--rf-hairline)] bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
+          )}
         >
-          {tok.slice(1, -1)}
+          {codeText}
         </code>
       );
     }
     if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
       return (
         <strong key={key} className="font-semibold text-[var(--rf-text)]">
-          {renderInlineFormatting(tok.slice(2, -2), `${key}-b`)}
+          {renderInlineFormatting(tok.slice(2, -2), `${key}-b`, activeFilePath)}
         </strong>
       );
     }
@@ -107,21 +124,25 @@ function renderInlineFormatting(text, keyPrefix) {
   });
 }
 
-function renderCitationChip(citation, number, activeChunkId, onOpenCitation, flushRight, key) {
-  const isActive = activeChunkId === citation.chunk_id;
+function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, flushRight, key) {
+  const isActive = activeChunkId != null && activeChunkId === citation.chunk_id;
+  const isSameFile = !isActive && activeFilePath && activeFilePath === citation.file_path;
   return (
     <button
       key={key}
       type="button"
       onClick={() => onOpenCitation(citation, number)}
-      title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
-      aria-label={`View citation ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
+      aria-pressed={isActive}
+      title={`${isActive ? "Currently viewing: " : ""}${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
+      aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "ml-1 inline-flex h-[18px] min-w-[18px] align-middle items-center justify-center rounded border px-1 font-mono text-[10.5px] font-semibold leading-none tabular-nums transition-[background-color,border-color,color,transform] duration-100 active:scale-95 cursor-pointer",
+        "ml-1 inline-flex h-[19px] min-w-[19px] align-middle items-center justify-center rounded border px-1 font-mono text-[10.5px] font-semibold leading-none tabular-nums transition-[background-color,border-color,color,transform,box-shadow] duration-100 active:scale-95 cursor-pointer",
         flushRight ? "mr-0" : "mr-1",
         isActive
-          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)]"
-          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text-muted)] hover:border-[var(--rf-cite-border)] hover:text-[var(--rf-cite)]"
+          ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)] shadow-[0_0_0_2px_var(--rf-cite-bg-active)]"
+          : isSameFile
+          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:border-[var(--rf-cite-border-strong)]"
+          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text-muted)] hover:border-[var(--rf-cite-border-strong)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
       )}
     >
       {number}
@@ -129,9 +150,9 @@ function renderCitationChip(citation, number, activeChunkId, onOpenCitation, flu
   );
 }
 
-function renderInlineWithCitations(text, citations, citationByRef, onOpenCitation, activeChunkId, keyPrefix) {
+function renderInlineWithCitations(text, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, keyPrefix) {
   if (!citations || citations.length === 0) {
-    return renderInlineFormatting(text, keyPrefix);
+    return renderInlineFormatting(text, keyPrefix, activeFilePath);
   }
 
   const parts = text.split(/(\[[^\[\]]+:\d+-\d+(?:\s*,\s*[^\[\]]+:\d+-\d+)*\])/g);
@@ -140,7 +161,7 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
     if (!match) {
       return (
         <span key={`${keyPrefix}-p-${idx}`}>
-          {renderInlineFormatting(part, `${keyPrefix}-p-${idx}`)}
+          {renderInlineFormatting(part, `${keyPrefix}-p-${idx}`, activeFilePath)}
         </span>
       );
     }
@@ -169,6 +190,7 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
             r.entry.citation,
             r.entry.number,
             activeChunkId,
+            activeFilePath,
             onOpenCitation,
             isLast ? flushRight : false,
             `${keyPrefix}-c-${idx}-${rIdx}`
@@ -273,7 +295,7 @@ function parseMarkdownBlocks(text) {
   return blocks;
 }
 
-function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
+function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, activeFilePath }) {
   const citationByRef = useMemo(() => {
     const map = new Map();
     (citations || []).forEach((c, idx) => {
@@ -302,6 +324,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
                 citationByRef,
                 onOpenCitation,
                 activeChunkId,
+                activeFilePath,
                 `h-${idx}`
               )}
             </h4>
@@ -335,6 +358,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
                       citationByRef,
                       onOpenCitation,
                       activeChunkId,
+                      activeFilePath,
                       `ul-${idx}-${i}`
                     )}
                   </span>
@@ -359,6 +383,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
                       citationByRef,
                       onOpenCitation,
                       activeChunkId,
+                      activeFilePath,
                       `ol-${idx}-${i}`
                     )}
                   </span>
@@ -376,6 +401,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
               citationByRef,
               onOpenCitation,
               activeChunkId,
+              activeFilePath,
               `p-${idx}`
             )}
           </p>
@@ -385,7 +411,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId }) {
   );
 }
 
-function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
+function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }) {
   const [copied, setCopied] = useState(false);
 
   const uniqueCitations = useMemo(() => {
@@ -441,6 +467,7 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
           citations={msg.citations}
           onOpenCitation={onOpenCitation}
           activeChunkId={activeChunkId}
+          activeFilePath={activeFilePath}
         />
       )}
 
@@ -448,18 +475,23 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
       {uniqueCitations.length > 0 && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Verified citations">
           {uniqueCitations.map(({ citation, number }) => {
-            const isSelected = activeChunkId === citation.chunk_id;
+            const isSelected = activeChunkId != null && activeChunkId === citation.chunk_id;
+            const isSameFile =
+              !isSelected && activeFilePath && activeFilePath === citation.file_path;
             return (
               <button
                 key={citation.chunk_id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onOpenCitation(citation, number)}
-                title={`${citation.file_path} (${citation.symbol_name}) — ${Math.round(citation.score * 100)}% match`}
+                title={`${isSelected ? "Currently viewing: " : ""}${citation.file_path} (${citation.symbol_name}) — ${Math.round(citation.score * 100)}% match`}
                 className={cn(
-                  "rounded border p-2.5 text-left transition-[background-color,border-color,transform] duration-100 active:scale-[0.99] cursor-pointer",
+                  "rounded border border-l-[3px] p-2.5 text-left transition-[background-color,border-color,transform,box-shadow] duration-100 active:scale-[0.99] cursor-pointer",
                   isSelected
-                    ? "border-[var(--rf-cite-border)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]"
-                    : "border-[var(--rf-hairline)] bg-[var(--rf-surface)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)]"
+                    ? "border-[var(--rf-cite-border-strong)] border-l-[var(--rf-cite-bar)] bg-[var(--rf-cite-bg-active)] shadow-[var(--rf-shadow-card)]"
+                    : isSameFile
+                    ? "border-[var(--rf-cite-border)] border-l-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] hover:border-[var(--rf-cite-border-strong)]"
+                    : "border-[var(--rf-hairline)] border-l-transparent bg-[var(--rf-surface)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)]"
                 )}
               >
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -468,7 +500,9 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                       className={cn(
                         "rounded border px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
                         isSelected
-                          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)]"
+                          ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+                          : isSameFile
+                          ? "border-[var(--rf-cite-border)] bg-[var(--rf-surface)] text-[var(--rf-cite)]"
                           : "border-[var(--rf-hairline-strong)] bg-[var(--rf-sidebar)] text-[var(--rf-text-muted)]"
                       )}
                     >
@@ -477,25 +511,46 @@ function AssistantMessage({ msg, activeChunkId, onOpenCitation }) {
                     <span
                       className={cn(
                         "truncate",
-                        isSelected ? "text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
+                        isSelected
+                          ? "text-[var(--rf-text)]"
+                          : isSameFile
+                          ? "text-[var(--rf-cite)]"
+                          : "text-[var(--rf-text-muted)]"
                       )}
                     >
                       {getBaseFilename(citation.file_path)}
                     </span>
                   </span>
-                  <span
-                    className={cn(
-                      "shrink-0 font-mono text-[10.5px] tabular-nums",
-                      isSelected ? "text-[var(--rf-cite)]" : "text-[var(--rf-text-subtle)]"
+                  <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] tabular-nums">
+                    {isSelected && (
+                      <span className="rounded bg-[var(--rf-cite)] px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-[var(--rf-on-cite)]">
+                        Viewing
+                      </span>
                     )}
-                  >
-                    L{citation.start_line}–{citation.end_line}
+                    {isSameFile && (
+                      <span className="text-[9.5px] font-semibold leading-none text-[var(--rf-cite)]">
+                        Same file
+                      </span>
+                    )}
+                    <span
+                      className={cn(
+                        isSelected || isSameFile
+                          ? "font-semibold text-[var(--rf-cite)]"
+                          : "text-[var(--rf-text-subtle)]"
+                      )}
+                    >
+                      L{citation.start_line}–{citation.end_line}
+                    </span>
                   </span>
                 </div>
                 <div
                   className={cn(
                     "truncate font-mono text-[11px]",
-                    isSelected ? "text-[var(--rf-text-muted)]" : "text-[var(--rf-text-subtle)]"
+                    isSelected
+                      ? "font-medium text-[var(--rf-text)]"
+                      : isSameFile
+                      ? "text-[var(--rf-cite)]/90"
+                      : "text-[var(--rf-text-subtle)]"
                   )}
                 >
                   {citation.file_path}
@@ -555,7 +610,9 @@ export default function ChatPanel({
   onAsk,
   onClearChat,
   asking,
+  activeChunk = null,
   activeChunkId,
+  activeCitationNumber = null,
   onOpenCitation,
   onOpenSidebar,
   onToggleCodePanel,
@@ -564,6 +621,7 @@ export default function ChatPanel({
   isDark = false,
   onToggleTheme,
 }) {
+  const activeFilePath = activeChunk?.file_path || null;
   const [question, setQuestion] = useState("");
   const inputId = useId();
   const endRef = useRef(null);
@@ -677,6 +735,52 @@ export default function ChatPanel({
         </div>
       </header>
 
+      {/* Active File Indicator Strip */}
+      {activeChunk && (
+        <div
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] px-4 py-1.5 font-mono text-[11px] lg:px-5"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {activeCitationNumber != null ? (
+              <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded bg-[var(--rf-cite)] px-1 text-[10px] font-semibold leading-none tabular-nums text-[var(--rf-on-cite)]">
+                {activeCitationNumber}
+              </span>
+            ) : (
+              <FileCode2
+                className="h-3.5 w-3.5 shrink-0 text-[var(--rf-cite)]"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            )}
+            <span className="shrink-0 font-semibold text-[var(--rf-cite)]">
+              Viewing
+            </span>
+            <span
+              className="truncate font-medium text-[var(--rf-text)]"
+              title={activeChunk.file_path}
+            >
+              {activeChunk.file_path}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="tabular-nums font-semibold text-[var(--rf-cite)]">
+              L{activeChunk.start_line}–L{activeChunk.end_line}
+            </span>
+            {onToggleCodePanel && !codePanelOpen && (
+              <button
+                type="button"
+                onClick={onToggleCodePanel}
+                className="rounded border border-[var(--rf-cite-border-strong)] bg-[var(--rf-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--rf-cite)] cursor-pointer hover:bg-[var(--rf-cite)] hover:text-[var(--rf-on-cite)]"
+              >
+                Show
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Conversation Thread */}
       <div
         className="rf-scroll flex-1 overflow-y-auto px-4 py-5 lg:px-6"
@@ -770,6 +874,7 @@ export default function ChatPanel({
                   key={msg.id}
                   msg={msg}
                   activeChunkId={activeChunkId}
+                  activeFilePath={activeFilePath}
                   onOpenCitation={onOpenCitation}
                 />
               )

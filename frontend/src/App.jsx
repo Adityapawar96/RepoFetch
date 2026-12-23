@@ -517,7 +517,9 @@ export default function App() {
         onAsk={handleAsk}
         onClearChat={handleClearChat}
         asking={asking}
+        activeChunk={activeChunk}
         activeChunkId={activeChunk?.id ?? null}
+        activeCitationNumber={activeCitationNumber}
         onOpenCitation={handleOpenCitation}
         onOpenSidebar={() => setMobileSidebarOpen(true)}
         onToggleCodePanel={handleToggleCodePanel}

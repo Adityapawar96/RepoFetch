@@ -49,11 +49,14 @@ html.light {
   --rf-primary-border: rgba(5, 150, 105, 0.30);
   --rf-on-primary: #FFFFFF;
   --rf-cite: #0E7490;
-  --rf-cite-bg: rgba(14, 116, 144, 0.08);
-  --rf-cite-border: rgba(14, 116, 144, 0.28);
-  --rf-cite-line: rgba(8, 145, 178, 0.10);
+  --rf-on-cite: #FFFFFF;
+  --rf-cite-bg: rgba(14, 116, 144, 0.09);
+  --rf-cite-bg-active: rgba(14, 116, 144, 0.13);
+  --rf-cite-border: rgba(14, 116, 144, 0.42);
+  --rf-cite-border-strong: #0E7490;
+  --rf-cite-line: rgba(8, 145, 178, 0.13);
   --rf-cite-bar: #0891B2;
-  --rf-cite-sweep: rgba(8, 145, 178, 0.16);
+  --rf-cite-sweep: rgba(8, 145, 178, 0.18);
   --rf-text: #111827;
   --rf-text-muted: #4B5563;
   --rf-text-subtle: #6B7280;
@@ -93,11 +96,14 @@ html.dark {
   --rf-primary-border: rgba(16, 185, 129, 0.35);
   --rf-on-primary: #03120C;
   --rf-cite: #22D3EE;
-  --rf-cite-bg: rgba(34, 211, 238, 0.09);
-  --rf-cite-border: rgba(34, 211, 238, 0.30);
-  --rf-cite-line: rgba(34, 211, 238, 0.075);
+  --rf-on-cite: #04161B;
+  --rf-cite-bg: rgba(34, 211, 238, 0.10);
+  --rf-cite-bg-active: rgba(34, 211, 238, 0.16);
+  --rf-cite-border: rgba(34, 211, 238, 0.45);
+  --rf-cite-border-strong: #22D3EE;
+  --rf-cite-line: rgba(34, 211, 238, 0.11);
   --rf-cite-bar: #22D3EE;
-  --rf-cite-sweep: rgba(34, 211, 238, 0.14);
+  --rf-cite-sweep: rgba(34, 211, 238, 0.16);
   --rf-text: #ECEFF4;
   --rf-text-muted: #A4ACB9;
   --rf-text-subtle: #8B94A3;
@@ -242,7 +248,7 @@ html.dark {
   display: flex;
   align-items: stretch;
   padding-right: 1.25rem;
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
   min-height: 1.65em;
   transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1);
 }

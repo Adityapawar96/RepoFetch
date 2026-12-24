@@ -59,6 +59,7 @@ export default function App() {
   const [ingestError, setIngestError] = useState("");
   const [embedProgress, setEmbedProgress] = useState(null);
   const pollTimerRef = useRef(null);
+  const pollMetaRef = useRef(null);
 
   const [asking, setAsking] = useState(false);
   const chatScrollPositionsRef = useRef({});
@@ -123,23 +124,90 @@ export default function App() {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    pollMetaRef.current = null;
   }
 
-  function startStatusPolling(repoId) {
+  function startStatusPolling(repoId, meta = {}) {
     stopStatusPolling();
-    pollTimerRef.current = setInterval(async () => {
+    pollMetaRef.current = { repoId, ...meta };
+    const tick = async () => {
       try {
         const st = await getRepoStatus(repoId);
+        const status = st.index_status || "ready";
+        const done = st.embed_done ?? st.total_embedded ?? 0;
+        const total = st.embed_total ?? st.total_chunks ?? 0;
+        const cooldownSeconds = st.cooldown_seconds ?? 0;
+        const resetAt = st.reset_at || null;
         setEmbedProgress({
-          done: st.embed_done ?? st.total_embedded ?? 0,
-          total: st.embed_total ?? st.total_chunks ?? 0,
+          repoId,
+          status,
+          done,
+          total,
           message: st.index_message || "",
+          cooldownSeconds,
+          resetAt,
         });
+
+        if (status === "ready") {
+          const doneMeta = pollMetaRef.current;
+          stopStatusPolling();
+          const updated = await listRepos();
+          setRepos(updated);
+          if (doneMeta?.selectOnComplete) {
+            setSelectedRepoId(repoId);
+            setActiveChunk(null);
+            setActiveCitationNumber(null);
+            setMobileSidebarOpen(false);
+          }
+          setIngesting(false);
+          setReindexingRepoId(null);
+          setEmbedProgress(null);
+          setIngestStatus(
+            st.index_message || `Ready (${done}/${total} chunks embedded).`
+          );
+          await refreshProfileAndUsage();
+        } else if (status === "daily_limit") {
+          stopStatusPolling();
+          const updated = await listRepos();
+          setRepos(updated);
+          setIngesting(false);
+          setReindexingRepoId(null);
+          setIngestStatus("");
+          await refreshProfileAndUsage();
+        } else if (status === "failed") {
+          stopStatusPolling();
+          const updated = await listRepos();
+          setRepos(updated);
+          setIngesting(false);
+          setReindexingRepoId(null);
+          setEmbedProgress(null);
+          setIngestStatus("");
+          setIngestError(
+            st.index_message || "Embedding paused due to an error. Click re-index to resume."
+          );
+        }
       } catch {
-        // Ignore transient polling failures while main request finishes.
+        // Ignore transient polling failures while background job runs.
       }
-    }, 1200);
+    };
+    tick();
+    pollTimerRef.current = setInterval(tick, 1500);
   }
+
+  // Smoothly tick down cooldown seconds between backend status polls.
+  useEffect(() => {
+    if (embedProgress?.status !== "cooling_down" || !(embedProgress?.cooldownSeconds > 0)) {
+      return undefined;
+    }
+    const id = setInterval(() => {
+      setEmbedProgress((prev) =>
+        prev && prev.status === "cooling_down" && prev.cooldownSeconds > 0
+          ? { ...prev, cooldownSeconds: Math.max(0, prev.cooldownSeconds - 1) }
+          : prev
+      );
+    }, 1000);
+    return () => clearInterval(id);
+  }, [embedProgress?.status, embedProgress?.cooldownSeconds]);
 
   const refreshProfileAndUsage = useCallback(async () => {
     try {
@@ -385,6 +453,23 @@ export default function App() {
       setSelectedRepoId((prev) =>
         prev && data.some((r) => r.repo_id === prev) ? prev : null
       );
+      // Automatically resume live progress polling if a background embedding job is still running.
+      const activeJob = data.find((r) =>
+        ["embedding", "cooling_down", "parsing"].includes(r.index_status)
+      );
+      if (activeJob) {
+        setIngesting(true);
+        setEmbedProgress({
+          repoId: activeJob.repo_id,
+          status: activeJob.index_status,
+          done: activeJob.embed_done || 0,
+          total: activeJob.embed_total || activeJob.chunk_count || 0,
+          message: activeJob.index_message || "",
+          cooldownSeconds: 0,
+          resetAt: null,
+        });
+        startStatusPolling(activeJob.repo_id, { selectOnComplete: false, repoName: activeJob.name });
+      }
     } catch (err) {
       const isProd = Boolean(import.meta.env.PROD);
       setApiUnavailable(true);
@@ -487,38 +572,51 @@ export default function App() {
       }
 
       setEmbedProgress({
+        repoId: ingestResult.repo_id,
+        status: "embedding",
         done: ingestResult.chunks_reused || 0,
         total: ingestResult.chunks_saved || 0,
         message: `Found ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${ingestResult.chunks_reused || 0} unchanged chunks reused)...`,
+        cooldownSeconds: 0,
+        resetAt: null,
       });
       setIngestStatus(
         `Step 2/2: Embedding ${ingestResult.chunks_needing_embed ?? ingestResult.chunks_saved} chunks...`
       );
-      startStatusPolling(ingestResult.repo_id);
       const embedResult = await embedRepo(ingestResult.repo_id);
-      stopStatusPolling();
+      if (embedResult.index_status === "ready") {
+        const updated = await listRepos();
+        setRepos(updated);
+        setSelectedRepoId(ingestResult.repo_id);
+        setActiveChunk(null);
+        setActiveCitationNumber(null);
+        const langCount = Object.keys(ingestResult.languages || {}).length;
+        setIngestStatus(
+          `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages), ${embedResult.total_embedded}/${embedResult.total_chunks} chunks embedded.`
+        );
+        setEmbedProgress(null);
+        setIngesting(false);
+        setMobileSidebarOpen(false);
+        await refreshProfileAndUsage();
+        return true;
+      }
 
+      // Background job is running; polling updates UI until ready / daily_limit / failed.
       const updated = await listRepos();
       setRepos(updated);
       setSelectedRepoId(ingestResult.repo_id);
-      setActiveChunk(null);
-      setActiveCitationNumber(null);
-      const langCount = Object.keys(ingestResult.languages || {}).length;
-      setIngestStatus(
-        `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages), ${embedResult.total_embedded}/${embedResult.total_chunks} chunks embedded.`
-      );
-      setEmbedProgress(null);
-      setMobileSidebarOpen(false);
-      await refreshProfileAndUsage();
+      startStatusPolling(ingestResult.repo_id, {
+        selectOnComplete: true,
+        repoName: ingestResult.name,
+      });
       return true;
     } catch (err) {
       stopStatusPolling();
       setEmbedProgress(null);
       setIngestStatus("");
       setIngestError(err.message);
-      return false;
-    } finally {
       setIngesting(false);
+      return false;
     }
   }
 
@@ -529,28 +627,42 @@ export default function App() {
     setIngesting(true);
     setReindexingRepoId(repoId);
     setIngestError("");
-    setEmbedProgress({ done: 0, total: 0, message: `Re-indexing ${repo.name}...` });
+    setEmbedProgress({
+      repoId,
+      status: "parsing",
+      done: 0,
+      total: repo.chunk_count || 0,
+      message: `Re-indexing ${repo.name}...`,
+      cooldownSeconds: 0,
+      resetAt: null,
+    });
     setIngestStatus(`Re-indexing ${repo.name} (unchanged embeddings are preserved)...`);
-    startStatusPolling(repoId);
 
     try {
       const result = await reindexRepo(repoId);
-      stopStatusPolling();
+      if (result.index_status === "ready") {
+        const updated = await listRepos();
+        setRepos(updated);
+        setSelectedRepoId(repoId);
+        setActiveChunk(null);
+        setActiveCitationNumber(null);
+        setEmbedProgress(null);
+        setIngesting(false);
+        setReindexingRepoId(null);
+        setIngestStatus(
+          `Re-indexed ${repo.name}: ${result.files_indexed ?? result.files_scanned} files, ${result.chunks_reused || 0} reused.`
+        );
+        return;
+      }
+
       const updated = await listRepos();
       setRepos(updated);
-      setSelectedRepoId(repoId);
-      setActiveChunk(null);
-      setActiveCitationNumber(null);
-      setEmbedProgress(null);
-      setIngestStatus(
-        `Re-indexed ${repo.name}: ${result.files_indexed ?? result.files_scanned} files, ${result.chunks_reused || 0} reused, ${result.embedded_now || 0} newly embedded.`
-      );
+      startStatusPolling(repoId, { selectOnComplete: true, repoName: repo.name });
     } catch (err) {
       stopStatusPolling();
       setEmbedProgress(null);
       setIngestStatus("");
       setIngestError(err.message);
-    } finally {
       setIngesting(false);
       setReindexingRepoId(null);
     }

@@ -116,3 +116,50 @@ def get_doc_ocr_dpi() -> int:
     """Render DPI for PDF page images sent to OCR / viewer (default 150)."""
     raw = os.getenv("DOC_OCR_DPI", "150").strip()
     return max(96, min(240, int(raw))) if raw.isdigit() else 150
+
+
+def _get_int_env(name: str, default: int, *, minimum: int = 0) -> int:
+    raw = os.getenv(name, "").strip()
+    if raw.isdigit():
+        return max(minimum, int(raw))
+    return default
+
+
+def get_embed_rpm_limit() -> int:
+    """Shared embedding requests/min limit (each text item counts as 1 request)."""
+    return _get_int_env("EMBED_RPM_LIMIT", 100, minimum=1)
+
+
+def get_embed_tpm_limit() -> int:
+    """Shared estimated embedding tokens/min limit."""
+    return _get_int_env("EMBED_TPM_LIMIT", 30000, minimum=500)
+
+
+def get_embed_rpd_limit() -> int:
+    """Shared embedding requests/day limit (each text item counts as 1 request)."""
+    return _get_int_env("EMBED_RPD_LIMIT", 1000, minimum=1)
+
+
+def get_embed_query_reserve_rpm() -> int:
+    """Texts/min reserved strictly for interactive user questions."""
+    return _get_int_env("EMBED_QUERY_RESERVE_RPM", 10, minimum=0)
+
+
+def get_embed_query_reserve_tpm() -> int:
+    """Estimated tokens/min reserved strictly for interactive user questions."""
+    return _get_int_env("EMBED_QUERY_RESERVE_TPM", 3000, minimum=0)
+
+
+def get_embed_query_reserve_rpd() -> int:
+    """Texts/day reserved strictly for interactive user questions."""
+    return _get_int_env("EMBED_QUERY_RESERVE_RPD", 50, minimum=0)
+
+
+def get_embed_max_batch_texts() -> int:
+    """Max chunk texts per embed_content API call (<=20 keeps commits frequent)."""
+    return min(100, _get_int_env("EMBED_MAX_BATCH_TEXTS", 20, minimum=1))
+
+
+def get_embed_max_batch_tokens() -> int:
+    """Token budget per embed_content call so batches never spike past TPM."""
+    return _get_int_env("EMBED_MAX_BATCH_TOKENS", 12000, minimum=500)

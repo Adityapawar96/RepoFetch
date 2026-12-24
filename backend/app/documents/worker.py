@@ -9,7 +9,12 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from app.config import get_gemini_api_key, get_max_doc_pages
+from app.config import (
+    get_embed_max_batch_texts,
+    get_embed_max_batch_tokens,
+    get_gemini_api_key,
+    get_max_doc_pages,
+)
 from app.db import get_user_connection
 from app.documents.chunker import chunk_document_page
 from app.documents.extractor import (
@@ -26,6 +31,7 @@ from app.documents.schema import (
     upsert_document_page,
 )
 from app.documents.storage import PostgresBlobStorage, get_blob_storage
+from app.embedding_limiter import EmbeddingDailyLimitError, split_into_token_batches
 from app.embeddings import EMBEDDING_MODEL, _embed_with_retry, _to_vector_literal
 
 from google import genai
@@ -262,14 +268,39 @@ def process_document(user_id: str, doc_id: int) -> dict:
 
         if to_embed:
             client = genai.Client(api_key=get_gemini_api_key())
-            for start in range(0, len(to_embed), DOC_EMBED_BATCH_SIZE):
-                batch = to_embed[start : start + DOC_EMBED_BATCH_SIZE]
-                texts = [
-                    _build_doc_chunk_embed_text(doc["filename"], row[1], row[2], row[3])
-                    for row in batch
-                ]
-                vectors = _embed_with_retry(client, texts, task_type="RETRIEVAL_DOCUMENT")
+            all_texts = [
+                _build_doc_chunk_embed_text(doc["filename"], row[1], row[2], row[3])
+                for row in to_embed
+            ]
+            batch_groups = split_into_token_batches(
+                all_texts,
+                max_texts=min(DOC_EMBED_BATCH_SIZE, get_embed_max_batch_texts()),
+                max_tokens=get_embed_max_batch_tokens(),
+            )
 
+            def _on_doc_wait(wait_s: int, reason: str) -> None:
+                if reason == "rate_limit":
+                    update_document_state(
+                        user_id,
+                        doc_id,
+                        status="indexing",
+                        status_message=f"Cooling down ({wait_s}s) — {done_embed}/{total_chunks} chunks embedded...",
+                        embed_done=done_embed,
+                        embed_total=total_chunks,
+                    )
+
+            for idx_group in batch_groups:
+                batch = [to_embed[i] for i in idx_group]
+                texts = [all_texts[i] for i in idx_group]
+                vectors = _embed_with_retry(
+                    client,
+                    texts,
+                    task_type="RETRIEVAL_DOCUMENT",
+                    priority="background",
+                    on_wait=_on_doc_wait,
+                )
+
+                done_embed += len(batch)
                 with get_user_connection(user_id) as conn:
                     with conn.cursor() as cur:
                         cur.executemany(
@@ -283,15 +314,24 @@ def process_document(user_id: str, doc_id: int) -> dict:
                                 for row, vec in zip(batch, vectors)
                             ],
                         )
-                done_embed += len(batch)
-                update_document_state(
-                    user_id,
-                    doc_id,
-                    status="indexing",
-                    status_message=f"Indexing ({done_embed}/{total_chunks} chunks embedded)...",
-                    embed_done=done_embed,
-                    embed_total=total_chunks,
-                )
+                        cur.execute(
+                            """
+                            UPDATE documents
+                            SET status = 'indexing',
+                                status_message = %s,
+                                embed_done = %s,
+                                embed_total = %s,
+                                updated_at = NOW()
+                            WHERE user_id = %s AND id = %s;
+                            """,
+                            (
+                                f"Indexing ({done_embed}/{total_chunks} chunks embedded)...",
+                                done_embed,
+                                total_chunks,
+                                user_id,
+                                doc_id,
+                            ),
+                        )
 
         final_msg = (
             f"Ready ({len(final_pages)} page{'s' if len(final_pages) != 1 else ''}, {total_chunks} chunks)."
@@ -313,6 +353,16 @@ def process_document(user_id: str, doc_id: int) -> dict:
         )
         return {"doc_id": doc_id, "status": "ready", "pages": len(final_pages), "chunks": total_chunks}
 
+    except EmbeddingDailyLimitError as exc:
+        friendly = f"Daily embedding limit reached. Extracted pages and OCR text are saved — resets at {exc.reset_at}."
+        update_document_state(
+            user_id,
+            doc_id,
+            status="failed",
+            status_message=friendly,
+            error_message=friendly,
+        )
+        return {"doc_id": doc_id, "status": "failed", "error": friendly}
     except Exception as exc:
         msg = str(exc)
         if is_daily_quota_error(msg):

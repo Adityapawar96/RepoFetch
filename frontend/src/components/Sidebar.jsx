@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   FolderGit2,
   Loader2,
   Plus,
@@ -138,6 +139,17 @@ function IndexingSummary({ repo }) {
   );
 }
 
+function formatResetTime(iso) {
+  if (!iso) return "next daily reset";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "next daily reset";
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return time;
+  const day = d.toLocaleDateString([], { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}
+
 export default function Sidebar({
   repos,
   selectedRepoId,
@@ -249,24 +261,40 @@ export default function Sidebar({
         </Button>
       </form>
 
-      {/* Live Indexing Progress / Status */}
+      {/* Live Indexing Progress / Status (Embedding, Cooling Down, or Daily Limit Reached) */}
       {ingesting && (
         <div
-          className="mx-3 mt-3 space-y-2 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] p-2.5"
+          className={cn(
+            "mx-3 mt-3 space-y-2 rounded border p-2.5",
+            embedProgress?.status === "cooling_down"
+              ? "border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)]"
+              : "border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)]"
+          )}
           role="status"
           aria-live="polite"
         >
           <div className="flex items-center justify-between gap-2 font-mono text-xs font-medium text-[var(--rf-text)]">
             <span id={statusId} className="flex items-center gap-1.5 truncate">
-              <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
-              {embedProgress?.total > 0
-                ? "Embedding"
-                : ingestStatus?.includes("Step 2/2")
+              {embedProgress?.status === "cooling_down" ? (
+                <Clock className="h-3 w-3 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
+              )}
+              {embedProgress?.status === "cooling_down"
+                ? `Cooling down${embedProgress.cooldownSeconds > 0 ? ` (${embedProgress.cooldownSeconds}s)` : ""}`
+                : embedProgress?.status === "embedding" || embedProgress?.total > 0 || ingestStatus?.includes("Step 2/2")
                 ? "Embedding"
                 : "Cloning"}
             </span>
             {progressValue != null && (
-              <span className="shrink-0 tabular-nums text-[var(--rf-primary)]">
+              <span
+                className={cn(
+                  "shrink-0 tabular-nums",
+                  embedProgress?.status === "cooling_down"
+                    ? "text-[var(--rf-warning-text)]"
+                    : "text-[var(--rf-primary)]"
+                )}
+              >
                 {embedProgress?.total > 0
                   ? `${embedProgress.done}/${embedProgress.total}`
                   : `${progressValue}%`}
@@ -280,7 +308,27 @@ export default function Sidebar({
         </div>
       )}
 
-      {!ingesting && ingestStatus && (
+      {!ingesting && embedProgress?.status === "daily_limit" && (
+        <div
+          className="mx-3 mt-3 space-y-1.5 rounded border border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-warning-text)]"
+          role="alert"
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold">
+            <span className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
+              <span>Daily limit reached</span>
+            </span>
+            {embedProgress.total > 0 && (
+              <span className="tabular-nums">{embedProgress.done}/{embedProgress.total}</span>
+            )}
+          </div>
+          <p>
+            Resets at {formatResetTime(embedProgress.resetAt)}. Saved progress is safe — click Re-index after reset to resume.
+          </p>
+        </div>
+      )}
+
+      {!ingesting && embedProgress?.status !== "daily_limit" && ingestStatus && (
         <div
           className="mx-3 mt-3 flex items-start gap-2 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-success-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-success-text)]"
           role="status"
@@ -402,10 +450,24 @@ export default function Sidebar({
                       <span
                         className={cn(
                           "block font-mono text-xs tabular-nums",
-                          isSelected ? "text-[var(--rf-primary)]" : "text-[var(--rf-text-subtle)]"
+                          repo.index_status === "daily_limit" || repo.index_status === "cooling_down"
+                            ? "text-[var(--rf-warning-text)]"
+                            : repo.index_status === "failed"
+                            ? "text-[var(--rf-danger-text)]"
+                            : isSelected
+                            ? "text-[var(--rf-primary)]"
+                            : "text-[var(--rf-text-subtle)]"
                         )}
                       >
-                        {repo.file_count} files, {repo.chunk_count} chunks
+                        {repo.index_status === "embedding"
+                          ? `Embedding ${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count}`
+                          : repo.index_status === "cooling_down"
+                          ? `Cooling down ${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count}`
+                          : repo.index_status === "daily_limit"
+                          ? `Daily limit (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
+                          : repo.index_status === "failed"
+                          ? `Paused (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
+                          : `${repo.file_count} files, ${repo.chunk_count} chunks`}
                       </span>
                     </span>
                   </button>

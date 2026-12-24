@@ -210,8 +210,12 @@ def update_repo_index_state(
     message: str | None = None,
     embed_done: int | None = None,
     embed_total: int | None = None,
+    conn=None,
 ) -> None:
-    """Persist live indexing/embedding progress on the repos table for UI polling."""
+    """Persist live indexing/embedding progress on the repos table for UI polling.
+
+    When `conn` is provided, reuses the caller's DB connection and commits immediately.
+    """
     sets: list[str] = []
     params: list = []
     if status is not None:
@@ -229,10 +233,16 @@ def update_repo_index_state(
     if not sets:
         return
     params.append(repo_id)
-    with get_connection() as conn:
+    sql = f"UPDATE repos SET {', '.join(sets)} WHERE id = %s;"
+    if conn is not None:
         with conn.cursor() as cur:
-            cur.execute(f"UPDATE repos SET {', '.join(sets)} WHERE id = %s;", params)
+            cur.execute(sql, params)
         conn.commit()
+        return
+    with get_connection() as own_conn:
+        with own_conn.cursor() as cur:
+            cur.execute(sql, params)
+        own_conn.commit()
 
 
 def save_repo_chunks(
@@ -777,6 +787,8 @@ def get_repo_status(repo_id: int) -> dict | None:
         "embed_total": row[4] or total_chunks,
         "total_chunks": total_chunks,
         "total_embedded": total_embedded,
+        "cooldown_seconds": 0,
+        "reset_at": None,
     }
 
 

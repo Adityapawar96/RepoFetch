@@ -32,6 +32,7 @@ SKIP_DIRS: set[str] = {
     ".svn",
     ".hg",
     ".github_cache",
+    ".agents",
     "node_modules",
     "bower_components",
     "jspm_packages",

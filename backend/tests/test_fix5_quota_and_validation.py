@@ -22,7 +22,7 @@ class TestQuotaAndValidation(unittest.TestCase):
         with (
             patch.object(main, "_require_user_repo", return_value={"repo_id": 1}),
             patch.object(main, "consume_embed_quota", return_value=(False, 10)),
-            patch.object(main, "embed_repo_chunks") as mock_embed,
+            patch.object(main, "start_repo_embed_job") as mock_embed,
         ):
             with self.assertRaises(HTTPException) as ctx:
                 main.embed_repo(repo_id=1, user=self.user)

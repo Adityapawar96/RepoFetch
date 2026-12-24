@@ -15,7 +15,7 @@ from app.config import (
 )
 from app.db import check_database
 from app.documents.router import router as documents_router
-from app.embeddings import embed_repo_chunks
+from app.embeddings import embed_repo_chunks, get_repo_live_meta, start_repo_embed_job
 from app.ingestion.git_loader import parse_github_url
 from app.ingestion.pipeline import ingest_repository
 from app.rag import answer_question
@@ -232,8 +232,8 @@ def reindex_repo(
         )
     try:
         ingest_result = ingest_repository(repo["url"], repo_id_hint=repo_id)
-        embed_result = embed_repo_chunks(repo_id, force=False)
-        return {**ingest_result, **embed_result}
+        job_result = start_repo_embed_job(repo_id)
+        return {**ingest_result, **job_result}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -256,11 +256,18 @@ def repo_status(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Return live indexing/embedding status for a repo in the user's account."""
+    """Return live indexing/embedding status (incl. cooldown seconds & reset time) for a user's repo."""
     _require_user_repo(user, repo_id)
     st = get_repo_status(repo_id)
     if st is None:
         raise HTTPException(status_code=404, detail="Repository not found.")
+    meta = get_repo_live_meta(repo_id)
+    st["job_active"] = meta["job_active"]
+    st["cooldown_seconds"] = meta["cooldown_seconds"]
+    if meta["reset_at"]:
+        st["reset_at"] = meta["reset_at"]
+    if meta["cooldown_seconds"] > 0 and st["index_status"] == "embedding":
+        st["index_status"] = "cooling_down"
     return st
 
 
@@ -313,12 +320,12 @@ def get_single_chunk(
     return chunk
 
 
-@app.post("/repos/{repo_id}/embed")
+@app.post("/repos/{repo_id}/embed", status_code=status.HTTP_202_ACCEPTED)
 def embed_repo(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Generate and save Gemini vector embeddings for unembedded chunks in the user's repo."""
+    """Start a resumable background embedding job for unembedded chunks in the user's repo."""
     _require_user_repo(user, repo_id)
     limit = get_max_embeds_per_day()
     allowed, _used = consume_embed_quota(user.user_id, limit)
@@ -328,21 +335,15 @@ def embed_repo(
             detail=f"Daily embedding limit reached ({limit}/day). Try again tomorrow.",
         )
     try:
-        return embed_repo_chunks(repo_id, force=False)
+        return start_repo_embed_job(repo_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception as exc:
-        msg = str(exc)
-        if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
-            raise HTTPException(
-                status_code=429,
-                detail="Gemini free-tier rate limit reached during embedding. Completed batches are saved — wait ~1 minute and click re-index to resume.",
-            ) from exc
         raise HTTPException(
             status_code=502,
-            detail=f"Embedding failed ({type(exc).__name__}). Check GEMINI_API_KEY and free-tier rate limits.",
+            detail=f"Could not start embedding job ({type(exc).__name__}).",
         ) from exc
 
 

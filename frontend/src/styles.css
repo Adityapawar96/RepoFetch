@@ -49,27 +49,27 @@
   --rf-dur-mid: 180ms;
 }
 
-/* DEFAULT: Light Theme (Warm neutral palette) */
+/* DEFAULT: Light Theme (Graphite Emerald) */
 :root,
 html.light {
   color-scheme: light;
-  --rf-ground: #FAF9F5;
-  --rf-sidebar: #F3F1EA;
+  --rf-ground: #FFFFFF;
+  --rf-sidebar: #F6F8F7;
   --rf-surface: #FFFFFF;
-  --rf-surface-elevated: #F3F1EA;
-  --rf-surface-hover: #EAE7DE;
-  --rf-code: #FAF9F5;
-  --rf-code-gutter: #F3F1EA;
-  --rf-primary: #A84B2C;
-  --rf-primary-hover: #913F24;
+  --rf-surface-elevated: #F6F8F7;
+  --rf-surface-hover: #ECF0EE;
+  --rf-code: #F6F8F7;
+  --rf-code-gutter: #EEF2F0;
+  --rf-primary: #047857;
+  --rf-primary-hover: #065F46;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 10%, transparent);
   --rf-primary-border: color-mix(in srgb, var(--rf-primary) 32%, transparent);
   --rf-on-primary: #FFFFFF;
-  --rf-selected: #E8E5DC;
-  --rf-on-selected: #1F1E1D;
-  --rf-bubble: #EFECE3;
-  --rf-on-bubble: #1F1E1D;
-  --rf-cite: #A84B2C;
+  --rf-selected: #E6ECE9;
+  --rf-on-selected: #111815;
+  --rf-bubble: #EFF3F1;
+  --rf-on-bubble: #111815;
+  --rf-cite: #047857;
   --rf-on-cite: #FFFFFF;
   --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 10%, transparent);
   --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 16%, transparent);
@@ -77,24 +77,24 @@ html.light {
   --rf-cite-border-strong: var(--rf-cite);
   --rf-cite-line: color-mix(in srgb, var(--rf-cite) 10%, transparent);
   --rf-cite-bar: var(--rf-cite);
-  --rf-text: #1F1E1D;
-  --rf-text-muted: #5C5A54;
-  --rf-text-subtle: #66645E;
-  --rf-hairline: #E5E2D9;
-  --rf-hairline-strong: #D4D0C5;
-  --rf-success: #2A6041;
+  --rf-text: #111815;
+  --rf-text-muted: #5B6761;
+  --rf-text-subtle: #5B6761;
+  --rf-hairline: #E3E8E5;
+  --rf-hairline-strong: #CBD3CE;
+  --rf-success: #047857;
   --rf-success-bg: color-mix(in srgb, var(--rf-success) 10%, transparent);
-  --rf-success-text: #1E4B31;
+  --rf-success-text: #065F46;
   --rf-warning: #8A5300;
   --rf-warning-bg: color-mix(in srgb, var(--rf-warning) 10%, transparent);
   --rf-warning-text: #6E4100;
   --rf-danger: #A62626;
   --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 10%, transparent);
   --rf-danger-text: #8B1D1D;
-  --rf-line-num: #66645E;
+  --rf-line-num: #5B6761;
   /* Shadows reserved strictly for floating menus, dialogs, and the composer */
-  --rf-shadow-float: 0 4px 20px -4px rgba(31, 30, 29, 0.12), 0 1px 3px rgba(31, 30, 29, 0.06);
-  --rf-shadow-composer: 0 2px 12px -4px rgba(31, 30, 29, 0.08), 0 1px 2px rgba(31, 30, 29, 0.04);
+  --rf-shadow-float: 0 4px 20px -4px rgba(17, 24, 21, 0.12), 0 1px 3px rgba(17, 24, 21, 0.06);
+  --rf-shadow-composer: 0 2px 12px -4px rgba(17, 24, 21, 0.08), 0 1px 2px rgba(17, 24, 21, 0.04);
   --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 28%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 56%, transparent);
   --scrollbar-track: transparent;
@@ -102,50 +102,50 @@ html.light {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-/* Dark Theme: Warm charcoal neutral palette */
+/* Dark Theme: Graphite Emerald */
 html.dark {
   color-scheme: dark;
-  --rf-ground: #262624;
-  --rf-sidebar: #1F1E1D;
-  --rf-surface: #30302E;
-  --rf-surface-elevated: #30302E;
-  --rf-surface-hover: #3A3936;
-  --rf-code: #21211F;
-  --rf-code-gutter: #1F1E1D;
-  --rf-primary: #E08A6D;
-  --rf-primary-hover: #E79B80;
+  --rf-ground: #0F1412;
+  --rf-sidebar: #0A0E0C;
+  --rf-surface: #171E1B;
+  --rf-surface-elevated: #171E1B;
+  --rf-surface-hover: #1F2824;
+  --rf-code: #0B0F0D;
+  --rf-code-gutter: #0A0E0C;
+  --rf-primary: #34D399;
+  --rf-primary-hover: #4EDBA8;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 14%, transparent);
   --rf-primary-border: color-mix(in srgb, var(--rf-primary) 36%, transparent);
-  --rf-on-primary: #1F1E1D;
-  --rf-selected: #33322F;
-  --rf-on-selected: #F0EEE6;
-  --rf-bubble: #353431;
-  --rf-on-bubble: #F0EEE6;
-  --rf-cite: #E08A6D;
-  --rf-on-cite: #1F1E1D;
+  --rf-on-primary: #0A0E0C;
+  --rf-selected: #1F2925;
+  --rf-on-selected: #E8EEEB;
+  --rf-bubble: #1C2521;
+  --rf-on-bubble: #E8EEEB;
+  --rf-cite: #34D399;
+  --rf-on-cite: #0A0E0C;
   --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 14%, transparent);
   --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 22%, transparent);
   --rf-cite-border: color-mix(in srgb, var(--rf-cite) 40%, transparent);
   --rf-cite-border-strong: var(--rf-cite);
   --rf-cite-line: color-mix(in srgb, var(--rf-cite) 14%, transparent);
   --rf-cite-bar: var(--rf-cite);
-  --rf-text: #F0EEE6;
-  --rf-text-muted: #B0AEA5;
-  --rf-text-subtle: #B0AEA5;
-  --rf-hairline: #3E3D39;
-  --rf-hairline-strong: #52504A;
-  --rf-success: #86C89E;
+  --rf-text: #E8EEEB;
+  --rf-text-muted: #9BA8A1;
+  --rf-text-subtle: #9BA8A1;
+  --rf-hairline: #27312C;
+  --rf-hairline-strong: #37453E;
+  --rf-success: #34D399;
   --rf-success-bg: color-mix(in srgb, var(--rf-success) 13%, transparent);
-  --rf-success-text: #BBE4C9;
+  --rf-success-text: #86EFAC;
   --rf-warning: #E7B96A;
   --rf-warning-bg: color-mix(in srgb, var(--rf-warning) 13%, transparent);
   --rf-warning-text: #F5D9A0;
   --rf-danger: #F0938B;
   --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 14%, transparent);
   --rf-danger-text: #F7B8B3;
-  --rf-line-num: #98968D;
-  --rf-shadow-float: 0 8px 28px -6px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --rf-shadow-composer: 0 2px 14px -4px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --rf-line-num: #7E8E86;
+  --rf-shadow-float: 0 8px 28px -6px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --rf-shadow-composer: 0 2px 14px -4px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.25);
   --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 28%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 56%, transparent);
   --scrollbar-track: transparent;

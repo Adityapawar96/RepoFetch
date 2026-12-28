@@ -84,12 +84,11 @@ export default function TopBar({
       <button
         type="button"
         onClick={onOpenSearch}
-        aria-label="Search loaded repositories and documents"
         className="flex h-9 w-full max-w-[420px] min-w-0 cursor-pointer items-center gap-2.5 rounded-full bg-[var(--rf-surface-elevated)] px-4 text-left text-[13px] text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-150 ease-[var(--rf-ease-spring)] hover:bg-[var(--rf-surface-hover)] active:scale-[0.99]"
       >
         <Search className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">Search repos &amp; documents...</span>
-        <kbd className="hidden shrink-0 rounded-full bg-[var(--rf-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--rf-text-muted)] sm:inline">
+        <kbd aria-hidden="true" className="hidden shrink-0 rounded-full bg-[var(--rf-surface)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--rf-text-muted)] sm:inline">
           {isMac ? "⌘K" : "Ctrl+K"}
         </kbd>
       </button>
@@ -118,7 +117,7 @@ export default function TopBar({
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-expanded={menuOpen}
-              aria-label={`Account menu for ${displayName}`}
+              title={`Account menu for ${displayName}`}
               className={cn(
                 "flex h-9 cursor-pointer items-center gap-2 rounded-full pl-1 pr-3 text-[13px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--rf-ease-spring)] active:scale-95",
                 menuOpen
@@ -126,7 +125,7 @@ export default function TopBar({
                   : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]"
               )}
             >
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--rf-primary)] text-xs font-bold text-[var(--rf-on-primary)]">
+              <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--rf-primary)] text-xs font-bold text-[var(--rf-on-primary)]">
                 {initial}
               </span>
               <span className="hidden max-w-[120px] truncate xl:inline">{displayName}</span>

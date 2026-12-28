@@ -57,31 +57,31 @@ function IndexingSummary({ repo }) {
   if (!hasInfo) return null;
 
   return (
-    <section className="shrink-0 space-y-2.5 border-t border-[var(--rf-hairline)] bg-[var(--rf-code)]/80 p-3">
+    <section className="shrink-0 space-y-2.5 border-t border-[var(--rf-hairline)]/60 bg-[var(--rf-surface-elevated)]/50 p-3">
       <div className="flex items-center justify-between">
-        <span className="font-mono text-xs uppercase tracking-wider text-[var(--rf-text-subtle)]">
+        <span className="text-xs font-semibold text-[var(--rf-text-muted)]">
           Index summary
         </span>
-        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--rf-primary)]">
+        <span className="text-xs font-semibold tabular-nums text-[var(--rf-primary)]">
           {repo.file_count} files
         </span>
       </div>
 
       {languages.length > 0 && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {languages.slice(0, 8).map(([lang, count], i) => (
             <span
               key={lang}
               className={cn(
-                "rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs tabular-nums",
-                i === 0 ? "text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
+                "rounded-full bg-[var(--rf-surface)] px-2.5 py-0.5 text-xs tabular-nums",
+                i === 0 ? "font-semibold text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
               )}
             >
               {lang} {count}
             </span>
           ))}
           {languages.length > 8 && (
-            <span className="px-1 py-0.5 font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
+            <span className="px-1 py-0.5 text-xs tabular-nums text-[var(--rf-text-muted)]">
               +{languages.length - 8}
             </span>
           )}
@@ -94,19 +94,19 @@ function IndexingSummary({ repo }) {
             type="button"
             aria-expanded={showSkipped}
             onClick={() => setShowSkipped((v) => !v)}
-            className="flex min-h-11 w-full items-center justify-between rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--rf-text-muted)] transition-colors duration-100 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:min-h-0"
+            className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-full bg-[var(--rf-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--rf-text-muted)] transition-colors duration-100 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:min-h-8"
           >
             <span className="flex items-center gap-1.5 tabular-nums">
-              <span className="h-1.5 w-1.5 bg-[var(--rf-warning)]" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[var(--rf-warning)]" aria-hidden="true" />
               Skipped {repo.skipped_count}
             </span>
-            <span className="text-xs text-[var(--rf-text-subtle)]">
+            <span className="text-xs text-[var(--rf-text-muted)]">
               {showSkipped ? "−" : "+"}
             </span>
           </button>
 
           {showSkipped && (
-            <div className="mt-1.5 space-y-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-2.5 py-2 font-mono text-xs text-[var(--rf-text-subtle)]">
+            <div className="mt-1.5 space-y-1.5 rounded-[16px] bg-[var(--rf-surface)] px-3 py-2.5 text-xs text-[var(--rf-text-muted)]">
               <div className="space-y-1">
                 {skipSummary.map(([reason, count]) => (
                   <div key={reason} className="flex justify-between gap-2">
@@ -183,8 +183,11 @@ export default function Sidebar({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const trimmed = url.trim();
+    let trimmed = url.trim();
     if (!trimmed || ingesting) return;
+    if (/^(www\.)?github\.com\//i.test(trimmed)) {
+      trimmed = `https://${trimmed.replace(/^www\./i, "")}`;
+    }
     const ok = await onIngestAndEmbed(trimmed);
     if (ok) setUrl("");
   }
@@ -241,7 +244,11 @@ export default function Sidebar({
           </label>
           <Input
             id={urlInputId}
-            type="url"
+            type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="github.com/owner/repo"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -274,20 +281,20 @@ export default function Sidebar({
       {ingesting && (
         <div
           className={cn(
-            "mx-3 mt-3 space-y-2 rounded border p-2.5",
+            "mx-3 mt-1 space-y-2 rounded-[20px] p-3.5",
             embedProgress?.status === "cooling_down"
-              ? "border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)]"
-              : "border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)]"
+              ? "bg-[var(--rf-warning-bg)]"
+              : "bg-[var(--rf-primary-muted)]"
           )}
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center justify-between gap-2 font-mono text-xs font-medium text-[var(--rf-text)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--rf-text)]">
             <span id={statusId} className="flex items-center gap-1.5 truncate">
               {embedProgress?.status === "cooling_down" ? (
-                <Clock className="h-3 w-3 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <Loader2 className="spin-snap h-3 w-3 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
+                <Loader2 className="spin-snap h-3.5 w-3.5 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
               )}
               {embedProgress?.status === "cooling_down"
                 ? `Cooling down${embedProgress.cooldownSeconds > 0 ? ` (${embedProgress.cooldownSeconds}s)` : ""}`
@@ -311,7 +318,7 @@ export default function Sidebar({
             )}
           </div>
           <Progress value={progressValue} aria-labelledby={statusId} />
-          <p className="font-mono text-xs leading-relaxed text-[var(--rf-text-muted)]">
+          <p className="text-xs leading-relaxed text-[var(--rf-text-muted)]">
             {embedProgress?.message || ingestStatus}
           </p>
           {onStopEmbed && embedProgress?.repoId && (
@@ -321,7 +328,7 @@ export default function Sidebar({
               size="sm"
               disabled={stoppingRepoId === embedProgress.repoId}
               onClick={() => onStopEmbed(embedProgress.repoId)}
-              className="w-full border-[var(--rf-danger)]/40 text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)]"
+              className="w-full bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] hover:opacity-90"
             >
               <Square className="h-3 w-3 fill-current" strokeWidth={2} aria-hidden="true" />
               <span>{stoppingRepoId === embedProgress.repoId ? "Stopping..." : "Stop indexing"}</span>
@@ -332,7 +339,7 @@ export default function Sidebar({
 
       {!ingesting && embedProgress?.status === "daily_limit" && (
         <div
-          className="mx-3 mt-3 space-y-1.5 rounded border border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-warning-text)]"
+          className="mx-3 mt-1 space-y-1.5 rounded-[20px] bg-[var(--rf-warning-bg)] p-3.5 text-xs leading-relaxed text-[var(--rf-warning-text)]"
           role="alert"
         >
           <div className="flex items-center justify-between gap-2 font-semibold">
@@ -352,7 +359,7 @@ export default function Sidebar({
 
       {!ingesting && embedProgress?.status !== "daily_limit" && ingestStatus && (
         <div
-          className="mx-3 mt-3 flex items-start gap-2 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-success-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-success-text)]"
+          className="mx-3 mt-1 flex items-start gap-2 rounded-[20px] bg-[var(--rf-success-bg)] p-3 text-xs leading-relaxed text-[var(--rf-success-text)]"
           role="status"
           aria-live="polite"
         >
@@ -363,7 +370,7 @@ export default function Sidebar({
 
       {ingestError && (
         <div
-          className="mx-3 mt-3 space-y-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
+          className="mx-3 mt-1 space-y-2 rounded-[20px] bg-[var(--rf-danger-bg)] p-3 text-xs leading-relaxed text-[var(--rf-danger-text)]"
           role="alert"
         >
           <div className="flex items-start gap-2">
@@ -390,26 +397,9 @@ export default function Sidebar({
         aria-label="Indexed repositories"
       >
         <div className="flex items-center justify-between px-2 pb-2">
-          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--rf-text-subtle)]">
+          <h2 className="text-xs font-semibold text-[var(--rf-text-muted)]">
             Your repos
           </h2>
-          <div className="flex items-center gap-1.5">
-            {onNewChat && selectedRepoId && (
-              <button
-                type="button"
-                onClick={onNewChat}
-                className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-primary-border)] hover:text-[var(--rf-primary)]"
-                title="Start a new chat"
-              >
-                New
-              </button>
-            )}
-            {!reposLoading && (
-              <span className="font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
-                [{repos.length}]
-              </span>
-            )}
-          </div>
         </div>
 
         {reposLoading ? (
@@ -440,18 +430,21 @@ export default function Sidebar({
               const isSelected = repo.repo_id === selectedRepoId;
               const isReindexingThis = reindexingRepoId === repo.repo_id;
               return (
-                <li key={repo.repo_id} className="group relative flex items-center">
+                <li
+                  key={repo.repo_id}
+                  className={cn(
+                    "group flex items-center gap-1 pr-1 transition-[background-color,color,border-radius] duration-150 ease-[var(--rf-ease-spring)]",
+                    isSelected
+                      ? "rounded-full bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      : "rounded-[20px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-elevated)]"
+                  )}
+                >
                   <button
                     type="button"
                     aria-current={isSelected ? "true" : undefined}
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
-                    className={cn(
-                      "flex min-h-[60px] w-full cursor-pointer items-center gap-3 px-2 py-2 pr-20 text-left transition-[background-color,color,border-radius] duration-150 ease-[var(--rf-ease-spring)] lg:pr-14",
-                      isSelected
-                        ? "rounded-full bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                        : "rounded-[20px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-elevated)]"
-                    )}
+                    className="flex min-h-[60px] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full px-2 py-2 text-left"
                   >
                     <span
                       aria-hidden="true"
@@ -481,7 +474,7 @@ export default function Sidebar({
                             : repo.index_status === "failed"
                             ? "text-[var(--rf-danger-text)]"
                             : isSelected
-                            ? "text-[var(--rf-on-selected)]/80"
+                            ? "text-[var(--rf-on-selected)]"
                             : "text-[var(--rf-text-muted)]"
                         )}
                       >
@@ -502,10 +495,10 @@ export default function Sidebar({
 
                   <div
                     className={cn(
-                      "absolute right-1 flex items-center gap-0.5 transition-opacity duration-100 lg:right-1.5",
+                      "flex shrink-0 items-center gap-0.5 transition-opacity duration-100",
                       isSelected || isReindexingThis || ["embedding", "cooling_down", "parsing"].includes(repo.index_status)
                         ? "opacity-100"
-                        : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                        : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100"
                     )}
                   >
                     {onStopEmbed && ["embedding", "cooling_down", "parsing"].includes(repo.index_status) && (
@@ -518,7 +511,7 @@ export default function Sidebar({
                         }}
                         title={`Stop indexing ${repo.name}`}
                         aria-label={`Stop indexing ${repo.name}`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-danger-text)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-danger-text)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
                       >
                         <Square className="h-3 w-3 fill-current" strokeWidth={2} />
                       </button>
@@ -533,7 +526,7 @@ export default function Sidebar({
                         }}
                         title={`Re-index ${repo.name}`}
                         aria-label={`Re-index ${repo.name}`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
                       >
                         <RefreshCw
                           className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[var(--rf-primary)]")}
@@ -551,7 +544,7 @@ export default function Sidebar({
                         }}
                         title={`Remove ${repo.name} from your list`}
                         aria-label={`Remove ${repo.name} from your list`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
                       </button>

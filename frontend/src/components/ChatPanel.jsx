@@ -97,10 +97,10 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
           key={key}
           title={isCurrentFile ? `Currently open file: ${activeFilePath}` : undefined}
           className={cn(
-            "rounded border px-1.5 py-0.5 font-mono text-[12px] transition-colors duration-100",
+            "rounded-md px-1.5 py-0.5 font-mono text-[12px] transition-colors duration-100",
             isCurrentFile
-              ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite-bg-active)] font-semibold text-[var(--rf-cite)]"
-              : "border-[var(--rf-hairline)] bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
+              ? "bg-[var(--rf-cite-bg-active)] font-semibold text-[var(--rf-text)] ring-1 ring-[var(--rf-cite-border-strong)]"
+              : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
           )}
         >
           {codeText}
@@ -336,7 +336,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
           return (
             <pre
               key={`cb-${idx}`}
-              className="rf-scroll overflow-x-auto rounded border border-[var(--rf-hairline)] bg-[var(--rf-code)] p-3 font-mono text-xs leading-relaxed text-[var(--rf-text)]"
+              className="rf-scroll overflow-x-auto rounded-[16px] bg-[var(--rf-surface-elevated)] p-3.5 font-mono text-xs leading-relaxed text-[var(--rf-text)]"
             >
               <code>{block.content}</code>
             </pre>
@@ -345,12 +345,12 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         if (block.type === "ul") {
           return (
-            <ul key={`ul-${idx}`} className="space-y-2 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3">
+            <ul key={`ul-${idx}`} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
               {block.items.map((item, i) => (
                 <li key={`li-${idx}-${i}`} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
                   <span
                     aria-hidden="true"
-                    className="mt-2.5 h-1.5 w-1.5 shrink-0 bg-[var(--rf-primary)]"
+                    className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--rf-primary)]"
                   />
                   <span className="min-w-0 flex-1 break-words">
                     {renderInlineWithCitations(
@@ -371,7 +371,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         if (block.type === "ol") {
           return (
-            <ol key={`ol-${idx}`} className="space-y-2 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3">
+            <ol key={`ol-${idx}`} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
               {block.items.map((item, i) => (
                 <li key={`oli-${idx}-${i}`} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
                   <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--rf-cite)]">
@@ -434,7 +434,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   if (msg.isError) {
     return (
       <article
-        className="flex items-start gap-2.5 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-3.5 py-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
+        className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-danger-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--rf-danger-text)]"
         role="alert"
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
@@ -445,20 +445,20 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
 
   return (
     <article className="space-y-4">
-      <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)] pb-1.5">
-        <span className="h-2 w-2 bg-[var(--rf-primary)]" aria-hidden="true" />
-        <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--rf-text)]">
+      <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)]/60 pb-2">
+        <span className="h-2 w-2 rounded-full bg-[var(--rf-primary)]" aria-hidden="true" />
+        <span className="text-xs font-bold text-[var(--rf-text)]">
           Answer
         </span>
         {uniqueCitations.length > 0 && (
-          <span className="font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
+          <span className="text-xs tabular-nums text-[var(--rf-text-muted)]">
             · {uniqueCitations.length} verified citation{uniqueCitations.length === 1 ? "" : "s"}
           </span>
         )}
       </div>
 
       {msg.found === false ? (
-        <div className="flex items-start gap-2.5 rounded border border-[var(--rf-warning)]/30 bg-[var(--rf-warning-bg)] px-3.5 py-2.5 text-[14px] leading-relaxed text-[var(--rf-warning-text)]">
+        <div className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-warning-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-warning-text)]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.8} aria-hidden="true" />
           <div className="min-w-0 flex-1 break-words">{msg.text}</div>
         </div>
@@ -595,7 +595,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
         </div>
 
         {msg.model && (
-          <span className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-2 py-0.5 font-mono text-xs text-[var(--rf-text-subtle)]">
+          <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)]">
             {msg.model}
           </span>
         )}
@@ -675,12 +675,23 @@ export default function ChatPanel({
     }
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function submitQuestion() {
     const trimmed = question.trim();
     if (!trimmed || !selectedRepo || asking) return;
     setQuestion("");
     await onAsk(trimmed);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    await submitQuestion();
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submitQuestion();
+    }
   }
 
   return (
@@ -717,16 +728,6 @@ export default function ChatPanel({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {onSwitchToDocs && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onSwitchToDocs}
-              className="lg:hidden"
-            >
-              Docs
-            </Button>
-          )}
           {onToggleTheme && (
             <Button
               variant="outline"
@@ -822,13 +823,13 @@ export default function ChatPanel({
       {/* Active File Indicator Strip */}
       {activeChunk && (
         <div
-          className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] px-4 py-1.5 font-mono text-xs lg:px-5"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] px-4 py-1.5 text-xs lg:px-5"
           role="status"
           aria-live="polite"
         >
           <div className="flex min-w-0 items-center gap-2">
             {activeCitationNumber != null ? (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-[var(--rf-cite)] px-1 text-xs font-semibold leading-none tabular-nums text-[var(--rf-on-cite)]">
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-1.5 font-mono text-xs font-semibold leading-none tabular-nums text-[var(--rf-on-cite)]">
                 {activeCitationNumber}
               </span>
             ) : (
@@ -842,7 +843,7 @@ export default function ChatPanel({
               Viewing
             </span>
             <span
-              className="truncate font-medium text-[var(--rf-text)]"
+              className="truncate font-mono font-medium text-[var(--rf-text)]"
               title={activeChunk.file_path}
             >
               {activeChunk.file_path}
@@ -936,7 +937,7 @@ export default function ChatPanel({
                   <div
                     className={cn(
                       "mt-1 text-xs leading-relaxed",
-                      item.step === "01" ? "text-[var(--rf-on-selected)]/85" : "text-[var(--rf-text-muted)]"
+                      item.step === "01" ? "text-[var(--rf-on-selected)]" : "text-[var(--rf-text-muted)]"
                     )}
                   >
                     {item.desc}
@@ -973,10 +974,9 @@ export default function ChatPanel({
                   type="button"
                   onClick={() => onAsk(sample)}
                   disabled={asking}
-                  className="group flex min-h-11 items-center justify-between gap-3 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3.5 py-2.5 text-left font-mono text-xs text-[var(--rf-text-muted)] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.99] cursor-pointer hover:border-[var(--rf-primary-border)] hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] disabled:opacity-50"
+                  className="group flex min-h-11 items-center justify-between gap-3 rounded-[20px] bg-[var(--rf-surface-elevated)] px-4 py-3 text-left text-[13px] font-medium text-[var(--rf-text)] transition-[background-color,color,transform] duration-150 active:scale-[0.99] cursor-pointer hover:bg-[var(--rf-surface-hover)] disabled:opacity-50"
                 >
                   <span className="truncate sm:whitespace-normal">
-                    <span className="mr-2 text-[var(--rf-primary)]">&gt;</span>
                     {sample}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--rf-text-subtle)] transition-colors duration-100 group-hover:text-[var(--rf-primary)]" strokeWidth={1.8} />
@@ -1031,27 +1031,35 @@ export default function ChatPanel({
         onSubmit={handleSubmit}
         className="shrink-0 bg-[var(--rf-surface)] px-4 pt-2 pb-4"
       >
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
+        <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
           <label htmlFor={inputId} className="sr-only">
             Ask a question about the selected repository
           </label>
-          <input
+          <textarea
             id={inputId}
-            type="text"
+            rows={1}
+            maxLength={1000}
             placeholder={
               selectedRepo ? "Ask about this repo..." : "Select a repository first"
             }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={handleKeyDown}
             disabled={!selectedRepo || asking}
             required
-            className="min-h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:min-h-0"
+            className="rf-scroll max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[14px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-9 lg:py-2"
           />
+          {question.length >= 800 && (
+            <span className="shrink-0 self-center text-xs tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
+              {question.length}/1000
+            </span>
+          )}
           <Button
             type="submit"
             size="sm"
             disabled={!selectedRepo || asking || !question.trim()}
             aria-label="Send question"
+            className="mb-0.5 shrink-0"
           >
             Send
           </Button>

@@ -19,6 +19,32 @@ export default function SearchOverlay({
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const lastFocusedRef = useRef(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      return undefined;
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const target = lastFocusedRef.current;
+      if (target && typeof target.focus === "function" && target.isConnected) {
+        requestAnimationFrame(() => target.focus());
+      }
+    }
+    const onFocusIn = (e) => {
+      if (e.target instanceof HTMLElement && e.target !== document.body) {
+        lastFocusedRef.current = e.target;
+      }
+    };
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+      lastFocusedRef.current = document.activeElement;
+    }
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -100,6 +126,12 @@ export default function SearchOverlay({
         <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
           onKeyDown={handleKeyDown}
+          onCloseAutoFocus={(e) => {
+            if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === "function") {
+              e.preventDefault();
+              lastFocusedRef.current.focus();
+            }
+          }}
           aria-describedby={undefined}
           className="rf-dialog-pop fixed top-[12vh] left-1/2 z-50 flex max-h-[72vh] w-[min(92vw,640px)] -translate-x-1/2 flex-col overflow-hidden rounded-[28px] bg-[var(--rf-surface-elevated)] text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none"
         >
@@ -191,7 +223,7 @@ export default function SearchOverlay({
                           <span
                             className={cn(
                               "block truncate text-xs",
-                              selected ? "text-[var(--rf-on-selected)]/80" : "text-[var(--rf-text-muted)]"
+                              selected ? "text-[var(--rf-on-selected)]" : "text-[var(--rf-text-muted)]"
                             )}
                           >
                             {item.subtitle}

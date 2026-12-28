@@ -65,8 +65,10 @@ export default function App() {
   const pollTimerRef = useRef(null);
   const pollMetaRef = useRef(null);
 
-  const [asking, setAsking] = useState(false);
+  const [askingByRepo, setAskingByRepo] = useState({});
   const chatScrollPositionsRef = useRef({});
+  const chunkReqRef = useRef(0);
+  const docPageReqRef = useRef(0);
 
   const [activeChunk, setActiveChunk] = useState(null);
   const [activeCitationNumber, setActiveCitationNumber] = useState(null);
@@ -445,6 +447,7 @@ export default function App() {
   async function handleOpenDocPage(docOrCitation, pageNumber = 1, citationNum = null) {
     const docId = docOrCitation?.doc_id;
     if (!docId) return;
+    const reqId = ++docPageReqRef.current;
     setShow((v) => ({ ...v, code: true }));
     setActiveDocCitationNum(citationNum);
     if (window.matchMedia("(max-width: 1023px)").matches) {
@@ -454,12 +457,16 @@ export default function App() {
     setDocPageError("");
     try {
       const page = await getDocumentPage(docId, pageNumber);
+      if (reqId !== docPageReqRef.current) return;
       setActiveDocPage(page);
     } catch (err) {
+      if (reqId !== docPageReqRef.current) return;
       setActiveDocPage(null);
       setDocPageError(err.message);
     } finally {
-      setDocPageLoading(false);
+      if (reqId === docPageReqRef.current) {
+        setDocPageLoading(false);
+      }
     }
   }
 
@@ -609,6 +616,7 @@ export default function App() {
           `Added ${ingestResult.name} from shared cache (${ingestResult.chunks_reused} embeddings reused).`
         );
         setEmbedProgress(null);
+        setIngesting(false);
         setMobileSidebarOpen(false);
         await refreshProfileAndUsage();
         return true;
@@ -770,13 +778,14 @@ export default function App() {
   async function handleAsk(question) {
     if (!selectedRepoId) return;
     const repoId = selectedRepoId;
+    if (askingByRepo[repoId]) return;
     const tempUserMsg = { id: `u-${Date.now()}`, role: "user", text: question };
 
     setMessagesByRepo((prev) => ({
       ...prev,
       [repoId]: [...(prev[repoId] || []), tempUserMsg],
     }));
-    setAsking(true);
+    setAskingByRepo((prev) => ({ ...prev, [repoId]: true }));
 
     try {
       const data = await askRepo(repoId, question);
@@ -819,12 +828,18 @@ export default function App() {
         [repoId]: [...(prev[repoId] || []), errMsg],
       }));
     } finally {
-      setAsking(false);
+      setAskingByRepo((prev) => {
+        const next = { ...prev };
+        delete next[repoId];
+        return next;
+      });
     }
   }
 
   async function handleOpenCitation(citation, citationNumber = null) {
     if (!selectedRepoId) return;
+    const reqId = ++chunkReqRef.current;
+    const repoId = selectedRepoId;
     setShow((v) => ({ ...v, code: true }));
     setActiveCitationNumber(citationNumber);
     if (window.matchMedia("(max-width: 1023px)").matches) {
@@ -834,9 +849,11 @@ export default function App() {
     setChunkLoading(true);
     setChunkError("");
     try {
-      const chunk = await fetchChunk(selectedRepoId, citation.chunk_id);
+      const chunk = await fetchChunk(repoId, citation.chunk_id);
+      if (reqId !== chunkReqRef.current) return;
       setActiveChunk(chunk);
     } catch (err) {
+      if (reqId !== chunkReqRef.current) return;
       setActiveChunk(null);
       setChunkError(
         err.status === 404
@@ -844,7 +861,9 @@ export default function App() {
           : err.message
       );
     } finally {
-      setChunkLoading(false);
+      if (reqId === chunkReqRef.current) {
+        setChunkLoading(false);
+      }
     }
   }
 
@@ -957,7 +976,7 @@ export default function App() {
       messagesLoading={messagesLoading}
       onAsk={handleAsk}
       onClearChat={handleClearChat}
-      asking={asking}
+      asking={Boolean(selectedRepoId && askingByRepo[selectedRepoId])}
       activeChunk={activeChunk}
       activeChunkId={activeChunk?.id ?? null}
       activeCitationNumber={activeCitationNumber}

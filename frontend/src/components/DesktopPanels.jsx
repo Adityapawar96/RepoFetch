@@ -131,6 +131,7 @@ export default function DesktopPanels({
               variant="section"
               label="Repositories"
               shortLabel="Repos"
+              ariaLabel={railExpanded ? "Repositories" : "Repos — Repositories section"}
               title="Repositories"
               Icon={FolderGit2}
               onClick={() => onSwitchSection("repos")}
@@ -141,6 +142,7 @@ export default function DesktopPanels({
               variant="section"
               label="Documents"
               shortLabel="Docs"
+              ariaLabel={railExpanded ? "Documents" : "Docs — Documents section"}
               title="Documents"
               Icon={FileText}
               onClick={() => onSwitchSection("documents")}
@@ -169,7 +171,7 @@ export default function DesktopPanels({
               variant="panel"
               label={label}
               shortLabel={shortLabel}
-              ariaLabel={`${show[id] ? "Hide" : "Show"} ${label}`}
+              ariaLabel={`${railExpanded ? label : shortLabel}: ${show[id] ? "Hide" : "Show"} panel`}
               title={`${show[id] ? "Hide" : "Show"} ${label} (Alt+${i + 1})`}
               Icon={Icon}
               onClick={() => onToggle(id)}

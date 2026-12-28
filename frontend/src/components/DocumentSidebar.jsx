@@ -174,7 +174,7 @@ export default function DocumentSidebar({
       {/* Upload Errors / Partial Warnings */}
       {uploadError && (
         <div
-          className="mx-3 mt-3 space-y-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
+          className="mx-3 mt-1 space-y-2 rounded-[20px] bg-[var(--rf-danger-bg)] p-3 text-xs leading-relaxed text-[var(--rf-danger-text)]"
           role="alert"
         >
           <div className="flex items-start gap-2">
@@ -191,7 +191,7 @@ export default function DocumentSidebar({
       )}
 
       {uploadWarnings.length > 0 && (
-        <div className="mx-3 mt-2 space-y-1 rounded border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] p-2 font-mono text-xs text-[var(--rf-warning-text)]">
+        <div className="mx-3 mt-1 space-y-1 rounded-[16px] bg-[var(--rf-warning-bg)] p-3 text-xs text-[var(--rf-warning-text)]">
           {uploadWarnings.map((w, i) => (
             <div key={i} className="break-words">
               {w.filename}: {w.error}
@@ -214,7 +214,7 @@ export default function DocumentSidebar({
               <button
                 type="button"
                 onClick={allReadySelected ? onClearSelectedDocs : onSelectAllDocs}
-                className="cursor-pointer rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-selected)] hover:text-[var(--rf-on-selected)]"
+                className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-surface-elevated)] px-3 text-xs font-semibold text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-selected)] hover:text-[var(--rf-on-selected)] lg:min-h-7 lg:min-w-0 lg:px-2.5"
               >
                 {allReadySelected ? "None" : "All"}
               </button>
@@ -279,7 +279,7 @@ export default function DocumentSidebar({
                       <div className={cn("truncate text-[14px] leading-snug", isSelected ? "font-bold text-[var(--rf-on-selected)]" : "font-semibold text-[var(--rf-text)]")} title={doc.filename}>
                         {doc.filename}
                       </div>
-                      <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums", isSelected ? "text-[var(--rf-on-selected)]/85" : "text-[var(--rf-text-muted)]")}>
+                      <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums", isSelected ? "text-[var(--rf-on-selected)]" : "text-[var(--rf-text-muted)]")}>
                         <span className={cn("inline-flex items-center gap-1 font-medium", !isSelected && info.tone)}>
                           {info.busy ? (
                             <Loader2 className="spin-snap h-3 w-3" strokeWidth={2} />
@@ -294,14 +294,16 @@ export default function DocumentSidebar({
                         <span>{formatBytes(doc.size_bytes)}</span>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      disabled={doc.status !== "ready"}
-                      onChange={() => onToggleSelectDoc?.(doc.doc_id)}
-                      aria-label={`Select ${doc.filename} for questions`}
-                      className="h-4.5 w-4.5 shrink-0 cursor-pointer accent-[var(--rf-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-                    />
+                    <label className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--rf-surface-hover)]/60 has-[:disabled]:cursor-not-allowed lg:min-h-8 lg:min-w-8">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={doc.status !== "ready"}
+                        onChange={() => onToggleSelectDoc?.(doc.doc_id)}
+                        aria-label={`Select ${doc.filename} for questions`}
+                        className="h-4.5 w-4.5 cursor-pointer accent-[var(--rf-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                      />
+                    </label>
                   </div>
 
                   {info.busy && (
@@ -316,20 +318,20 @@ export default function DocumentSidebar({
                   )}
 
                   {doc.status === "failed" && doc.error_message && (
-                    <p className="break-words font-mono text-xs leading-snug text-[var(--rf-danger-text)]">
+                    <p className="break-words text-xs leading-snug text-[var(--rf-danger-text)]">
                       {doc.error_message}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     {doc.page_count > 0 && (
                       <button
                         type="button"
                         onClick={() => onOpenDocViewer?.(doc, 1)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-2 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-cite-border)] hover:text-[var(--rf-cite)] lg:min-h-0"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--rf-surface)] px-3.5 text-xs font-medium text-[var(--rf-text-muted)] cursor-pointer transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:min-h-7 lg:px-2.5"
                         title="Open document viewer"
                       >
-                        <Eye className="h-3 w-3" strokeWidth={1.8} />
+                        <Eye className="h-3.5 w-3.5" strokeWidth={1.8} />
                         <span>View</span>
                       </button>
                     )}
@@ -338,9 +340,9 @@ export default function DocumentSidebar({
                       <button
                         type="button"
                         onClick={() => onRetryDoc?.(doc.doc_id)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--rf-primary)] cursor-pointer hover:opacity-90 lg:min-h-0"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--rf-selected)] px-3.5 text-xs font-semibold text-[var(--rf-on-selected)] cursor-pointer transition-opacity hover:opacity-90 lg:min-h-7 lg:px-2.5"
                       >
-                        <RefreshCw className="h-3 w-3" strokeWidth={1.8} />
+                        <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
                         <span>Retry</span>
                       </button>
                     )}
@@ -350,7 +352,7 @@ export default function DocumentSidebar({
                       onClick={() => setConfirmDeleteDoc(doc)}
                       title={`Delete ${doc.filename}`}
                       aria-label={`Delete ${doc.filename}`}
-                      className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-subtle)] cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-6 lg:w-6"
+                      className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-text-muted)] cursor-pointer transition-colors hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-7 lg:w-7"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
                     </button>

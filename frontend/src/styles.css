@@ -306,7 +306,7 @@ html.dark {
 }
 
 .shiki-container .code-line-context {
-  opacity: 0.82;
+  opacity: 1;
 }
 
 .shiki-container .code-line-highlighted {

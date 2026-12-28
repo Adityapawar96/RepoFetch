@@ -1,0 +1,17 @@
+{
+  "name": "repofetch-qa",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:chromium": "playwright test --project=chromium",
+    "test:matrix": "playwright test tests/matrix.spec.js",
+    "lighthouse": "node run-lighthouse.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.1",
+    "lighthouse": "^12.8.2"
+  }
+}

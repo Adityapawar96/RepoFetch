@@ -147,6 +147,19 @@ function detectLanguage(filePath, declaredLanguage) {
   return map[ext] || "text";
 }
 
+const LIGHT_TOKEN_CONTRAST_MAP = {
+  "#6e7781": "#57606a",
+  "#6a737d": "#57606a",
+  "#8b949e": "#57606a",
+  "#cf222e": "#a40e26",
+  "#d73a49": "#a40e26",
+};
+
+function ensureTokenContrast(color, isDark) {
+  if (!color || isDark) return color;
+  return LIGHT_TOKEN_CONTRAST_MAP[color.toLowerCase()] || color;
+}
+
 export default function CodeViewer({
   chunk,
   loading,
@@ -350,8 +363,9 @@ export default function CodeViewer({
         </div>
       ) : (
         <div
-          className="rf-scroll shiki-container flex-1 overflow-auto"
+          className="rf-scroll shiki-container flex-1 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rf-primary)]"
           role="region"
+          tabIndex={0}
           aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}
         >
           {/* Symbol Strip */}
@@ -399,7 +413,7 @@ export default function CodeViewer({
                             <span
                               key={tIdx}
                               style={{
-                                color: token.color,
+                                color: ensureTokenContrast(token.color, isDark),
                                 fontStyle:
                                   token.fontStyle && (token.fontStyle & 1)
                                     ? "italic"

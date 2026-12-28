@@ -243,10 +243,14 @@ test.describe("Security, XSS, Mobile Back Button & WCAG 2.2 AA Audit", () => {
         );
         expect(overflow2).toBe(false);
 
-        // Open code viewer on desktop
+        // Open code viewer on desktop and wait for Shiki highlight to settle before contrast check
         if (vp.width >= 1024) {
           await page.getByRole("button", { name: /View citation 1/i }).first().click();
           await expect(page.getByText(/verify_token_service\.py/).first()).toBeVisible();
+          await expect(page.locator(".code-line-highlighted .code-line-number").first()).toBeVisible();
+          await expect.poll(() =>
+            page.locator(".shiki-container pre.shiki").evaluate((el) => getComputedStyle(el).opacity)
+          ).toBe("1");
         }
 
         const axeChat = await new AxeBuilder({ page })

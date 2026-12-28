@@ -77,6 +77,26 @@ test.describe("Citation parser: complete, unclosed & streaming forms", () => {
     expect(multi.some((t) => t.type === "text" && t.value.includes("[Basic_App"))).toBe(false);
   });
 
+  test("unit (H-1): 10 KB adversarial inputs parse in linear time (<100 ms)", () => {
+    const adversarial = [
+      "[" + "a:1,".repeat(2600) + "a:1",
+      "[" + "a.py:1-2, ".repeat(1100) + "x",
+      "[" + "a:1,".repeat(2600) + "!",
+      "[" + "dir/".repeat(2600) + "file.py:10-20",
+      "[".repeat(5000) + "a.py:1-2" + "]".repeat(5000),
+      "prefix " + "a:1, ".repeat(2000) + "[Basic_App/BasicAppActivity.java:7-14]",
+    ];
+
+    for (const input of adversarial) {
+      expect(input.length).toBeGreaterThanOrEqual(10_000);
+      const t0 = performance.now();
+      const tokens = resolveCitationTokens(input, SAMPLE_CITATIONS);
+      const elapsed = performance.now() - t0;
+      expect(elapsed).toBeLessThan(100);
+      expect(Array.isArray(tokens)).toBe(true);
+    }
+  });
+
   test("UI: renders unclosed raw citation [Basic_App/BasicAppActivity.java:7-14 as clean number chip", async ({
     page,
   }) => {

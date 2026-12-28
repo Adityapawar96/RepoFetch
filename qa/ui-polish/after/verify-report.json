@@ -1,0 +1,24 @@
+{
+  "consoleErrors": [],
+  "cspErrors": [],
+  "overflow390LongPath": {
+    "chatOverflow": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "viewerOverflow": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    }
+  },
+  "sameFileGutterVerified": true,
+  "newFileSweepVerified": true,
+  "reducedMotionVerified": true,
+  "keyboardVerified": true,
+  "metrics": {
+    "cls": 0.0009404474203478652,
+    "maxEvent": 40,
+    "loafCount": 0,
+    "maxLoaf": 0
+  }
+}

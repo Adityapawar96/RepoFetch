@@ -730,6 +730,23 @@ def consume_question_quota(user_id: str, limit: int) -> tuple[bool, int]:
             return False, (current[0] if current else limit)
 
 
+def refund_question_quota(user_id: str, count: int = 1) -> None:
+    """Refund `count` daily question quota units after a server error or timeout (RLS-scoped)."""
+    amount = max(0, int(count))
+    if amount == 0:
+        return
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE daily_usage
+                SET questions_asked = GREATEST(0, questions_asked - %s)
+                WHERE user_id = %s AND usage_date = CURRENT_DATE;
+                """,
+                (amount, user_id),
+            )
+
+
 def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[dict]:
     """Return persisted chat messages for one (user_id, repo_id) pair (RLS-enforced)."""
     limit = max(1, min(limit, 500))

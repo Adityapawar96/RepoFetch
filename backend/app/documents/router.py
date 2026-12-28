@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timedelta, timezone
+import logging
 import threading
 import time
 from typing import Annotated
@@ -39,9 +40,19 @@ from app.documents.schema import (
 from app.documents.storage import get_blob_storage
 from app.documents.validation import validate_upload
 from app.documents.worker import start_document_processing_thread
-from app.schema import consume_embed_quota, consume_question_quota
+from app.schema import consume_embed_quota, consume_question_quota, refund_question_quota
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+_logger = logging.getLogger(__name__)
+
+
+def _safe_refund_question_quota(user_id: str, count: int = 1) -> None:
+    if count <= 0:
+        return
+    try:
+        refund_question_quota(user_id, count=count)
+    except Exception as exc:
+        _logger.warning("Could not refund document question quota (%s).", type(exc).__name__)
 
 _ACTIVE_DOC_STATUSES = {"uploading", "reading", "ocr", "indexing"}
 
@@ -254,12 +265,15 @@ def ask_documents(
     history = list_document_chat_messages(user.user_id, limit=12)
     user_msg = save_document_chat_message(user.user_id, role="user", text=cleaned, doc_ids=target_ids)
     used_now = used
+    consumed_units = 1
+    refunded = False
 
     def _consume_extra_summary_call() -> bool:
-        nonlocal used_now
+        nonlocal used_now, consumed_units
         ok, new_used = consume_question_quota(user.user_id, limit)
         if ok:
             used_now = new_used
+            consumed_units += 1
         return ok
 
     try:
@@ -292,8 +306,14 @@ def ask_documents(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, consumed_units)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, consumed_units)
         save_document_chat_message(
             user.user_id,
             role="assistant",

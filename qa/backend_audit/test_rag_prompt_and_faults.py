@@ -215,16 +215,44 @@ def test_fault_injection_db_down_and_gemini_errors_no_raw_stack_traces(api):
         assert "secret-host" not in r.text
     store.force_db_error = None
 
-    # 2. Gemini 500 / 429 / Timeout during /repos/{id}/ask
+    # 2. Gemini 500 / 429 / Timeout during /repos/{id}/ask must refund quota exactly once.
     for exc in (RuntimeError("INTERNAL_SECRET_KEY_LEAK"), TimeoutError("deadline exceeded"), Exception("429 RESOURCE_EXHAUSTED")):
         with patch.object(main_mod, "answer_question", side_effect=exc):
             before_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
             r = client.post(f"/repos/{repo['repo_id']}/ask", json={"question": "test?"}, headers=ha)
-            after_used = store.usage[USER_A["sub"]]["questions_asked"]
+            after_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
             assert r.status_code in (500, 502)
             assert "Traceback" not in r.text
-            # Finding: failed LLM call still consumes user's daily question quota!
-            assert after_used == before_used + 1
+            assert after_used == before_used
+
+    # 3. Client ValueError (400) does NOT refund quota.
+    with patch.object(main_mod, "answer_question", side_effect=ValueError("Bad mode")):
+        before_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
+        r = client.post(f"/repos/{repo['repo_id']}/ask", json={"question": "test?"}, headers=ha)
+        after_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
+        assert r.status_code == 400
+        assert after_used == before_used + 1
+
+    # 4. /repos/{id}/search refunds on server error/timeout, not on ValueError.
+    with patch.object(main_mod, "hybrid_search", side_effect=TimeoutError("db timeout")):
+        before_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
+        r = client.post(f"/repos/{repo['repo_id']}/search", json={"query": "auth"}, headers=ha)
+        assert r.status_code == 502
+        assert store.usage.get(USER_A["sub"], {}).get("questions_asked", 0) == before_used
+
+    # 5. /documents/ask refunds exact consumed units (incl. extra summary calls) on failure, exactly once.
+    doc = store.seed_doc(USER_A["sub"], filename="refund.pdf", status="ready")
+
+    def failing_summary(_uid, _doc_ids, _q, history=None, top_k=6, mode="hybrid_rerank", consume_extra_call=None):
+        assert consume_extra_call is not None
+        assert consume_extra_call() is True
+        raise TimeoutError("summary timed out")
+
+    with patch.object(doc_router_mod, "answer_document_question", side_effect=failing_summary):
+        before_used = store.usage.get(USER_A["sub"], {}).get("questions_asked", 0)
+        r = client.post("/documents/ask", json={"question": "summarize", "doc_ids": [doc["doc_id"]]}, headers=ha)
+        assert r.status_code == 502
+        assert store.usage.get(USER_A["sub"], {}).get("questions_asked", 0) == before_used
 
 
 def test_reranker_fails_open_to_hybrid_order_on_gemini_error():

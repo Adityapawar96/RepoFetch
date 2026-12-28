@@ -2,6 +2,7 @@
 
 from collections import deque
 from contextlib import asynccontextmanager
+import logging
 import threading
 import time
 from typing import Annotated
@@ -48,6 +49,7 @@ from app.schema import (
     list_chat_messages,
     list_user_repos,
     recover_stale_repo_jobs,
+    refund_question_quota,
     save_chat_message,
     unlink_user_repo,
     user_has_repo,
@@ -133,6 +135,16 @@ class _SlidingWindowRateLimiter:
 _STOP_LIMITER = _SlidingWindowRateLimiter(max_requests=6, window_seconds=60.0)
 _REINDEX_LIMITER = _SlidingWindowRateLimiter(max_requests=3, window_seconds=60.0)
 _ACTIVE_INDEX_STATUSES = {"embedding", "cooling_down", "cloning", "parsing"}
+_logger = logging.getLogger(__name__)
+
+
+def _safe_refund_question_quota(user_id: str, count: int = 1) -> None:
+    if count <= 0:
+        return
+    try:
+        refund_question_quota(user_id, count=count)
+    except Exception as exc:
+        _logger.warning("Could not refund question quota for user (%s).", type(exc).__name__)
 
 
 class IngestRequest(BaseModel):
@@ -480,6 +492,7 @@ def search_repo(
             detail=f"Daily question/search limit reached ({limit}/day). Try again tomorrow.",
         )
 
+    refunded = False
     try:
         if payload.mode == "vector":
             results = vector_search(repo_id, cleaned, top_k=payload.top_k)
@@ -492,8 +505,14 @@ def search_repo(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
         raise HTTPException(
             status_code=502,
             detail=f"Search failed ({type(exc).__name__}).",
@@ -543,6 +562,7 @@ def ask_repo(
         )
 
     user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
+    refunded = False
     try:
         data = answer_question(repo_id, cleaned, top_k=payload.top_k, mode=payload.mode)
         bot_msg = save_chat_message(
@@ -564,8 +584,14 @@ def ask_repo(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
         save_chat_message(
             user.user_id,
             repo_id,

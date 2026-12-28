@@ -328,6 +328,11 @@ def api(keys: KeyBundle, store: MemoryStore):
             u[field_name] += 1
             return True, u[field_name]
 
+    def refund_quota(uid: str, field_name: str, count: int = 1) -> None:
+        with store.lock:
+            u = _u(uid)
+            u[field_name] = max(0, u[field_name] - max(0, int(count)))
+
     def fake_ingest_repo(url: str, *, repo_id_hint: int | None = None, on_progress=None):
         with store.lock:
             store._maybe_fail()
@@ -492,7 +497,9 @@ def api(keys: KeyBundle, store: MemoryStore):
         patch.object(main_mod, "consume_repo_quota", lambda uid, lim: consume_quota(uid, "repos_added", lim)),
         patch.object(main_mod, "consume_embed_quota", lambda uid, lim: consume_quota(uid, "embeds_run", lim)),
         patch.object(main_mod, "consume_question_quota", lambda uid, lim: consume_quota(uid, "questions_asked", lim)),
+        patch.object(main_mod, "refund_question_quota", lambda uid, count=1: refund_quota(uid, "questions_asked", count)),
         patch.object(doc_router_mod, "consume_question_quota", lambda uid, lim: consume_quota(uid, "questions_asked", lim)),
+        patch.object(doc_router_mod, "refund_question_quota", lambda uid, count=1: refund_quota(uid, "questions_asked", count)),
         patch.object(doc_router_mod, "consume_embed_quota", lambda uid, lim: consume_quota(uid, "embeds_run", lim)),
         patch.object(main_mod, "ingest_repository", fake_ingest_repo),
         patch.object(main_mod, "start_repo_embed_job", fake_start_embed),

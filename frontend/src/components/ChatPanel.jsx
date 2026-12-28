@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCitationTokens } from "@/lib/citations";
+import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
 function getSampleQuestions(repo) {
@@ -460,6 +461,8 @@ export default function ChatPanel({
   const [emptyUrl, setEmptyUrl] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  useBackToClose(menuOpen, () => setMenuOpen(false));
   const menuRef = useRef(null);
   const inputId = useId();
   const emptyUrlId = useId();

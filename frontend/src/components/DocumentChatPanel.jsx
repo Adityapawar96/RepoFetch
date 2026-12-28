@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
 function renderDocInline(text, keyPrefix) {
@@ -373,6 +374,8 @@ export default function DocumentChatPanel({
   const [question, setQuestion] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  useBackToClose(menuOpen, () => setMenuOpen(false));
   const menuRef = useRef(null);
   const attachInputRef = useRef(null);
   const inputId = useId();

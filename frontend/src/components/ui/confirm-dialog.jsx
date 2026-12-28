@@ -1,5 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
+import { useBackToClose } from "@/lib/useBackToClose";
 
 export function ConfirmDialog({
   open,
@@ -11,6 +12,8 @@ export function ConfirmDialog({
   destructive = false,
   onConfirm,
 }) {
+  useBackToClose(open, () => onOpenChange?.(false));
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>

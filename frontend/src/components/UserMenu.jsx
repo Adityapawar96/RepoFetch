@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LogOut, Moon, MoreHorizontal, Sun } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
+import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,6 +21,8 @@ export default function UserMenu({
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+
+  useBackToClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return undefined;

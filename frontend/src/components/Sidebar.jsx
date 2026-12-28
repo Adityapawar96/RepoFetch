@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
 const SKIP_REASON_LABELS = {
@@ -69,6 +70,7 @@ function stripChunkCounts(text) {
 }
 
 function IndexDetailsDialog({ repo, open, onOpenChange }) {
+  useBackToClose(open, () => onOpenChange?.(false));
   if (!repo) return null;
   const languages = Object.entries(repo.languages || {});
   const skipSummary = Object.entries(repo.skipped_summary || {});
@@ -164,6 +166,8 @@ function IndexDetailsDialog({ repo, open, onOpenChange }) {
 function RepoRowMenu({ repo, ingesting, onDetails, onReindex, onRemove, open, onToggle, onClose }) {
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
+
+  useBackToClose(open, onClose);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -293,6 +297,11 @@ export default function Sidebar({
   const [confirmReindexRepo, setConfirmReindexRepo] = useState(null);
   const urlInputRef = useRef(null);
   const urlInputId = useId();
+
+  useBackToClose(urlOpen, () => {
+    setUrlOpen(false);
+    setUrl("");
+  });
 
   useEffect(() => {
     if (urlOpen) requestAnimationFrame(() => urlInputRef.current?.focus());

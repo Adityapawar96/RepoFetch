@@ -39,6 +39,7 @@ import {
 } from "./components/ui/sheet.jsx";
 import { authClient, clearCachedToken } from "./lib/auth.js";
 import { useTheme } from "./lib/theme.js";
+import { useBackToClose } from "./lib/useBackToClose.js";
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
@@ -116,6 +117,9 @@ export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileCodeOpen, setMobileCodeOpen] = useState(false);
   const [apiUnavailable, setApiUnavailable] = useState(false);
+
+  useBackToClose(mobileSidebarOpen, () => setMobileSidebarOpen(false));
+  useBackToClose(mobileCodeOpen, () => setMobileCodeOpen(false));
 
   const selectedRepo = useMemo(
     () => repos.find((r) => r.repo_id === selectedRepoId) || null,

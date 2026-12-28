@@ -592,55 +592,6 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
         />
       )}
 
-      {citations.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 @[600px]:grid-cols-2" aria-label="Document page citations">
-          {citations.map((c, idx) => {
-            const num = idx + 1;
-            const isSelected =
-              activeDocPage?.doc_id === c.doc_id &&
-              activeDocPage?.page_number === c.page_number;
-            return (
-              <button
-                key={`${c.doc_id}-${c.page_number}-${idx}`}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => onOpenCitation(c, num)}
-                className={cn(
-                  "min-h-11 cursor-pointer rounded-[20px] p-3 text-left transition-[background-color,color,transform] duration-150 active:scale-[0.99]",
-                  isSelected
-                    ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                    : "bg-[var(--rf-surface-elevated)] hover:bg-[var(--rf-surface-hover)]"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2 font-mono text-xs font-semibold">
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <span
-                      className={cn(
-                        "rounded border px-1.5 py-0.5 text-xs leading-none tabular-nums",
-                        isSelected
-                          ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-                          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-sidebar)] text-[var(--rf-text-muted)]"
-                      )}
-                    >
-                      {num}
-                    </span>
-                    <span className="truncate text-[var(--rf-text)]">{c.filename}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums text-[var(--rf-cite)]">
-                    {isSelected ? "Viewing · " : ""}p. {c.page_number}
-                  </span>
-                </div>
-                {c.section_heading && (
-                  <div className="mt-1 truncate font-mono text-xs text-[var(--rf-text-subtle)]">
-                    {c.section_heading}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       <div className="flex items-center justify-between gap-2 border-t border-[var(--rf-hairline)] pt-2">
         <button
           type="button"

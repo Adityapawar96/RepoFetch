@@ -141,7 +141,7 @@ def parse_github_url(url: str) -> tuple[str, str, str]:
             "Invalid URL. Please provide a public GitHub URL like https://github.com/owner/repo"
         )
 
-    owner, name = match.group(1), match.group(2)
+    owner, name = match.group(1).lower(), match.group(2).lower()
     if owner in {".", ".."} or name in {".", ".."} or ".." in owner or ".." in name:
         raise ValueError("Invalid repository owner or name in URL.")
 

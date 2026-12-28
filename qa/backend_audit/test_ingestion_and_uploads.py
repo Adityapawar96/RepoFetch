@@ -54,8 +54,16 @@ def test_ingest_url_has_no_max_length_in_schema():
     assert not any(getattr(m, "max_length", None) for m in field_info.metadata)
 
 
-def test_git_loader_case_collision_shares_lock_and_folder():
-    """Documents finding: distinct case-sensitive DB URLs share one disk folder on Windows/macOS."""
+def test_git_loader_normalizes_url_case_and_shares_lock():
+    """L-1: Owner/Repo and owner/repo normalize to the same canonical URL, owner, name, and lock."""
+    assert git_loader.parse_github_url("https://github.com/Owner/Repo") == (
+        "https://github.com/owner/repo",
+        "owner",
+        "repo",
+    )
+    assert git_loader.parse_github_url("https://github.com/Owner/Repo") == git_loader.parse_github_url(
+        "https://github.com/owner/repo"
+    )
     l1 = git_loader._get_repo_lock("Owner__Repo")
     l2 = git_loader._get_repo_lock("owner__repo")
     assert l1 is l2

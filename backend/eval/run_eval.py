@@ -43,6 +43,23 @@ def _retrieve(repo_id: int, query: str, mode: str, top_k: int) -> list[dict]:
     raise ValueError(f"Unsupported mode '{mode}'. Choose: vector, hybrid, hybrid_rerank.")
 
 
+def _count_file_lines(repo_path: Path | None, rel_path: str) -> int | None:
+    if repo_path is None:
+        return None
+    root = repo_path.resolve()
+    target = (root / rel_path).resolve()
+    if target == root or not target.is_relative_to(root) or not target.is_file():
+        return None
+    try:
+        text = target.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    except OSError:
+        return None
+    lines = text.split("\n")
+    if len(lines) > 1 and lines[-1] == "":
+        lines.pop()
+    return len(lines)
+
+
 def evaluate(
     *,
     repo_id: int,
@@ -51,6 +68,8 @@ def evaluate(
     top_k: int = 5,
     delay: float = 0.7,
     out_path: Path | None = None,
+    repo_path: Path | None = None,
+    check_unanswerable: bool = False,
 ) -> dict:
     raw_items = json.loads(questions_path.read_text(encoding="utf-8"))
     if not isinstance(raw_items, list):
@@ -91,11 +110,27 @@ def evaluate(
     hits_at_1 = 0
     hits_at_3 = 0
     hits_at_k = 0
+    out_of_bounds_citations = 0
+    checked_citations = 0
+    line_count_cache: dict[str, int | None] = {}
     reciprocal_ranks: list[float] = []
     per_question: list[dict] = []
 
     for pos, item in enumerate(valid_items, start=1):
         results = _retrieve(repo_id, item["question"], mode, top_k)
+        for r in results:
+            checked_citations += 1
+            s_line = int(r.get("start_line") or 0)
+            e_line = int(r.get("end_line") or 0)
+            if s_line < 1 or e_line < s_line:
+                out_of_bounds_citations += 1
+                continue
+            rel = _normalize_path(r["file_path"])
+            if rel not in line_count_cache:
+                line_count_cache[rel] = _count_file_lines(repo_path, rel)
+            max_lines = line_count_cache[rel]
+            if max_lines is not None and e_line > max_lines:
+                out_of_bounds_citations += 1
         retrieved_files = [_normalize_path(r["file_path"]) for r in results]
         expected_set = set(item["expected_files"])
 
@@ -143,6 +178,28 @@ def evaluate(
         if pos < len(valid_items) and delay > 0:
             time.sleep(delay)
 
+    unanswerable_results: list[dict] = []
+    refusal_accuracy: float | None = None
+    if check_unanswerable and unanswerable_items:
+        from app.rag import answer_question
+
+        refused_ok = 0
+        for item in unanswerable_items:
+            ans = answer_question(repo_id, item["question"], top_k=top_k, mode=mode)
+            refused = not bool(ans.get("found"))
+            refused_ok += int(refused)
+            unanswerable_results.append(
+                {
+                    "id": item["id"],
+                    "question": item["question"],
+                    "refused": refused,
+                    "citations_count": len(ans.get("citations") or []),
+                }
+            )
+            if delay > 0:
+                time.sleep(delay)
+        refusal_accuracy = round(refused_ok / len(unanswerable_items), 4)
+
     total = len(valid_items)
     summary = {
         "repo_id": repo_id,
@@ -150,13 +207,22 @@ def evaluate(
         "top_k": top_k,
         "total_questions": total,
         "skipped_blank": skipped,
+        "unanswerable_count": len(unanswerable_items),
+        "refusal_accuracy": refusal_accuracy,
+        "checked_citations": checked_citations,
+        "out_of_bounds_citations": out_of_bounds_citations,
+        "line_bounds_ok": out_of_bounds_citations == 0,
         "hit_at_1": round(hits_at_1 / total, 4),
         "hit_at_3": round(hits_at_3 / total, 4),
         "hit_at_k": round(hits_at_k / total, 4),
         "mrr": round(sum(reciprocal_ranks) / total, 4),
     }
 
-    report = {"summary": summary, "results": per_question}
+    report = {
+        "summary": summary,
+        "results": per_question,
+        "unanswerable_results": unanswerable_results,
+    }
 
     print("\n--- Summary ---")
     print(f"Hit@1 : {summary['hit_at_1'] * 100:.1f}% ({hits_at_1}/{total})")
@@ -180,6 +246,8 @@ def main() -> int:
     parser.add_argument("--top-k", type=int, default=5, help="Number of chunks to retrieve per question")
     parser.add_argument("--delay", type=float, default=0.7, help="Seconds to wait between queries")
     parser.add_argument("--out", type=Path, default=None, help="Optional path to save JSON report")
+    parser.add_argument("--repo-path", type=Path, default=None, help="Optional local clone path for line-bounds checks")
+    parser.add_argument("--check-unanswerable", action="store_true", help="Run answer_question on NONE questions")
     args = parser.parse_args()
 
     try:
@@ -190,6 +258,8 @@ def main() -> int:
             top_k=args.top_k,
             delay=args.delay,
             out_path=args.out,
+            repo_path=args.repo_path,
+            check_unanswerable=args.check_unanswerable,
         )
         return 0
     except Exception as exc:

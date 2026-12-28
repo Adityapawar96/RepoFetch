@@ -330,3 +330,43 @@ def test_citation_extractor_regex_timing_no_catastrophic_redos():
         doc_chunker.chunk_document_page(doc_id=1, filename="f.txt", page_number=1, page_text=s)
     elapsed = time.perf_counter() - t0
     assert elapsed < 1.5, f"Regex/chunker took too long on adversarial input: {elapsed:.2f}s"
+
+
+def test_eval_script_checks_unanswerable_and_line_bounds(tmp_path):
+    """L-7: run_eval reports NONE/unanswerable refusal accuracy and checks citation line bounds."""
+    import json
+    from eval import run_eval
+
+    qpath = tmp_path / "qs.json"
+    qpath.write_text(
+        json.dumps([
+            {"id": 1, "question": "Where is main?", "expected_file": "app.py"},
+            {"id": 2, "question": "Where is blockchain?", "expected_file": "NONE"},
+        ]),
+        encoding="utf-8",
+    )
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    (repo_dir / "app.py").write_text("line1\nline2\nline3\n", encoding="utf-8")
+
+    fake_hits = [
+        {"file_path": "app.py", "symbol_name": "main", "start_line": 1, "end_line": 4, "score": 0.9},
+    ]
+    with (
+        patch.object(run_eval, "_retrieve", return_value=fake_hits),
+        patch("app.rag.answer_question", return_value={"found": False, "answer": "IDK", "citations": []}),
+    ):
+        report = run_eval.evaluate(
+            repo_id=1,
+            questions_path=qpath,
+            mode="hybrid",
+            top_k=5,
+            delay=0.0,
+            repo_path=repo_dir,
+            check_unanswerable=True,
+        )
+
+    assert report["summary"]["unanswerable_count"] == 1
+    assert report["summary"]["refusal_accuracy"] == 1.0
+    assert report["summary"]["out_of_bounds_citations"] == 1
+    assert report["summary"]["line_bounds_ok"] is False

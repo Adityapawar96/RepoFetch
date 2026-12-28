@@ -57,52 +57,114 @@ function renderDocInline(text, keyPrefix) {
   });
 }
 
-function findDocCitation(rawRef, citations) {
-  const m = rawRef.match(/^(.+?),\s*(?:p\.?|page)\s*(\d+)$/i);
-  if (!m) return null;
-  const targetName = m[1].trim().toLowerCase();
-  const targetPage = Number(m[2]);
-
-  for (let i = 0; i < citations.length; i += 1) {
-    const c = citations[i];
-    if ((c.filename || "").trim().toLowerCase() === targetName && Number(c.page_number) === targetPage) {
-      return { citation: c, number: i + 1 };
+function parseDocPageList(pageSpec) {
+  // Supports: "17", "17-18", "17–18", "17, 18", "17-19, 22"
+  const pages = [];
+  const seen = new Set();
+  for (const part of pageSpec.split(/\s*,\s*/)) {
+    const range = part.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if (range) {
+      const start = Number(range[1]);
+      const end = Number(range[2]);
+      const lo = Math.min(start, end);
+      const hi = Math.min(Math.max(start, end), lo + 25);
+      for (let p = lo; p <= hi; p += 1) {
+        if (!seen.has(p)) {
+          seen.add(p);
+          pages.push(p);
+        }
+      }
+    } else if (/^\d+$/.test(part.trim())) {
+      const p = Number(part.trim());
+      if (!seen.has(p)) {
+        seen.add(p);
+        pages.push(p);
+      }
     }
   }
-  return null;
+  return pages;
 }
+
+function findDocCitations(rawRef, citations) {
+  // Supports:
+  //  - "Filename.pdf, p. 2" / "page 2"
+  //  - "Chapter 2 Intero Chat GPT.pdf, pp. 17-18" / "pp. 17–18" / "pages 17-18" / "pp. 17, 18"
+  const m = rawRef.match(/^(.+?),\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:[-–]|,)\s*\d+)*)$/i);
+  if (!m) return [];
+  const targetName = m[1].trim().toLowerCase();
+  const pageNums = parseDocPageList(m[2]);
+  if (pageNums.length === 0) return [];
+
+  const matches = [];
+  const seenIdx = new Set();
+
+  for (const p of pageNums) {
+    for (let i = 0; i < citations.length; i += 1) {
+      if (seenIdx.has(i)) continue;
+      const c = citations[i];
+      if ((c.filename || "").trim().toLowerCase() === targetName && Number(c.page_number) === p) {
+        seenIdx.add(i);
+        matches.push({ citation: c, number: i + 1 });
+      }
+    }
+  }
+
+  // Fallback: if exact page wasn't in citations array but filename matches, return the first citation for that file.
+  if (matches.length === 0) {
+    for (let i = 0; i < citations.length; i += 1) {
+      const c = citations[i];
+      if ((c.filename || "").trim().toLowerCase() === targetName) {
+        matches.push({ citation: c, number: i + 1 });
+        break;
+      }
+    }
+  }
+
+  return matches;
+}
+
+const DOC_CITATION_GROUP_RE =
+  /(\[[^\[\]\n]+?,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*\]?)/gi;
+const DOC_CITATION_EXACT_RE =
+  /^\[([^\[\]\n]+?,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*)\]?$/i;
 
 function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, keyPrefix) {
   if (!citations || citations.length === 0) return renderDocInline(text, keyPrefix);
 
-  const parts = (text || "").split(/(\[[^\[\]]+,\s*(?:p\.?|page)\s*\d+\]?)/gi);
+  const parts = (text || "").split(DOC_CITATION_GROUP_RE);
   return parts.map((part, idx) => {
-    const m = part.match(/^\[([^\[\]]+,\s*(?:p\.?|page)\s*\d+)\]?$/i);
+    const m = part.match(DOC_CITATION_EXACT_RE);
     if (!m) return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
-    const entry = findDocCitation(m[1], citations);
-    if (!entry) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
-    const { citation, number } = entry;
-    const isActive =
-      activeDocPage?.doc_id === citation.doc_id &&
-      activeDocPage?.page_number === citation.page_number;
+    const entries = findDocCitations(m[1], citations);
+    if (entries.length === 0) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
 
     return (
-      <button
-        key={`${keyPrefix}-c-${idx}`}
-        type="button"
-        aria-pressed={isActive}
-        aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.filename} page ${citation.page_number}`}
-        onClick={() => onOpenCitation(citation, number)}
-        title={`${citation.filename}, page ${citation.page_number}`}
-        className={cn(
-          "relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[6px] px-1 text-[12px] font-medium leading-none tabular-nums cursor-pointer transition-colors after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
-          isActive
-            ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-            : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
-        )}
-      >
-        {number}
-      </button>
+      <span key={`${keyPrefix}-cg-${idx}`}>
+        {entries.map(({ citation, number }, eIdx) => {
+          const isActive =
+            activeDocPage?.doc_id === citation.doc_id &&
+            activeDocPage?.page_number === citation.page_number;
+
+          return (
+            <button
+              key={`${keyPrefix}-c-${idx}-${eIdx}`}
+              type="button"
+              aria-pressed={isActive}
+              aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.filename} page ${citation.page_number}`}
+              onClick={() => onOpenCitation(citation, number)}
+              title={`${citation.filename}, page ${citation.page_number}`}
+              className={cn(
+                "relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[6px] px-1 text-[12px] font-medium leading-none tabular-nums cursor-pointer transition-colors after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+                isActive
+                  ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+                  : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
+              )}
+            >
+              {number}
+            </button>
+          );
+        })}
+      </span>
     );
   });
 }

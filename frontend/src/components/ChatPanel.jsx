@@ -666,15 +666,15 @@ export default function ChatPanel({
         {!selectedRepo ? (
           <div className="mx-auto flex min-h-full max-w-[520px] flex-col items-center justify-center py-8 text-center">
             <h2 className="text-[24px] font-semibold tracking-tight text-[var(--rf-text)]">
-              {hasRepos ? "Select a repository" : "Add a public GitHub repo"}
+              Add a public GitHub repo
             </h2>
             <p className="mt-2 text-[15px] leading-relaxed text-[var(--rf-text-muted)]">
               {hasRepos
-                ? "Pick a repository from the sidebar to ask questions with line-level citations."
+                ? "Paste a public GitHub URL below, or pick an existing repository from the sidebar."
                 : "Paste a public GitHub URL below to index code, configs, and notebooks."}
             </p>
 
-            {!hasRepos && onIngestAndEmbed && (
+            {onIngestAndEmbed && (
               <form onSubmit={handleEmptyAdd} className="mt-6 flex w-full gap-2">
                 <label htmlFor={emptyUrlId} className="sr-only">
                   Public GitHub repository URL

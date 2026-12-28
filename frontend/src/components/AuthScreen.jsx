@@ -112,12 +112,9 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
       <div className="w-full max-w-[400px] overflow-hidden rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-[var(--rf-hairline)] px-6 py-4">
+        <div className="flex items-center border-b border-[var(--rf-hairline)] px-6 py-4">
           <span className="text-[16px] font-semibold tracking-tight text-[var(--rf-text)]">
             RepoFetch
-          </span>
-          <span className="text-[12px] font-medium text-[var(--rf-text-muted)]">
-            {mode === "signin" ? "Sign in" : "Sign up"}
           </span>
         </div>
 
@@ -274,10 +271,6 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               )}
             </Button>
           </form>
-        </div>
-
-        <div className="bg-[var(--rf-surface-elevated)]/70 px-6 py-3.5 text-center text-xs text-[var(--rf-text-muted)]">
-          Secured by Neon Auth · Per-user Postgres RLS
         </div>
       </div>
     </div>

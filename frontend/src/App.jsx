@@ -72,14 +72,8 @@ export default function App() {
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState("");
 
-  // Section switcher: "repos" (default) | "documents"
-  const [section, setSection] = useState(() => {
-    try {
-      return localStorage.getItem("rf-section") === "documents" ? "documents" : "repos";
-    } catch {
-      return "repos";
-    }
-  });
+  // Always start on the Add new repo page (repos section, no repo selected).
+  const [section, setSection] = useState("repos");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem("rf-sidebar-collapsed") === "true";
@@ -882,9 +876,7 @@ export default function App() {
   }, [togglePanel]);
 
   function handleCloseCodePanel() {
-    setActiveChunk(null);
-    setActiveCitationNumber(null);
-    setChunkError("");
+    // Keep activeChunk & citation number intact so reopening the right sidebar restores the file.
     setShow((v) => (v.chat ? { ...v, code: false } : { ...v, chat: true, code: false }));
     setMobileCodeOpen(false);
   }
@@ -1026,9 +1018,7 @@ export default function App() {
     citationNumber: activeDocCitationNum,
     onNavigatePage: (docId, nextPage) => handleOpenDocPage({ doc_id: docId }, nextPage, null),
     onClose: () => {
-      setActiveDocPage(null);
-      setActiveDocCitationNum(null);
-      setDocPageError("");
+      // Keep activeDocPage & citation number intact so reopening the viewer restores the page.
       setShow((v) => (v.chat ? { ...v, code: false } : { ...v, chat: true, code: false }));
       setMobileCodeOpen(false);
     },

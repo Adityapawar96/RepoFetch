@@ -20,6 +20,16 @@ function getBasename(filePath) {
   return parts[parts.length - 1] || filePath;
 }
 
+function formatMiddlePath(filePath, maxLen = 46) {
+  if (!filePath || filePath.length <= maxLen) return filePath;
+  const parts = filePath.split("/");
+  if (parts.length <= 2) return filePath;
+  const file = parts[parts.length - 1];
+  const first = parts[0];
+  if (first.length + file.length + 5 >= maxLen) return `…/${file}`;
+  return `${first}/…/${file}`;
+}
+
 const LANG_LOADERS = {
   javascript: () => import("@shikijs/langs/javascript"),
   jsx: () => import("@shikijs/langs/jsx"),
@@ -301,7 +311,7 @@ export default function CodeViewer({
               title={`${chunk.file_path} (lines ${chunk.start_line}–${chunk.end_line})`}
             >
               <span className="sm:hidden">{getBasename(chunk.file_path)}</span>
-              <span className="hidden sm:inline">{chunk.file_path}</span>
+              <span className="hidden sm:inline">{formatMiddlePath(chunk.file_path, 48)}</span>
             </span>
           ) : (
             <span className="text-[14px] font-medium text-[var(--rf-text)]">
@@ -420,9 +430,18 @@ export default function CodeViewer({
             </div>
           )}
 
-          {/* Full path hint on mobile where header shows basename */}
-          <div className="border-b border-[var(--rf-hairline)] bg-[var(--rf-code)] px-4 py-1 font-mono text-[12px] text-[var(--rf-text-muted)] break-all sm:hidden">
-            {chunk.file_path}
+          {/* Full path hint on mobile where header shows basename (wraps cleanly at / boundaries) */}
+          <div className="border-b border-[var(--rf-hairline)] bg-[var(--rf-code)] px-4 py-1 font-mono text-[12px] text-[var(--rf-text-muted)] break-words sm:hidden">
+            {chunk.file_path.split("/").map((seg, i) => (
+              <span key={i}>
+                {i > 0 && (
+                  <>
+                    /<wbr />
+                  </>
+                )}
+                {seg}
+              </span>
+            ))}
           </div>
 
           <pre ref={preRef} className="shiki">

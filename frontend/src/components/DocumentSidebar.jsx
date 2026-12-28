@@ -295,9 +295,9 @@ export default function DocumentSidebar({
         </p>
         <div
           className="flex items-center justify-between gap-2 px-0.5 text-[12px] text-[var(--rf-text-muted)]"
-          title={`Max ${limits.max_mb} MB per file · up to ${limits.max_pages} pages`}
+          title={`PDF, DOCX, PNG, JPG, TXT · Max ${limits.max_mb} MB per file · up to ${limits.max_pages} pages`}
         >
-          <span className="truncate">PDF, DOCX, PNG, JPG, TXT · {limits.max_mb} MB</span>
+          <span className="truncate">PDF · DOCX · PNG · JPG · TXT</span>
           <span className="shrink-0 tabular-nums">{documents.length}/{limits.max_docs}</span>
         </div>
       </div>

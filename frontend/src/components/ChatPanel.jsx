@@ -60,6 +60,16 @@ function getBaseFilename(filePath) {
   return parts[parts.length - 1] || filePath;
 }
 
+function formatMiddlePath(filePath, maxLen = 48) {
+  if (!filePath || filePath.length <= maxLen) return filePath;
+  const parts = filePath.split("/");
+  if (parts.length <= 2) return filePath;
+  const file = parts[parts.length - 1];
+  const first = parts[0];
+  if (first.length + file.length + 5 >= maxLen) return `…/${file}`;
+  return `${first}/…/${file}`;
+}
+
 function isMatchingActiveFile(codeText, activeFilePath) {
   if (!codeText || !activeFilePath) return false;
   const cleaned = codeText.trim().replace(/^\.\//, "").replace(/:\d+(?:-\d+)?$/, "");
@@ -427,7 +437,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
                 </span>
                 <span className="min-w-0 truncate text-[12.5px] text-[var(--rf-text)]">
                   <span className="sm:hidden">{getBaseFilename(citation.file_path)}</span>
-                  <span className="hidden sm:inline">{citation.file_path}</span>
+                  <span className="hidden sm:inline">{formatMiddlePath(citation.file_path, 48)}</span>
                 </span>
                 <span className="rf-source-dots" aria-hidden="true" />
                 <span className="shrink-0 text-[12px] tabular-nums text-[var(--rf-text-muted)]">

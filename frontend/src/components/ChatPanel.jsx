@@ -19,6 +19,7 @@ import { MenuPopover } from "@/components/ui/menu-popover";
 import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCitationTokens } from "@/lib/citations";
+import { formatCopyText } from "@/lib/formatCopyText";
 import { safeGitHubUrl } from "@/lib/safeUrl";
 import { useBackToClose } from "@/lib/useBackToClose";
 import { useDelayedVisible } from "@/lib/useDelayedVisible";
@@ -347,7 +348,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   async function handleCopyAnswer() {
     if (!msg.text) return;
     try {
-      await navigator.clipboard.writeText(msg.text);
+      await navigator.clipboard.writeText(formatCopyText(msg.text, { kind: "repo" }));
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {

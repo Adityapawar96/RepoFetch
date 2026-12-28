@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { resolveCitationTokens } from "../../frontend/src/lib/citations.js";
+import { formatCopyText } from "../../frontend/src/lib/formatCopyText.js";
 import { installMockBackend, saveShotPath } from "../helpers/mockBackend.js";
 
 const SAMPLE_CITATIONS = [
@@ -130,5 +131,79 @@ test.describe("Citation parser: complete, unclosed & streaming forms", () => {
     await expect(page.getByRole("button", { name: /View citation 1: Basic_App\/BasicAppActivity\.java/i }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /View citation 2: src\/auth\/verify_token_service\.py/i }).first()).toBeVisible();
     await page.screenshot({ path: saveShotPath("minimal-citation-unclosed-fixed") });
+  });
+
+  test("unit: formatCopyText strips markdown stars, headings, and repo/doc citations", () => {
+    const repoInput =
+      "### Overview\n\n" +
+      "Requests use **Bearer JWTs** **** verified against Neon Auth [src/auth/verify_token_service.py:10-28].\n\n" +
+      "* Extracts `Authorization` header [Basic_App/BasicAppActivity.java:7-14\n" +
+      "* Computes `x * y` safely [src/math.py:1-5].\n\n" +
+      "```python\n# Keep comments and math\ntotal = a * b\n```";
+
+    const repoOut = formatCopyText(repoInput, { kind: "repo" });
+    expect(repoOut).not.toContain("**");
+    expect(repoOut).not.toContain("###");
+    expect(repoOut).not.toContain("[src/auth/verify_token_service.py:10-28]");
+    expect(repoOut).not.toContain("[Basic_App/BasicAppActivity.java:7-14");
+    expect(repoOut).not.toContain("[src/math.py:1-5]");
+    expect(repoOut).toContain("Requests use Bearer JWTs verified against Neon Auth.");
+    expect(repoOut).toContain("- Extracts Authorization header");
+    expect(repoOut).toContain("- Computes x * y safely.");
+    expect(repoOut).toContain("total = a * b");
+    expect(repoOut).toContain("# Keep comments and math");
+
+    const docInput =
+      "## मुख्य माहिती\n" +
+      "* **वेळ:** सकाळी ०८:०० ते रात्री ०८:३० [मराठी_परिपत्रक.png, p. 1].\n" +
+      "* संदर्भ [Chapter 2 Intero Chat GPT.pdf, pp. 17-18].\n" +
+      "* Unclosed [Guide.pdf, p. 4";
+
+    const docOut = formatCopyText(docInput, { kind: "doc" });
+    expect(docOut).not.toContain("**");
+    expect(docOut).not.toContain("##");
+    expect(docOut).not.toContain("[मराठी_परिपत्रक.png, p. 1]");
+    expect(docOut).not.toContain("Chapter 2 Intero Chat GPT.pdf");
+    expect(docOut).not.toContain("Guide.pdf");
+    expect(docOut).toContain("- वेळ: सकाळी ०८:०० ते रात्री ०८:३०.");
+    expect(docOut).toContain("- संदर्भ.");
+    expect(docOut).toContain("- Unclosed");
+  });
+
+  test("UI: Copy answer writes clean plain text without ** or citations", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__copiedText = "";
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.__copiedText = text;
+          },
+        },
+      });
+    });
+
+    await installMockBackend(page, {
+      signedIn: true,
+      messages: {
+        101: [
+          { id: "u-cp", role: "user", text: "How does auth work?" },
+          {
+            id: "a-cp",
+            role: "assistant",
+            found: true,
+            text: "**Auth flow** checks JWTs [src/auth/verify_token_service.py:10-28].\n\n* Uses `EdDSA` **** [src/auth/verify_token_service.py:10-28].",
+            citations: SAMPLE_CITATIONS,
+          },
+        ],
+      },
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.locator('button[title="qa-org/demo-python-app"]').click();
+    await page.getByRole("button", { name: "Copy answer" }).click();
+    await expect.poll(() => page.evaluate(() => window.__copiedText)).toBe(
+      "Auth flow checks JWTs.\n\n- Uses EdDSA."
+    );
   });
 });

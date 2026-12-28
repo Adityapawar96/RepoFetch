@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatCopyText } from "@/lib/formatCopyText";
 import { MenuPopover } from "@/components/ui/menu-popover";
 import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -323,7 +324,7 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(msg.text || "");
+      await navigator.clipboard.writeText(formatCopyText(msg.text || "", { kind: "doc" }));
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {

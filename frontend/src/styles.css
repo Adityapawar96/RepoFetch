@@ -237,10 +237,10 @@ html.dark {
   animation: rf-snap-in var(--rf-dur-fast) var(--rf-ease-spring) both;
 }
 .anim-snap-2 {
-  animation: rf-snap-in var(--rf-dur-mid) var(--rf-ease-spring) 0.03s both;
+  animation: rf-snap-in var(--rf-dur-fast) var(--rf-ease-spring) both;
 }
 .anim-snap-3 {
-  animation: rf-snap-in var(--rf-dur-slow) var(--rf-ease-spring) 0.06s both;
+  animation: rf-snap-in var(--rf-dur-mid) var(--rf-ease-spring) both;
 }
 
 @keyframes rf-terminal-sweep {

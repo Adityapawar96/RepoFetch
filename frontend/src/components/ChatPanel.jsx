@@ -892,7 +892,7 @@ export default function ChatPanel({
         aria-live="polite"
       >
         {!selectedRepo ? (
-          <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">
+          <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center py-6 text-center">
             <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-[20px] bg-[var(--rf-selected)] text-[var(--rf-on-selected)]">
               <Terminal className="h-6 w-6" strokeWidth={1.9} aria-hidden="true" />
             </span>

@@ -376,6 +376,7 @@ export default function DocumentChatPanel({
               variant="outline"
               size="sm"
               onClick={onToggleViewer}
+              aria-label={viewerOpen ? "Hide page viewer" : "Show page viewer"}
               className={cn(
                 "min-w-11 lg:min-w-0",
                 activeDocPage && !viewerOpen && "border-[var(--rf-cite-border)] text-[var(--rf-cite)]",

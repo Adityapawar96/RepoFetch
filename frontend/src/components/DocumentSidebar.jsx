@@ -205,16 +205,16 @@ export default function DocumentSidebar({
         className="rf-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-3 pb-2"
         aria-label="Uploaded documents"
       >
-        <div className="flex flex-wrap items-center justify-between gap-1 px-1.5 pb-2">
-          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--rf-text-subtle)]">
-            Your docs [{documents.length}]
+        <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
+          <h2 className="text-xs font-semibold text-[var(--rf-text-muted)]">
+            Your docs ({documents.length})
           </h2>
           {readyDocs.length > 0 && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={allReadySelected ? onClearSelectedDocs : onSelectAllDocs}
-                className="rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)] cursor-pointer hover:border-[var(--rf-primary-border)] hover:text-[var(--rf-primary)]"
+                className="cursor-pointer rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-selected)] hover:text-[var(--rf-on-selected)]"
               >
                 {allReadySelected ? "None" : "All"}
               </button>
@@ -232,10 +232,12 @@ export default function DocumentSidebar({
             ))}
           </div>
         ) : documents.length === 0 ? (
-          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]/60 px-3 py-6 text-center">
-            <FileText className="mb-2 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} />
-            <p className="font-mono text-sm font-medium text-[var(--rf-text)]">No documents</p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-subtle)]">
+          <div className="mx-1 flex flex-col items-center rounded-[20px] bg-[var(--rf-surface-elevated)]/70 px-4 py-7 text-center">
+            <span className="mb-2.5 inline-flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--rf-surface)] text-[var(--rf-text-muted)]">
+              <FileText className="h-5 w-5" strokeWidth={1.7} />
+            </span>
+            <p className="text-[14px] font-bold text-[var(--rf-text)]">No documents</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-muted)]">
               Upload PDFs, scans, phone photos, DOCX, or TXT files above
             </p>
           </div>

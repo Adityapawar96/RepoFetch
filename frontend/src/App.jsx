@@ -1086,14 +1086,14 @@ export default function App() {
                 id: "repos",
                 label: "Repos",
                 Icon: FolderGit2,
-                active: section === "repos",
+                active: section === "repos" && !searchOpen,
                 onClick: () => setSection("repos"),
               },
               {
                 id: "documents",
                 label: "Docs",
                 Icon: FileText,
-                active: section === "documents",
+                active: section === "documents" && !searchOpen,
                 onClick: () => setSection("documents"),
               },
               {
@@ -1184,7 +1184,7 @@ export default function App() {
       </Sheet>
 
       {/* Curved dotted arrow pointing from the first New Chat card to "Index repo" */}
-      <IndexRepoArrow active={section === "repos" && isDesktop && show.sidebar && !selectedRepo} />
+      <IndexRepoArrow active={section === "repos" && isDesktop && show.sidebar && !show.code && !selectedRepo} />
     </div>
   );
 }

@@ -242,7 +242,7 @@ export default function Sidebar({
           <Input
             id={urlInputId}
             type="url"
-            placeholder="https://github.com/owner/repo"
+            placeholder="github.com/owner/repo"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             required

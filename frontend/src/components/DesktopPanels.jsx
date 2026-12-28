@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from "react";
-import { Code2, FileText, FolderGit2, MessageSquare, PanelLeft } from "lucide-react";
+import { BookOpen, Code2, FileText, FolderGit2, MessageSquare, PanelLeft } from "lucide-react";
 import {
   Group,
   Panel,
@@ -18,7 +18,7 @@ const REPO_PANELS = [
 const DOC_PANELS = [
   { id: "sidebar", label: "Documents", shortLabel: "Docs", Icon: PanelLeft, size: 24, min: "220px" },
   { id: "chat", label: "Chat", shortLabel: "Chat", Icon: MessageSquare, size: 42, min: "340px" },
-  { id: "code", label: "Page viewer", shortLabel: "Viewer", Icon: Code2, size: 34, min: "320px" },
+  { id: "code", label: "Page viewer", shortLabel: "Viewer", Icon: BookOpen, size: 34, min: "320px" },
 ];
 
 function computeResetLayout(visiblePanels) {

@@ -115,7 +115,7 @@ export default function SearchOverlay({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter loaded repositories and documents..."
+              placeholder="Search repos & documents..."
               aria-label="Filter loaded repositories and documents"
               className="min-w-0 flex-1 bg-transparent text-[15px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none"
             />

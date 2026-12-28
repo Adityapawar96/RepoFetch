@@ -26,6 +26,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
+const STALE_MS = 15 * 60 * 1000;
+
+function isRepoStalled(repo) {
+  if (!["embedding", "cooling_down", "cloning", "parsing"].includes(repo.index_status)) return false;
+  const raw = repo.heartbeat_at || repo.ingested_at;
+  if (!raw) return false;
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) return false;
+  return Date.now() - ms > STALE_MS;
+}
+
 const SKIP_REASON_LABELS = {
   skipped_dir: "ignored dirs",
   lock_file: "lockfiles",
@@ -629,13 +640,18 @@ export default function Sidebar({
           <ul className="space-y-0.5">
             {repos.map((repo) => {
               const isSelected = repo.repo_id === selectedRepoId;
-              const isActiveJob = ["embedding", "cooling_down", "parsing"].includes(repo.index_status);
+              const stalled = isRepoStalled(repo);
+              const isActiveJob = ["embedding", "cooling_down", "cloning", "parsing"].includes(repo.index_status) && !stalled;
+              const canResume = stalled || ["paused", "stopped", "failed"].includes(repo.index_status);
               const pct =
                 repo.embed_total > 0 ? Math.min(100, Math.round(((repo.embed_done || 0) / repo.embed_total) * 100)) : 0;
 
               let attentionLine = null;
               let attentionTone = "text-[var(--rf-text-muted)]";
-              if (repo.index_status === "embedding" || repo.index_status === "parsing") {
+              if (stalled) {
+                attentionLine = `Stalled · ${pct}%`;
+                attentionTone = "text-[var(--rf-danger-text)]";
+              } else if (repo.index_status === "embedding" || repo.index_status === "parsing" || repo.index_status === "cloning") {
                 attentionLine = `Indexing ${pct}%`;
               } else if (repo.index_status === "cooling_down") {
                 attentionLine = `Cooling down · ${pct}%`;
@@ -646,7 +662,7 @@ export default function Sidebar({
               } else if (repo.index_status === "stopped") {
                 attentionLine = `Stopped · ${pct}%`;
                 attentionTone = "text-[var(--rf-warning-text)]";
-              } else if (repo.index_status === "failed") {
+              } else if (repo.index_status === "paused" || repo.index_status === "failed") {
                 attentionLine = `Paused · ${pct}%`;
                 attentionTone = "text-[var(--rf-danger-text)]";
               }
@@ -683,6 +699,22 @@ export default function Sidebar({
                       )}
                     </span>
                   </button>
+
+                  {canResume && onReindexRepo && (
+                    <button
+                      type="button"
+                      disabled={ingesting}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmReindexRepo(repo);
+                      }}
+                      title={`Resume ${repo.name}`}
+                      aria-label={`Resume ${repo.name}`}
+                      className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-primary)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-40 lg:h-7 lg:w-7"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    </button>
+                  )}
 
                   {onStopEmbed && isActiveJob && (
                     <button

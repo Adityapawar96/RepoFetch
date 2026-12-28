@@ -25,9 +25,12 @@ CREATE TABLE IF NOT EXISTS documents (
     embed_total INTEGER NOT NULL DEFAULT 0,
     warnings_json TEXT NOT NULL DEFAULT '[]',
     error_message TEXT NOT NULL DEFAULT '',
+    heartbeat_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_documents_user_created
     ON documents(user_id, created_at DESC, id DESC);
@@ -181,6 +184,7 @@ def init_documents_schema() -> None:
 
 
 def _row_to_doc(row: tuple) -> dict:
+    heartbeat = row[16] if len(row) > 16 else None
     return {
         "doc_id": row[0],
         "filename": row[1],
@@ -198,6 +202,7 @@ def _row_to_doc(row: tuple) -> dict:
         "error_message": row[13] or "",
         "created_at": row[14].isoformat(),
         "updated_at": row[15].isoformat(),
+        "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
     }
 
 
@@ -220,11 +225,11 @@ def create_document(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO documents (user_id, filename, file_ext, mime_type, size_bytes, status, status_message)
-                VALUES (%s, %s, %s, %s, %s, 'uploading', 'Uploaded — queued for reading...')
+                INSERT INTO documents (user_id, filename, file_ext, mime_type, size_bytes, status, status_message, heartbeat_at)
+                VALUES (%s, %s, %s, %s, %s, 'uploading', 'Uploaded — queued for reading...', NOW())
                 RETURNING id, filename, file_ext, mime_type, size_bytes, page_count,
                           status, status_message, ocr_done, ocr_total, embed_done, embed_total,
-                          warnings_json, error_message, created_at, updated_at;
+                          warnings_json, error_message, created_at, updated_at, heartbeat_at;
                 """,
                 (user_id, filename, file_ext, mime_type, size_bytes),
             )
@@ -239,7 +244,7 @@ def list_user_documents(user_id: str) -> list[dict]:
                 """
                 SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
                        status, status_message, ocr_done, ocr_total, embed_done, embed_total,
-                       warnings_json, error_message, created_at, updated_at
+                       warnings_json, error_message, created_at, updated_at, heartbeat_at
                 FROM documents
                 WHERE user_id = %s
                 ORDER BY created_at DESC, id DESC;
@@ -257,7 +262,7 @@ def get_user_document(user_id: str, doc_id: int) -> dict | None:
                 """
                 SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
                        status, status_message, ocr_done, ocr_total, embed_done, embed_total,
-                       warnings_json, error_message, created_at, updated_at
+                       warnings_json, error_message, created_at, updated_at, heartbeat_at
                 FROM documents
                 WHERE user_id = %s AND id = %s;
                 """,
@@ -265,6 +270,10 @@ def get_user_document(user_id: str, doc_id: int) -> dict | None:
             )
             row = cur.fetchone()
     return _row_to_doc(row) if row else None
+
+
+_ACTIVE_DOC_STATUSES = {"uploading", "reading", "ocr", "indexing"}
+_TERMINAL_DOC_STATUSES = {"ready", "failed"}
 
 
 def update_document_state(
@@ -286,6 +295,10 @@ def update_document_state(
     if status is not None:
         sets.append("status = %s")
         params.append(status)
+        if status in _ACTIVE_DOC_STATUSES:
+            sets.append("heartbeat_at = NOW()")
+        elif status in _TERMINAL_DOC_STATUSES:
+            sets.append("heartbeat_at = NULL")
     if status_message is not None:
         sets.append("status_message = %s")
         params.append(status_message)
@@ -318,6 +331,45 @@ def update_document_state(
                 f"UPDATE documents SET {', '.join(sets)} WHERE user_id = %s AND id = %s;",
                 params,
             )
+
+
+def touch_document_heartbeat(user_id: str, doc_id: int) -> None:
+    """Refresh `heartbeat_at` for an active document job so other instances won't kill it."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE documents
+                SET heartbeat_at = NOW(), updated_at = NOW()
+                WHERE user_id = %s AND id = %s
+                  AND status IN ('uploading', 'reading', 'ocr', 'indexing');
+                """,
+                (user_id, doc_id),
+            )
+
+
+def recover_stale_document_jobs(stale_minutes: int = 15) -> int:
+    """Fail only document jobs whose heartbeat is older than `stale_minutes` (requires owner/BYPASSRLS)."""
+    mins = max(1, int(stale_minutes))
+    msg = "Processing paused after a server restart. Click Retry to resume."
+    with get_direct_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE documents
+                SET status = 'failed',
+                    status_message = %s,
+                    error_message = %s,
+                    heartbeat_at = NULL,
+                    updated_at = NOW()
+                WHERE status IN ('uploading', 'reading', 'ocr', 'indexing')
+                  AND COALESCE(heartbeat_at, updated_at) < NOW() - make_interval(mins => %s);
+                """,
+                (msg, msg, mins),
+            )
+            recovered = cur.rowcount or 0
+        conn.commit()
+    return recovered
 
 
 def upsert_document_page(

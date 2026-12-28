@@ -36,7 +36,38 @@ from app.embedding_limiter import (
     get_embedding_limiter,
     split_into_token_batches,
 )
-from app.schema import EMBEDDING_DIM, update_repo_index_state
+from app.schema import EMBEDDING_DIM, touch_repo_heartbeat, update_repo_index_state
+
+HEARTBEAT_INTERVAL_SECONDS = 60.0
+
+
+class _HeartbeatThread:
+    """Periodically refreshes `repos.heartbeat_at` while a job is running."""
+
+    def __init__(self, repo_id: int, interval: float = HEARTBEAT_INTERVAL_SECONDS) -> None:
+        self._repo_id = repo_id
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._run,
+            daemon=True,
+            name=f"repo-heartbeat-{repo_id}",
+        )
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                touch_repo_heartbeat(self._repo_id)
+            except Exception:
+                pass
+
+    def __enter__(self) -> _HeartbeatThread:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self._stop.set()
+        self._thread.join(timeout=1.0)
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 BATCH_SIZE = 20  # Kept as default cap alongside token-aware dynamic batching
@@ -379,7 +410,8 @@ def embed_repo_chunks(
                             SET index_status = %s,
                                 index_message = %s,
                                 embed_done = %s,
-                                embed_total = %s
+                                embed_total = %s,
+                                heartbeat_at = NOW()
                             WHERE id = %s AND index_status <> 'stopped';
                             """,
                             (
@@ -456,7 +488,8 @@ def embed_repo_chunks(
                             SET index_status = %s,
                                 index_message = %s,
                                 embed_done = %s,
-                                embed_total = %s
+                                embed_total = %s,
+                                heartbeat_at = NOW()
                             WHERE id = %s AND index_status <> 'stopped';
                             """,
                             ("embedding", _msg, _done, total_chunks, repo_id),
@@ -678,7 +711,8 @@ def start_repo_embed_job(repo_id: int, *, started_by_user_id: str | None = None)
 
     def _runner() -> None:
         try:
-            embed_repo_chunks(repo_id, force=False, stop_event=cancel_event)
+            with _HeartbeatThread(repo_id):
+                embed_repo_chunks(repo_id, force=False, stop_event=cancel_event)
         except Exception:
             # Failure status + user-friendly message are already persisted by embed_repo_chunks.
             pass

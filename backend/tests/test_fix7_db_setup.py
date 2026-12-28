@@ -13,7 +13,11 @@ from app.ingestion import pipeline
 class TestDatabaseSetupLifespan(unittest.TestCase):
     def test_lifespan_calls_init_schema_once(self):
         async def _run():
-            with patch.object(main, "init_schema") as mock_init:
+            with (
+                patch.object(main, "init_schema") as mock_init,
+                patch.object(main, "recover_stale_repo_jobs", return_value=0),
+                patch.object(main, "recover_stale_document_jobs", return_value=0),
+            ):
                 async with main.lifespan(main.app):
                     mock_init.assert_called_once()
 

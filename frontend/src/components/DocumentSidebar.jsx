@@ -18,7 +18,21 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+const STALE_MS = 15 * 60 * 1000;
+
+function isDocStalled(doc) {
+  if (!["uploading", "reading", "ocr", "indexing"].includes(doc.status)) return false;
+  const raw = doc.heartbeat_at || doc.updated_at;
+  if (!raw) return false;
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) return false;
+  return Date.now() - ms > STALE_MS;
+}
+
 function getDocAttention(doc) {
+  if (isDocStalled(doc)) {
+    return { text: "Stalled · Retry", pct: null, tone: "text-[var(--rf-danger-text)]" };
+  }
   switch (doc.status) {
     case "uploading":
       return { text: "Uploading...", pct: null, tone: "text-[var(--rf-text-muted)]" };
@@ -374,7 +388,7 @@ export default function DocumentSidebar({
                     )}
                   </button>
 
-                  {doc.status === "failed" && (
+                  {(doc.status === "failed" || isDocStalled(doc)) && (
                     <button
                       type="button"
                       onClick={() => onRetryDoc?.(doc.doc_id)}

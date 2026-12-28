@@ -27,6 +27,7 @@ from app.documents.schema import (
     list_document_pages,
     save_document_chunks_incremental,
     save_extracted_pages_batch,
+    touch_document_heartbeat,
     update_document_state,
     upsert_document_page,
 )
@@ -40,8 +41,39 @@ DOC_EMBED_BATCH_SIZE = 20
 MAX_DOC_EMBED_CHARS = 6000
 OCR_CONCURRENCY = 3
 
+HEARTBEAT_INTERVAL_SECONDS = 60.0
 _DOC_LOCKS_GUARD = threading.Lock()
 _DOC_LOCKS: dict[int, threading.Lock] = {}
+
+
+class _HeartbeatThread:
+    """Periodically refreshes `documents.heartbeat_at` while a job is active."""
+
+    def __init__(self, user_id: str, doc_id: int, interval: float = HEARTBEAT_INTERVAL_SECONDS) -> None:
+        self._user_id = user_id
+        self._doc_id = doc_id
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._run,
+            daemon=True,
+            name=f"doc-heartbeat-{doc_id}",
+        )
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                touch_document_heartbeat(self._user_id, self._doc_id)
+            except Exception:
+                pass
+
+    def __enter__(self) -> _HeartbeatThread:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self._stop.set()
+        self._thread.join(timeout=1.0)
 
 
 def _get_doc_lock(doc_id: int) -> threading.Lock:
@@ -69,6 +101,7 @@ def process_document(user_id: str, doc_id: int) -> dict:
         return {"doc_id": doc_id, "status": "busy"}
 
     try:
+      with _HeartbeatThread(user_id, doc_id):
         doc = get_user_document(user_id, doc_id)
         if doc is None:
             return {"doc_id": doc_id, "status": "deleted"}
@@ -321,6 +354,7 @@ def process_document(user_id: str, doc_id: int) -> dict:
                                 status_message = %s,
                                 embed_done = %s,
                                 embed_total = %s,
+                                heartbeat_at = NOW(),
                                 updated_at = NOW()
                             WHERE user_id = %s AND id = %s;
                             """,

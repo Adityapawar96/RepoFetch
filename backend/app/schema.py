@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS repos (
     index_status TEXT NOT NULL DEFAULT 'ready',
     index_message TEXT,
     index_started_by TEXT,
+    heartbeat_at TIMESTAMPTZ,
     embed_done INTEGER NOT NULL DEFAULT 0,
     embed_total INTEGER NOT NULL DEFAULT 0,
     ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -50,6 +51,7 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS skipped_files_json TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_status TEXT NOT NULL DEFAULT 'ready';
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_message TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_started_by TEXT;
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_done INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_total INTEGER NOT NULL DEFAULT 0;
 
@@ -206,6 +208,8 @@ def init_schema() -> None:
 
 
 _UNSET = object()
+_ACTIVE_REPO_STATUSES = {"embedding", "cooling_down", "cloning", "parsing"}
+_TERMINAL_REPO_STATUSES = {"ready", "stopped", "paused", "failed", "daily_limit"}
 
 
 def update_repo_index_state(
@@ -228,6 +232,10 @@ def update_repo_index_state(
     if status is not None:
         sets.append("index_status = %s")
         params.append(status)
+        if status in _ACTIVE_REPO_STATUSES:
+            sets.append("heartbeat_at = NOW()")
+        elif status in _TERMINAL_REPO_STATUSES:
+            sets.append("heartbeat_at = NULL")
     if message is not None:
         sets.append("index_message = %s")
         params.append(message)
@@ -253,6 +261,43 @@ def update_repo_index_state(
         with own_conn.cursor() as cur:
             cur.execute(sql, params)
         own_conn.commit()
+
+
+def touch_repo_heartbeat(repo_id: int) -> None:
+    """Refresh `heartbeat_at` for an active repo job so other instances won't treat it as stale."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE repos
+                SET heartbeat_at = NOW()
+                WHERE id = %s AND index_status IN ('embedding', 'cooling_down', 'cloning', 'parsing');
+                """,
+                (repo_id,),
+            )
+        conn.commit()
+
+
+def recover_stale_repo_jobs(stale_minutes: int = 15) -> int:
+    """Pause only repo jobs whose heartbeat is older than `stale_minutes` (safe across instances)."""
+    mins = max(1, int(stale_minutes))
+    with get_direct_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE repos
+                SET index_status = 'paused',
+                    index_message = 'Indexing paused after a server restart. Click Re-index to resume.',
+                    index_started_by = NULL,
+                    heartbeat_at = NULL
+                WHERE index_status IN ('embedding', 'cooling_down', 'cloning', 'parsing')
+                  AND COALESCE(heartbeat_at, ingested_at) < NOW() - make_interval(mins => %s);
+                """,
+                (mins,),
+            )
+            recovered = cur.rowcount or 0
+        conn.commit()
+    return recovered
 
 
 def get_repo_index_started_by(repo_id: int) -> str | None:
@@ -468,7 +513,8 @@ def get_repo_by_id(repo_id: int) -> dict | None:
                 """
                 SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
                        languages_json, skipped_count, skipped_summary_json, skipped_files_json,
-                       index_status, index_message, embed_done, embed_total, ingested_at
+                       index_status, index_message, embed_done, embed_total, ingested_at,
+                       heartbeat_at
                 FROM repos
                 WHERE id = %s;
                 """,
@@ -481,6 +527,7 @@ def get_repo_by_id(repo_id: int) -> dict | None:
 
 
 def _row_to_repo(row: tuple) -> dict:
+    heartbeat = row[16] if len(row) > 16 else None
     return {
         "repo_id": row[0],
         "url": row[1],
@@ -498,6 +545,7 @@ def _row_to_repo(row: tuple) -> dict:
         "embed_done": row[13] or 0,
         "embed_total": row[14] or row[6] or 0,
         "ingested_at": row[15].isoformat(),
+        "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
     }
 
 
@@ -509,7 +557,8 @@ def get_repo_by_url(url: str) -> dict | None:
                 """
                 SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
                        languages_json, skipped_count, skipped_summary_json, skipped_files_json,
-                       index_status, index_message, embed_done, embed_total, ingested_at
+                       index_status, index_message, embed_done, embed_total, ingested_at,
+                       heartbeat_at
                 FROM repos
                 WHERE url = %s;
                 """,
@@ -571,7 +620,8 @@ def list_user_repos(user_id: str) -> list[dict]:
                 """
                 SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
                        r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
-                       r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at
+                       r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at,
+                       r.heartbeat_at
                 FROM user_repos ur
                 JOIN repos r ON r.id = ur.repo_id
                 WHERE ur.user_id = %s
@@ -771,7 +821,8 @@ def list_repos() -> list[dict]:
                 """
                 SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
                        languages_json, skipped_count, skipped_summary_json, skipped_files_json,
-                       index_status, index_message, embed_done, embed_total, ingested_at
+                       index_status, index_message, embed_done, embed_total, ingested_at,
+                       heartbeat_at
                 FROM repos
                 ORDER BY ingested_at DESC;
                 """
@@ -788,7 +839,7 @@ def get_repo_status(repo_id: int) -> dict | None:
             cur.execute(
                 """
                 SELECT r.id, r.index_status, r.index_message, r.embed_done, r.embed_total,
-                       COUNT(c.id), COUNT(c.embedding)
+                       COUNT(c.id), COUNT(c.embedding), r.heartbeat_at
                 FROM repos r
                 LEFT JOIN code_chunks c ON c.repo_id = r.id
                 WHERE r.id = %s
@@ -801,6 +852,7 @@ def get_repo_status(repo_id: int) -> dict | None:
         return None
     total_chunks = row[5] or 0
     total_embedded = row[6] or 0
+    heartbeat = row[7] if len(row) > 7 else None
     return {
         "repo_id": row[0],
         "index_status": row[1] or "ready",
@@ -809,6 +861,7 @@ def get_repo_status(repo_id: int) -> dict | None:
         "embed_total": row[4] or total_chunks,
         "total_chunks": total_chunks,
         "total_embedded": total_embedded,
+        "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
         "cooldown_seconds": 0,
         "reset_at": None,
     }

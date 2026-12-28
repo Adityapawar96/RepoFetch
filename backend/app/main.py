@@ -16,9 +16,11 @@ from app.config import (
     get_max_embeds_per_day,
     get_max_questions_per_day,
     get_max_repos_per_day,
+    get_stale_job_minutes,
 )
 from app.db import check_database
 from app.documents.router import router as documents_router
+from app.documents.schema import recover_stale_document_jobs
 from app.embeddings import (
     embed_repo_chunks,
     get_repo_live_meta,
@@ -45,6 +47,7 @@ from app.schema import (
     link_user_repo,
     list_chat_messages,
     list_user_repos,
+    recover_stale_repo_jobs,
     save_chat_message,
     unlink_user_repo,
     user_has_repo,
@@ -53,8 +56,11 @@ from app.search import hybrid_search, vector_search
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema and migrations once at startup."""
+    """Initialize database schema/migrations and recover stale jobs once at startup."""
     init_schema()
+    stale_minutes = get_stale_job_minutes()
+    recover_stale_repo_jobs(stale_minutes)
+    recover_stale_document_jobs(stale_minutes)
     yield
 
 

@@ -1,5 +1,57 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Spinner } from "./components/ui/progress.jsx";
+import { useDelayedVisible } from "./lib/useDelayedVisible.js";
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function runListTransition(updateFn) {
+  if (
+    typeof document === "undefined" ||
+    !document.startViewTransition ||
+    prefersReducedMotion()
+  ) {
+    updateFn();
+    return;
+  }
+  document.startViewTransition(() => {
+    flushSync(updateFn);
+  });
+}
+
+function runBadgeTransition(sourceEl, targetSelector, applyState) {
+  if (
+    typeof document === "undefined" ||
+    !document.startViewTransition ||
+    prefersReducedMotion() ||
+    !sourceEl
+  ) {
+    applyState();
+    return;
+  }
+  document
+    .querySelectorAll("[data-rf-code-badge], [data-rf-doc-badge]")
+    .forEach((el) => {
+      el.style.viewTransitionName = "none";
+    });
+  sourceEl.style.viewTransitionName = "rf-active-cite-badge";
+  const vt = document.startViewTransition(() => {
+    sourceEl.style.viewTransitionName = "none";
+    flushSync(applyState);
+    const target = document.querySelector(targetSelector);
+    if (target) target.style.viewTransitionName = "rf-active-cite-badge";
+  });
+  vt.finished.finally(() => {
+    sourceEl.style.viewTransitionName = "";
+    const target = document.querySelector(targetSelector);
+    if (target) target.style.viewTransitionName = "";
+  });
+}
 import {
   askDocuments,
   askRepo,
@@ -70,8 +122,10 @@ export default function App() {
 
   const [activeChunk, setActiveChunk] = useState(null);
   const [activeCitationNumber, setActiveCitationNumber] = useState(null);
+  const [isSameFileCitation, setIsSameFileCitation] = useState(false);
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState("");
+  const showSessionSplash = useDelayedVisible(sessionPending, 250);
 
   // Always start on the Add new repo page (repos section, no repo selected).
   const [section, setSection] = useState("repos");
@@ -374,7 +428,9 @@ export default function App() {
   async function handleDeleteDoc(docId) {
     try {
       await deleteDocument(docId);
-      setDocuments((prev) => prev.filter((d) => d.doc_id !== docId));
+      runListTransition(() => {
+        setDocuments((prev) => prev.filter((d) => d.doc_id !== docId));
+      });
       setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
       if (activeDocPage?.doc_id === docId) {
         setActiveDocPage(null);
@@ -428,17 +484,20 @@ export default function App() {
     }
   }
 
-  async function handleOpenDocPage(docOrCitation, pageNumber = 1, citationNum = null) {
+  async function handleOpenDocPage(docOrCitation, pageNumber = 1, citationNum = null, sourceEl = null) {
     const docId = docOrCitation?.doc_id;
     if (!docId) return;
     const reqId = ++docPageReqRef.current;
-    setShow((v) => ({ ...v, code: true }));
-    setActiveDocCitationNum(citationNum);
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      setMobileCodeOpen(true);
-    }
-    setDocPageLoading(true);
-    setDocPageError("");
+    const openUI = () => {
+      setShow((v) => ({ ...v, code: true }));
+      setActiveDocCitationNum(citationNum);
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        setMobileCodeOpen(true);
+      }
+      setDocPageLoading(true);
+      setDocPageError("");
+    };
+    runBadgeTransition(sourceEl, "[data-rf-doc-badge]", openUI);
     try {
       const page = await getDocumentPage(docId, pageNumber);
       if (reqId !== docPageReqRef.current) return;
@@ -729,7 +788,9 @@ export default function App() {
     try {
       await deleteRepo(repoId);
       const updated = await listRepos();
-      setRepos(updated);
+      runListTransition(() => {
+        setRepos(updated);
+      });
       setMessagesByRepo((prev) => {
         const next = { ...prev };
         delete next[repoId];
@@ -820,18 +881,26 @@ export default function App() {
     }
   }
 
-  async function handleOpenCitation(citation, citationNumber = null) {
+  async function handleOpenCitation(citation, citationNumber = null, sourceEl = null) {
     if (!selectedRepoId) return;
     const reqId = ++chunkReqRef.current;
     const repoId = selectedRepoId;
-    setShow((v) => ({ ...v, code: true }));
-    setActiveCitationNumber(citationNumber);
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      setMobileCodeOpen(true);
-    }
-
-    setChunkLoading(true);
-    setChunkError("");
+    const isMobile = window.matchMedia("(max-width: 1023px)").matches;
+    const viewerOpenNow = isMobile ? mobileCodeOpen : show.code;
+    const sameFile = Boolean(
+      viewerOpenNow && activeChunk && activeChunk.file_path === citation.file_path
+    );
+    const openUI = () => {
+      setIsSameFileCitation(sameFile);
+      setShow((v) => ({ ...v, code: true }));
+      setActiveCitationNumber(citationNumber);
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        setMobileCodeOpen(true);
+      }
+      setChunkLoading(!sameFile);
+      setChunkError("");
+    };
+    runBadgeTransition(sourceEl, "[data-rf-code-badge]", openUI);
     try {
       const chunk = await fetchChunk(repoId, citation.chunk_id);
       if (reqId !== chunkReqRef.current) return;
@@ -893,14 +962,16 @@ export default function App() {
     }
   }
 
-  // Session restoration splash (prevents login screen flash on refresh).
+  // Session restoration splash (delayed so cached sessions never flash).
   if (sessionPending) {
     return (
       <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[var(--rf-ground)] text-[var(--rf-text)]">
-        <div className="flex items-center gap-2 text-[14px] text-[var(--rf-text-muted)]">
-          <Loader2 className="spin-snap h-4 w-4 text-[var(--rf-primary)]" />
-          <span>Restoring session...</span>
-        </div>
+        {showSessionSplash && (
+          <div className="rf-fade-enter flex items-center gap-2.5 text-[14px] text-[var(--rf-text-muted)]">
+            <Spinner size={15} label="Restoring session" />
+            <span>Restoring session…</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -955,6 +1026,7 @@ export default function App() {
     onClose: handleCloseCodePanel,
     repoUrl: selectedRepo?.url,
     citationNumber: activeCitationNumber,
+    isSameFileCitation,
     isDark,
   };
 
@@ -1039,7 +1111,7 @@ export default function App() {
       activeCitationNumber={activeDocCitationNum}
       onAsk={handleAskDocs}
       onClearChat={handleClearDocChat}
-      onOpenCitation={(c, num) => handleOpenDocPage(c, c.page_number, num)}
+      onOpenCitation={(c, num, el) => handleOpenDocPage(c, c.page_number, num, el)}
       onOpenSidebar={() => setMobileSidebarOpen(true)}
       onToggleViewer={handleToggleCodePanel}
       onUploadFiles={handleUploadDocs}

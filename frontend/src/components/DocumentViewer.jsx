@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { fetchDocumentPageImageBlob } from "@/api.js";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
 function renderExtractedMarkdown(text) {
@@ -164,6 +165,8 @@ export default function DocumentViewer({
   const [zoom, setZoom] = useState(1);
   const [imgUrl, setImgUrl] = useState("");
   const [imgLoading, setImgLoading] = useState(false);
+  const showSkeleton = useDelayedVisible(loading, 300);
+  const showImgSkeleton = useDelayedVisible(imgLoading, 300);
 
   useEffect(() => {
     let active = true;
@@ -202,14 +205,17 @@ export default function DocumentViewer({
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {page && citationNumber != null ? (
-            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
+            <span
+              data-rf-doc-badge="true"
+              className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border border-[var(--rf-cite)] bg-[var(--rf-cite)] px-1.5 font-mono text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]"
+            >
               {citationNumber}
             </span>
           ) : (
             <FileText className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.7} />
           )}
           <span
-            className="truncate text-[14px] font-medium text-[var(--rf-text)]"
+            className="min-w-0 truncate text-[14px] font-medium text-[var(--rf-text)]"
             title={page ? `${page.filename} — Page ${page.page_number}` : "Document viewer"}
           >
             {page ? page.filename : "Document viewer"}
@@ -224,7 +230,7 @@ export default function DocumentViewer({
                 disabled={page.page_number <= 1}
                 onClick={() => onNavigatePage?.(page.doc_id, page.page_number - 1)}
                 aria-label="Previous page"
-                className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
+                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -236,7 +242,7 @@ export default function DocumentViewer({
                 disabled={page.page_number >= page.page_count}
                 onClick={() => onNavigatePage?.(page.doc_id, page.page_number + 1)}
                 aria-label="Next page"
-                className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
+                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -249,7 +255,7 @@ export default function DocumentViewer({
               onClick={onClose}
               title="Hide page viewer"
               aria-label="Close document viewer"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               <PanelRightClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
@@ -303,7 +309,7 @@ export default function DocumentViewer({
                   type="button"
                   onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
                   aria-label="Zoom out"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-6 lg:w-6"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-7 lg:w-7"
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
@@ -311,7 +317,7 @@ export default function DocumentViewer({
                   type="button"
                   onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
                   aria-label="Zoom in"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-6 lg:w-6"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-7 lg:w-7"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
@@ -335,23 +341,27 @@ export default function DocumentViewer({
 
       {/* Body */}
       {loading ? (
-        <div className="space-y-3 p-4">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-4 w-4/5" />
-        </div>
+        showSkeleton ? (
+          <div className="rf-fade-enter space-y-3 p-4" role="status" aria-label="Loading document page">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )
       ) : error ? (
         <div className="p-4">
-          <div className="rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 font-mono text-sm text-[var(--rf-danger-text)]" role="alert">
+          <div className="rf-fade-enter rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]" role="alert">
             {error}
           </div>
         </div>
       ) : !page ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
           <FileText className="mb-3 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} />
-          <p className="font-mono text-sm font-medium text-[var(--rf-text)]">No page open</p>
-          <p className="mt-1 max-w-[260px] text-sm leading-relaxed text-[var(--rf-text-subtle)]">
-            Click a citation chip or View button to compare the original page against extracted text
+          <p className="text-[14px] font-medium text-[var(--rf-text)]">No page open</p>
+          <p className="mt-1 max-w-[260px] text-[14px] leading-relaxed text-[var(--rf-text-subtle)]">
+            Click a citation marker or document name to compare the original page with extracted text.
           </p>
         </div>
       ) : (
@@ -365,24 +375,26 @@ export default function DocumentViewer({
           {viewMode !== "text" && (
             <div
               className={cn(
-                "rf-scroll min-h-0 overflow-auto bg-[var(--rf-ground)] p-3",
+                "rf-scroll min-h-0 overflow-auto bg-[var(--rf-sidebar)] p-3",
                 viewMode === "split" && "border-b border-[var(--rf-hairline)] @[560px]:border-r @[560px]:border-b-0"
               )}
             >
-              <div className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--rf-text-subtle)]">
+              <div className="mb-2 text-[12px] font-medium text-[var(--rf-text-muted)]">
                 Original page
               </div>
               {imgLoading ? (
-                <Skeleton className="h-64 w-full" />
+                showImgSkeleton ? <Skeleton className="h-64 w-full" /> : <div className="h-64" />
               ) : imgUrl ? (
-                <img
-                  src={imgUrl}
-                  alt={`${page.filename} page ${page.page_number}`}
-                  style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: "none" }}
-                  className="rounded border border-[var(--rf-hairline)] bg-white shadow-[var(--rf-shadow-card)]"
-                />
+                <div className="overflow-auto rounded-[var(--rf-radius-btn)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-card)] ring-1 ring-[var(--rf-hairline)]">
+                  <img
+                    src={imgUrl}
+                    alt={`${page.filename} page ${page.page_number}`}
+                    style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: "none" }}
+                    className="block rounded-[4px] bg-white"
+                  />
+                </div>
               ) : (
-                <div className="rounded border border-dashed border-[var(--rf-hairline-strong)] p-6 text-center text-xs text-[var(--rf-text-subtle)]">
+                <div className="rounded-[var(--rf-radius-btn)] border border-dashed border-[var(--rf-hairline-strong)] p-6 text-center text-[13px] text-[var(--rf-text-subtle)]">
                   Preview image unavailable for this page.
                 </div>
               )}
@@ -392,7 +404,7 @@ export default function DocumentViewer({
           {/* Extracted Text Pane */}
           {viewMode !== "original" && (
             <div className="rf-scroll min-h-0 overflow-auto bg-[var(--rf-surface)] p-4">
-              <div className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--rf-text-subtle)]">
+              <div className="mb-2 text-[12px] font-medium text-[var(--rf-text-muted)]">
                 Extracted text ({page.method === "ocr" ? "OCR" : "text layer"})
               </div>
               {page.extracted_text ? (

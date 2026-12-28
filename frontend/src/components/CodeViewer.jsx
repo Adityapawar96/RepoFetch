@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -11,7 +11,14 @@ import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { Skeleton } from "@/components/ui/skeleton";
 import { safeGitHubUrl } from "@/lib/safeUrl";
+import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
+
+function getBasename(filePath) {
+  if (!filePath) return "";
+  const parts = filePath.split("/");
+  return parts[parts.length - 1] || filePath;
+}
 
 const LANG_LOADERS = {
   javascript: () => import("@shikijs/langs/javascript"),
@@ -168,12 +175,16 @@ export default function CodeViewer({
   onClose,
   repoUrl,
   citationNumber,
+  isSameFileCitation = false,
   isDark = false,
 }) {
   const [copied, setCopied] = useState(false);
   const [tokenLines, setTokenLines] = useState(null);
-  const [highlighting, setHighlighting] = useState(false);
+  const [gutterRect, setGutterRect] = useState(null);
   const firstHighlightedRef = useRef(null);
+  const lastHighlightedRef = useRef(null);
+  const preRef = useRef(null);
+  const showSkeleton = useDelayedVisible(loading, 300);
 
   const displayContent = chunk?.context_content ?? chunk?.content ?? "";
   const displayStartLine = chunk?.context_start_line ?? chunk?.start_line ?? 1;
@@ -188,7 +199,6 @@ export default function CodeViewer({
         return;
       }
 
-      setHighlighting(true);
       try {
         const highlighter = await getHighlighter();
         const targetLang = detectLanguage(chunk.file_path, chunk.language);
@@ -205,10 +215,6 @@ export default function CodeViewer({
         if (!cancelled) {
           setTokenLines(null);
         }
-      } finally {
-        if (!cancelled) {
-          setHighlighting(false);
-        }
       }
     }
 
@@ -218,11 +224,31 @@ export default function CodeViewer({
     };
   }, [chunk?.id, displayContent, chunk?.file_path, shikiTheme]);
 
+  // Measure the sliding gutter track when switching citations within the same file (borrowed from Direction B).
+  useLayoutEffect(() => {
+    if (!chunk || !isSameFileCitation || !firstHighlightedRef.current || !preRef.current) {
+      setGutterRect(null);
+      return undefined;
+    }
+    const measure = () => {
+      const first = firstHighlightedRef.current;
+      const last = lastHighlightedRef.current || first;
+      if (!first || !last) return;
+      const y = first.offsetTop;
+      const h = Math.max(first.offsetHeight, last.offsetTop + last.offsetHeight - y);
+      setGutterRect({ y, h });
+    };
+    measure();
+    const raf = window.requestAnimationFrame(measure);
+    return () => window.cancelAnimationFrame(raf);
+  }, [chunk?.id, chunk?.start_line, chunk?.end_line, isSameFileCitation, tokenLines]);
+
   // Smoothly scroll to the cited lines when a chunk finishes loading/highlighting.
   useEffect(() => {
     if (chunk && firstHighlightedRef.current) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       firstHighlightedRef.current.scrollIntoView({
-        behavior: "smooth",
+        behavior: reduce ? "auto" : "smooth",
         block: "center",
       });
     }
@@ -255,7 +281,10 @@ export default function CodeViewer({
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {chunk && citationNumber != null ? (
-            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
+            <span
+              data-rf-code-badge="true"
+              className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border border-[var(--rf-cite)] bg-[var(--rf-cite)] px-1.5 font-mono text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]"
+            >
               {citationNumber}
             </span>
           ) : (
@@ -268,10 +297,11 @@ export default function CodeViewer({
 
           {chunk ? (
             <span
-              className="truncate font-mono text-[13px] font-medium text-[var(--rf-text)]"
+              className="min-w-0 truncate font-mono text-[12.5px] font-medium text-[var(--rf-text)]"
               title={`${chunk.file_path} (lines ${chunk.start_line}–${chunk.end_line})`}
             >
-              {chunk.file_path}
+              <span className="sm:hidden">{getBasename(chunk.file_path)}</span>
+              <span className="hidden sm:inline">{chunk.file_path}</span>
             </span>
           ) : (
             <span className="text-[14px] font-medium text-[var(--rf-text)]">
@@ -288,7 +318,7 @@ export default function CodeViewer({
               rel="noopener noreferrer"
               title="View on GitHub"
               aria-label="Open cited lines on GitHub"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               <GitHubMark className="h-4 w-4" />
             </a>
@@ -300,12 +330,12 @@ export default function CodeViewer({
               onClick={handleCopy}
               title={copied ? "Copied code" : "Copy code"}
               aria-label={copied ? "Copied code" : "Copy code"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               {copied ? (
-                <Check className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+                <Check key="check" className="rf-icon-swap h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
               ) : (
-                <Copy className="h-4 w-4" strokeWidth={1.7} />
+                <Copy key="copy" className="rf-icon-swap h-4 w-4" strokeWidth={1.7} />
               )}
             </button>
           )}
@@ -316,7 +346,7 @@ export default function CodeViewer({
               onClick={onClose}
               title="Hide code panel"
               aria-label="Close source code panel"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               <PanelRightClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
@@ -326,25 +356,26 @@ export default function CodeViewer({
 
       {/* Body */}
       {loading ? (
-        <div
-          className="flex flex-col gap-2.5 p-4"
-          role="status"
-          aria-label="Loading source code"
-        >
-          {[68, 84, 52, 90, 44, 76, 60, 82, 50, 70].map((width, i) => (
-            <div key={i} className="flex items-center gap-4">
-              <Skeleton className="h-3 w-7 shrink-0" />
-              <Skeleton
-                className="h-3"
-                style={{ width: `${width}%` }}
-              />
-            </div>
-          ))}
-        </div>
+        showSkeleton ? (
+          <div
+            className="rf-fade-enter flex flex-col gap-2.5 p-4"
+            role="status"
+            aria-label="Loading source code"
+          >
+            {[68, 84, 52, 90, 44, 76, 60, 82, 50, 70].map((width, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-3 w-7 shrink-0" />
+                <Skeleton className="h-3" style={{ width: `${width}%` }} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )
       ) : error ? (
         <div className="p-4">
           <div
-            className="flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 font-mono text-sm leading-relaxed text-[var(--rf-danger-text)]"
+            className="rf-fade-enter flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
             role="alert"
           >
             <AlertCircle
@@ -358,9 +389,9 @@ export default function CodeViewer({
       ) : !chunk ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
           <FileCode2 className="mb-3 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} aria-hidden="true" />
-          <p className="font-mono text-sm font-medium text-[var(--rf-text)]">No file open</p>
-          <p className="mt-1 max-w-[260px] text-sm leading-relaxed text-[var(--rf-text-subtle)]">
-            Select any citation badge to inspect the highlighted lines
+          <p className="text-[14px] font-medium text-[var(--rf-text)]">No file open</p>
+          <p className="mt-1 max-w-[260px] text-[14px] leading-relaxed text-[var(--rf-text-subtle)]">
+            Select any citation marker to inspect the highlighted lines.
           </p>
         </div>
       ) : (
@@ -370,38 +401,66 @@ export default function CodeViewer({
           tabIndex={0}
           aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}
         >
-          {/* Symbol Strip */}
-          {(chunk.symbol_name || chunk.chunk_type) && (
+          {/* Quiet flat Ledger symbol strip (no pill bar) */}
+          {(chunk.symbol_name || chunk.chunk_type || chunk.file_path) && (
             <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] px-4 py-1.5 font-mono text-[12px]">
-              <div className="flex min-w-0 items-center gap-2 text-[var(--rf-text-muted)]">
-                <span className="truncate font-medium text-[var(--rf-text)]">
-                  {chunk.chunk_type ? `${chunk.chunk_type}: ` : ""}
-                  {chunk.symbol_name}
-                </span>
-              </div>
-              <span className="shrink-0 rounded-[6px] bg-[var(--rf-cite-bg)] px-2 py-0.5 font-medium tabular-nums text-[var(--rf-text)]">
+              <span className="min-w-0 truncate text-[var(--rf-text-muted)]" title={chunk.file_path}>
+                {chunk.symbol_name ? (
+                  <span className="font-medium text-[var(--rf-text)]">
+                    {chunk.chunk_type ? `${chunk.chunk_type}: ` : ""}
+                    {chunk.symbol_name}
+                  </span>
+                ) : (
+                  chunk.file_path
+                )}
+              </span>
+              <span className="shrink-0 tabular-nums text-[var(--rf-text-muted)]">
                 L{chunk.start_line}–L{chunk.end_line}
               </span>
             </div>
           )}
 
-          <pre className={cn("shiki", highlighting && "opacity-70 transition-opacity")}>
+          {/* Full path hint on mobile where header shows basename */}
+          <div className="border-b border-[var(--rf-hairline)] bg-[var(--rf-code)] px-4 py-1 font-mono text-[12px] text-[var(--rf-text-muted)] break-all sm:hidden">
+            {chunk.file_path}
+          </div>
+
+          <pre ref={preRef} className="shiki">
+            {isSameFileCitation && gutterRect && (
+              <div
+                aria-hidden="true"
+                className="rf-gutter-track"
+                style={{
+                  transform: `translateY(${gutterRect.y}px)`,
+                  height: `${gutterRect.h}px`,
+                }}
+              />
+            )}
             <code>
               {rawLines.map((plainLine, index) => {
                 const lineNumber = displayStartLine + index;
                 const isHighlighted =
                   lineNumber >= chunk.start_line && lineNumber <= chunk.end_line;
                 const isFirstHighlighted = lineNumber === chunk.start_line;
+                const isLastHighlighted = lineNumber === chunk.end_line;
                 const tokens = tokenLines?.[index];
 
                 return (
                   <div
-                    key={`${chunk.id}-${lineNumber}`}
-                    ref={isFirstHighlighted ? firstHighlightedRef : undefined}
+                    key={`${chunk.file_path}-${lineNumber}`}
+                    ref={
+                      isFirstHighlighted
+                        ? firstHighlightedRef
+                        : isLastHighlighted
+                        ? lastHighlightedRef
+                        : undefined
+                    }
                     className={cn(
                       "code-line",
                       isHighlighted
-                        ? "code-line-highlighted sweep-active"
+                        ? isSameFileCitation
+                          ? "code-line-highlighted"
+                          : "code-line-highlighted sweep-active"
                         : "code-line-context"
                     )}
                   >

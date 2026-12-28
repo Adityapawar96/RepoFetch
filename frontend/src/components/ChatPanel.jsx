@@ -15,10 +15,13 @@ import GitHubMark from "@/components/GitHubMark";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { MenuPopover } from "@/components/ui/menu-popover";
+import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCitationTokens } from "@/lib/citations";
 import { safeGitHubUrl } from "@/lib/safeUrl";
 import { useBackToClose } from "@/lib/useBackToClose";
+import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
 function getSampleQuestions(repo) {
@@ -77,10 +80,10 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
           key={key}
           title={isCurrentFile ? `Currently open: ${activeFilePath}` : undefined}
           className={cn(
-            "rounded-[5px] px-1.5 py-0.5 font-mono text-[0.875em] transition-colors",
+            "rounded-[var(--rf-radius-chip)] border px-1.5 py-0.5 font-mono text-[0.86em] transition-colors",
             isCurrentFile
-              ? "bg-[var(--rf-cite-bg-active)] font-medium text-[var(--rf-text)] ring-1 ring-[var(--rf-cite-border)]"
-              : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
+              ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] font-medium text-[var(--rf-text)]"
+              : "border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
           )}
         >
           {codeText}
@@ -105,24 +108,27 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
   });
 }
 
-function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, key) {
+function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, key, onPulse) {
   const isActive = activeChunkId != null && activeChunkId === citation.chunk_id;
   const isSameFile = !isActive && activeFilePath && activeFilePath === citation.file_path;
   return (
     <button
       key={key}
       type="button"
-      onClick={() => onOpenCitation(citation, number)}
+      onClick={(e) => {
+        onPulse?.(citation.chunk_id);
+        onOpenCitation(citation, number, e.currentTarget);
+      }}
       aria-pressed={isActive}
       title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[6px] px-1 text-[12px] font-medium leading-none tabular-nums cursor-pointer transition-colors after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+        "rf-pressable rf-pressable-chip relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
         isActive
-          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+          ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
           : isSameFile
-          ? "bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg-active)]"
-          : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
+          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg-active)]"
+          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
       )}
     >
       {number}
@@ -130,7 +136,7 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
   );
 }
 
-function renderInlineWithCitations(text, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, keyPrefix) {
+function renderInlineWithCitations(text, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, keyPrefix, onPulse) {
   if (!citations || citations.length === 0) {
     return renderInlineFormatting(text, keyPrefix, activeFilePath);
   }
@@ -157,7 +163,8 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
             activeChunkId,
             activeFilePath,
             onOpenCitation,
-            `${keyPrefix}-c-${idx}-${rIdx}`
+            `${keyPrefix}-c-${idx}-${rIdx}`,
+            onPulse
           );
         })}
       </span>
@@ -248,7 +255,7 @@ function parseMarkdownBlocks(text) {
   return blocks;
 }
 
-function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, activeFilePath }) {
+function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, activeFilePath, onPulse }) {
   const citationByRef = useMemo(() => {
     const map = new Map();
     (citations || []).forEach((c, idx) => {
@@ -263,12 +270,12 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
   const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
 
   return (
-    <div className="space-y-4 text-[16px] leading-[1.6] text-[var(--rf-text)]">
+    <div className="space-y-4 text-[15.5px] leading-[1.65] text-[var(--rf-text)]">
       {blocks.map((block, idx) => {
         if (block.type === "heading") {
           return (
             <h4 key={`h-${idx}`} className="pt-1 text-[16px] font-semibold text-[var(--rf-text)]">
-              {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `h-${idx}`)}
+              {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `h-${idx}`, onPulse)}
             </h4>
           );
         }
@@ -277,7 +284,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
           return (
             <pre
               key={`cb-${idx}`}
-              className="rf-scroll overflow-x-auto rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-code)] p-4 font-mono text-[13px] leading-relaxed text-[var(--rf-text)]"
+              className="rf-scroll overflow-x-auto rounded-[var(--rf-radius-card)] border border-[var(--rf-hairline)] bg-[var(--rf-code)] p-4 font-mono text-[13px] leading-relaxed text-[var(--rf-text)]"
             >
               <code>{block.content}</code>
             </pre>
@@ -288,8 +295,8 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
           return (
             <ul key={`ul-${idx}`} className="list-disc space-y-2 pl-5">
               {block.items.map((item, i) => (
-                <li key={`li-${idx}-${i}`} className="break-words pl-1">
-                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ul-${idx}-${i}`)}
+                <li key={`li-${idx}-${i}`} className="break-words rounded-[4px] pl-1">
+                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ul-${idx}-${i}`, onPulse)}
                 </li>
               ))}
             </ul>
@@ -300,8 +307,8 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
           return (
             <ol key={`ol-${idx}`} className="list-decimal space-y-2 pl-5">
               {block.items.map((item, i) => (
-                <li key={`oli-${idx}-${i}`} className="break-words pl-1">
-                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ol-${idx}-${i}`)}
+                <li key={`oli-${idx}-${i}`} className="break-words rounded-[4px] pl-1">
+                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ol-${idx}-${i}`, onPulse)}
                 </li>
               ))}
             </ol>
@@ -310,7 +317,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         return (
           <p key={`p-${idx}`} className="break-words">
-            {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `p-${idx}`)}
+            {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `p-${idx}`, onPulse)}
           </p>
         );
       })}
@@ -320,11 +327,17 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
 function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }) {
   const [copied, setCopied] = useState(false);
+  const [pulseCount, setPulseCount] = useState(0);
 
   const uniqueCitations = useMemo(() => {
     if (!msg.citations || msg.citations.length === 0) return [];
     return msg.citations.map((citation, idx) => ({ citation, number: idx + 1 }));
   }, [msg.citations]);
+
+  const isLinked = useMemo(
+    () => activeChunkId != null && uniqueCitations.some(({ citation }) => citation.chunk_id === activeChunkId),
+    [activeChunkId, uniqueCitations]
+  );
 
   async function handleCopyAnswer() {
     if (!msg.text) return;
@@ -340,7 +353,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   if (msg.isError) {
     return (
       <article
-        className="flex items-start gap-2.5 rounded-[12px] bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
+        className="rf-fade-enter flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
         role="alert"
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
@@ -350,9 +363,19 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   }
 
   return (
-    <article className="space-y-3">
+    <article
+      className={cn(
+        "space-y-3",
+        uniqueCitations.length > 0 && "rf-answer-ledger",
+        pulseCount > 0 && "rf-answer-pulse"
+      )}
+      data-linked={isLinked ? "true" : undefined}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && pulseCount > 0) setPulseCount(0);
+      }}
+    >
       {msg.found === false ? (
-        <p className="text-[16px] leading-[1.6] text-[var(--rf-text-muted)]">{msg.text}</p>
+        <p className="text-[15.5px] leading-[1.65] text-[var(--rf-text-muted)]">{msg.text}</p>
       ) : (
         <StructuredAnswer
           text={msg.text}
@@ -360,12 +383,16 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
           onOpenCitation={onOpenCitation}
           activeChunkId={activeChunkId}
           activeFilePath={activeFilePath}
+          onPulse={() => setPulseCount((n) => n + 1)}
         />
       )}
 
-      {/* Compact one-line citation cards wrapping in a row */}
+      {/* Direction A (Ledger): compact dot-leader provenance rows */}
       {uniqueCitations.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-1" aria-label="Verified citations">
+        <div
+          className="mt-4 flex flex-col gap-0.5 border-t border-[var(--rf-hairline)] pt-2.5"
+          aria-label="Verified citations"
+        >
           {uniqueCitations.map(({ citation, number }) => {
             const isSelected = activeChunkId != null && activeChunkId === citation.chunk_id;
             const scoreLabel = citation.score != null ? ` · ${Math.round(citation.score * 100)}% match` : "";
@@ -374,29 +401,36 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
                 key={citation.chunk_id}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() => onOpenCitation(citation, number)}
+                onClick={(e) => {
+                  const badgeEl = e.currentTarget.querySelector("[data-rf-source-idx]") || e.currentTarget;
+                  setPulseCount((n) => n + 1);
+                  onOpenCitation(citation, number, badgeEl);
+                }}
                 title={`${citation.file_path} (${citation.start_line}–${citation.end_line})${scoreLabel}`}
                 className={cn(
-                  "inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-[8px] border px-2.5 py-1 text-[13px] transition-colors lg:min-h-8",
+                  "rf-pressable -mx-2 flex min-h-11 w-[calc(100%+1rem)] min-w-0 cursor-pointer items-center gap-2.5 rounded-[var(--rf-radius-row)] px-2 text-left font-mono text-[12.5px] lg:min-h-8",
                   isSelected
-                    ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite-bg)] text-[var(--rf-text)]"
-                    : "border-[var(--rf-hairline)] bg-transparent text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+                    ? "bg-[var(--rf-cite-bg)] text-[var(--rf-text)]"
+                    : "text-[var(--rf-text)] hover:bg-[var(--rf-sidebar)]"
                 )}
               >
                 <span
+                  data-rf-source-idx="true"
                   className={cn(
-                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] px-1 text-[12px] font-medium tabular-nums",
+                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 text-[12px] font-medium tabular-nums",
                     isSelected
-                      ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-                      : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)]"
+                      ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+                      : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)]"
                   )}
                 >
                   {number}
                 </span>
-                <span className="truncate font-mono text-[12px] text-[var(--rf-text)]">
-                  {getBaseFilename(citation.file_path)}
+                <span className="min-w-0 truncate text-[12.5px] text-[var(--rf-text)]">
+                  <span className="sm:hidden">{getBaseFilename(citation.file_path)}</span>
+                  <span className="hidden sm:inline">{citation.file_path}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[12px] tabular-nums text-[var(--rf-text-muted)]">
+                <span className="rf-source-dots" aria-hidden="true" />
+                <span className="shrink-0 text-[12px] tabular-nums text-[var(--rf-text-muted)]">
                   L{citation.start_line}–{citation.end_line}
                 </span>
               </button>
@@ -412,22 +446,22 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
           onClick={handleCopyAnswer}
           title={copied ? "Copied" : "Copy answer"}
           aria-label={copied ? "Copied answer" : "Copy answer"}
-          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+          className="rf-pressable inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
         >
           {copied ? (
-            <Check className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+            <Check key="check" className="rf-icon-swap h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
           ) : (
-            <Copy className="h-4 w-4" strokeWidth={1.7} />
+            <Copy key="copy" className="rf-icon-swap h-4 w-4" strokeWidth={1.7} />
           )}
         </button>
 
         {uniqueCitations.length > 0 && (
           <button
             type="button"
-            onClick={() => onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number)}
+            onClick={(e) => onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number, e.currentTarget)}
             title="Open code"
             aria-label="Open code"
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+            className="rf-pressable inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
           >
             <Code2 className="h-4 w-4" strokeWidth={1.7} />
           </button>
@@ -473,6 +507,8 @@ export default function ChatPanel({
   const prevMsgCountRef = useRef(messages.length);
   const prevAskingRef = useRef(asking);
   const activeFilePath = activeChunk?.file_path || null;
+  const showMessagesSkeleton = useDelayedVisible(messagesLoading, 300);
+  const showWorking = useDelayedVisible(asking, 150);
 
   useEffect(() => {
     setConfirmClear(false);
@@ -553,8 +589,8 @@ export default function ChatPanel({
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
-      {/* Quiet minimal header — right toggle sits at fixed (right: 12px, top: 8px) when viewer is closed */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 pl-4 pr-3">
+      {/* Unified Ledger header seam matching CodeViewer */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <button
@@ -602,25 +638,24 @@ export default function ChatPanel({
                 <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
               </button>
 
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="rf-dialog-pop absolute top-full right-0 z-40 mt-1 w-40 rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-float)]"
+              <MenuPopover
+                open={menuOpen}
+                origin="top-right"
+                className="absolute top-full right-0 z-40 mt-1 w-40"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmClear(true);
+                  }}
+                  className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setConfirmClear(true);
-                    }}
-                    className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
-                  >
-                    <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-                    <span>Clear chat</span>
-                  </button>
-                </div>
-              )}
+                  <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                  <span>Clear chat</span>
+                </button>
+              </MenuPopover>
             </div>
           )}
 
@@ -697,19 +732,26 @@ export default function ChatPanel({
                   required
                   className="h-11 rounded-[12px] font-mono text-[13px] shadow-[var(--rf-shadow-composer)] lg:h-11"
                 />
-                <Button type="submit" disabled={ingesting || !emptyUrl.trim()} className="h-11 rounded-[12px] px-5 lg:h-11">
-                  {ingesting ? "Indexing..." : "Index"}
+                <Button
+                  type="submit"
+                  disabled={ingesting || !emptyUrl.trim()}
+                  loading={ingesting && Boolean(emptyUrl.trim())}
+                  className="h-11 rounded-[var(--rf-radius-btn)] px-5 lg:h-11"
+                >
+                  Index
                 </Button>
               </form>
             )}
           </div>
         ) : messagesLoading ? (
-          <div className="mx-auto flex max-w-[720px] flex-col gap-4 py-4" role="status" aria-label="Loading chat history">
-            <Skeleton className="ml-auto h-10 w-56 rounded-[16px]" />
-            <Skeleton className="h-4 w-[88%]" />
-            <Skeleton className="h-4 w-[72%]" />
-            <Skeleton className="h-4 w-[58%]" />
-          </div>
+          showMessagesSkeleton ? (
+            <div className="rf-fade-enter mx-auto flex max-w-[66ch] flex-col gap-4 py-4" role="status" aria-label="Loading chat history">
+              <Skeleton className="ml-auto h-10 w-56 rounded-[var(--rf-radius-bubble)]" />
+              <Skeleton className="h-4 w-[88%]" />
+              <Skeleton className="h-4 w-[72%]" />
+              <Skeleton className="h-4 w-[58%]" />
+            </div>
+          ) : null
         ) : messages.length === 0 ? (
           <div className="mx-auto flex min-h-full max-w-[600px] flex-col items-center justify-center py-8 text-center">
             <h2 className="text-[22px] font-semibold tracking-tight text-[var(--rf-text)]">
@@ -725,7 +767,7 @@ export default function ChatPanel({
                   type="button"
                   onClick={() => onAsk(sample)}
                   disabled={asking}
-                  className="min-h-11 cursor-pointer rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3.5 py-2 text-[13px] text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
+                  className="rf-pressable min-h-11 cursor-pointer rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3.5 py-2 text-[13px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
                 >
                   {sample}
                 </button>
@@ -733,11 +775,11 @@ export default function ChatPanel({
             </div>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-[720px] flex-col gap-7 pb-4">
+          <div className="mx-auto flex max-w-[66ch] flex-col gap-7 pb-4">
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-[16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
+                  <div className="max-w-[82%] rounded-[var(--rf-radius-bubble)] border border-[var(--rf-hairline)] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -752,11 +794,14 @@ export default function ChatPanel({
               )
             )}
 
-            {asking && (
-              <div className="space-y-2.5 py-1" role="status" aria-label="Generating answer">
-                <Skeleton className="h-4 w-[86%]" />
-                <Skeleton className="h-4 w-[70%]" />
-                <Skeleton className="h-4 w-[52%]" />
+            {asking && showWorking && (
+              <div
+                className="rf-fade-enter flex items-center gap-2.5 py-1 text-[14px] text-[var(--rf-text-muted)]"
+                role="status"
+                aria-label="Generating answer"
+              >
+                <Spinner size={14} label="Searching indexed code" />
+                <span>Searching indexed code…</span>
               </div>
             )}
             <div ref={endRef} />
@@ -764,16 +809,16 @@ export default function ChatPanel({
         )}
       </div>
 
-      {/* Single rounded composer with circular accent send button */}
+      {/* Single rounded composer with square-rounded Ledger send button */}
       {selectedRepo && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             submitQuestion();
           }}
-          className="shrink-0 px-4 pt-2 pb-5"
+          className="rf-pb-safe shrink-0 px-4 pt-2"
         >
-          <div className="mx-auto flex max-w-[720px] items-end gap-2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+          <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
             <label htmlFor={inputId} className="sr-only">
               Ask a question about the selected repository
             </label>
@@ -799,7 +844,7 @@ export default function ChatPanel({
               disabled={!selectedRepo || asking || !question.trim()}
               aria-label="Send question"
               title="Send"
-              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] transition-[background-color,opacity] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+              className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
             >
               <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
             </button>

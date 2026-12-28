@@ -436,6 +436,37 @@ def api(keys: KeyBundle, store: MemoryStore):
                 msg["doc_ids"] = [x for x in doc_ids if int(x) != doc_id]
             return True
 
+    def fake_create_doc_if_under_limit(uid: str, *, max_docs: int, **kw):
+        with store.lock:
+            store._maybe_fail()
+            count = sum(1 for d in store.documents.values() if d["user_id"] == uid)
+            if count >= max_docs:
+                return None
+            did = store.next_doc_id
+            store.next_doc_id += 1
+            doc = {
+                "doc_id": did,
+                "user_id": uid,
+                "filename": kw["filename"],
+                "file_ext": kw["file_ext"],
+                "mime_type": kw["mime_type"],
+                "size_bytes": kw["size_bytes"],
+                "page_count": 0,
+                "status": "uploading",
+                "status_message": "Uploaded",
+                "ocr_done": 0,
+                "ocr_total": 0,
+                "embed_done": 0,
+                "embed_total": 0,
+                "warnings": [],
+                "error_message": "",
+                "created_at": store._now(),
+                "updated_at": store._now(),
+                "heartbeat_at": store._now(),
+            }
+            store.documents[did] = doc
+            return {k: v for k, v in doc.items() if k != "user_id"}
+
     patches = [
         patch.object(auth_mod, "_get_jwk_client", return_value=jwk_client),
         patch.object(main_mod, "init_schema", return_value=None),
@@ -505,14 +536,7 @@ def api(keys: KeyBundle, store: MemoryStore):
         # Documents router patches
         patch.object(doc_router_mod, "get_blob_storage", return_value=blob_storage),
         patch.object(doc_router_mod, "list_user_documents", lambda uid: (store._maybe_fail(), [{k: v for k, v in d.items() if k != "user_id"} for d in store.documents.values() if d["user_id"] == uid])[1]),
-        patch.object(doc_router_mod, "count_user_documents", lambda uid: (store._maybe_fail(), sum(1 for d in store.documents.values() if d["user_id"] == uid))[1]),
-        patch.object(doc_router_mod, "create_document", lambda uid, **kw: (
-            did := store.next_doc_id,
-            setattr(store, "next_doc_id", did + 1),
-            doc := {"doc_id": did, "user_id": uid, "filename": kw["filename"], "file_ext": kw["file_ext"], "mime_type": kw["mime_type"], "size_bytes": kw["size_bytes"], "page_count": 0, "status": "uploading", "status_message": "Uploaded", "ocr_done": 0, "ocr_total": 0, "embed_done": 0, "embed_total": 0, "warnings": [], "error_message": "", "created_at": store._now(), "updated_at": store._now()},
-            store.documents.__setitem__(did, doc),
-            {k: v for k, v in doc.items() if k != "user_id"},
-        )[-1]),
+        patch.object(doc_router_mod, "create_document_if_under_limit", fake_create_doc_if_under_limit),
         patch.object(doc_router_mod, "get_user_document", lambda uid, did: (store._maybe_fail(), {k: v for k, v in store.documents[did].items() if k != "user_id"} if (did in store.documents and store.documents[did]["user_id"] == uid) else None)[1]),
         patch.object(doc_router_mod, "update_document_state", lambda uid, did, **kw: store.documents[did].update({k: v for k, v in kw.items() if v is not None}) if did in store.documents and store.documents[did]["user_id"] == uid else None),
         patch.object(doc_router_mod, "list_document_pages", lambda uid, did, include_text=False: [copy.deepcopy(v) for (u, d, _), v in store.doc_pages.items() if u == uid and d == did]),

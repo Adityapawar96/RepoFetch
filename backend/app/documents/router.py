@@ -16,6 +16,7 @@ from app.auth import AuthUser, get_current_user
 from app.config import (
     get_max_doc_bytes,
     get_max_doc_pages,
+    get_max_doc_upload_files,
     get_max_docs_per_user,
     get_max_embeds_per_day,
     get_max_questions_per_day,
@@ -25,8 +26,7 @@ from app.documents.extractor import render_single_pdf_page_png, render_text_prev
 from app.documents.rag import answer_document_question
 from app.documents.schema import (
     clear_document_chat_messages,
-    count_user_documents,
-    create_document,
+    create_document_if_under_limit,
     delete_document_and_citations,
     get_document_page,
     get_user_document,
@@ -114,17 +114,28 @@ def get_documents(user: AuthUser = Depends(get_current_user)) -> dict:
 
 
 @router.post("/upload")
-async def upload_documents(
-    files: list[UploadFile] = File(...),
-    user: AuthUser = Depends(get_current_user),
+def upload_documents(
+    files: Annotated[list[UploadFile], File(...)],
+    user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
-    """Upload one or more documents (PDF, DOCX, PNG, JPG, TXT) and start background OCR/indexing."""
+    """Upload one or more documents (PDF, DOCX, PNG, JPG, TXT) off the event loop with atomic limits."""
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded.")
 
+    max_upload_files = get_max_doc_upload_files()
+    if len(files) > max_upload_files:
+        for f in files:
+            try:
+                f.file.close()
+            except Exception:
+                pass
+        raise HTTPException(
+            status_code=400,
+            detail=f"Too many files in one request (maximum {max_upload_files} files at a time).",
+        )
+
     max_bytes = get_max_doc_bytes()
     max_docs = get_max_docs_per_user()
-    current_count = count_user_documents(user.user_id)
     storage = get_blob_storage()
 
     uploaded: list[dict] = []
@@ -132,32 +143,33 @@ async def upload_documents(
 
     for f in files:
         display_name = (f.filename or "document").strip()
-        if current_count >= max_docs:
-            errors.append(
-                {
-                    "filename": display_name,
-                    "error": f"Document limit reached ({max_docs} documents per user). Delete one to upload more.",
-                }
-            )
-            continue
-
         try:
             # Read at most max_bytes + 1 so oversized uploads cannot exhaust server memory.
-            data = await f.read(max_bytes + 1)
+            data = f.file.read(max_bytes + 1)
             meta = validate_upload(display_name, data, max_bytes=max_bytes)
         except ValueError as exc:
             errors.append({"filename": display_name, "error": str(exc)})
             continue
         finally:
-            await f.close()
+            f.file.close()
 
-        doc = create_document(
+        doc = create_document_if_under_limit(
             user.user_id,
+            max_docs=max_docs,
             filename=meta.filename,
             file_ext=meta.file_ext,
             mime_type=meta.mime_type,
             size_bytes=meta.size_bytes,
         )
+        if doc is None:
+            errors.append(
+                {
+                    "filename": meta.filename,
+                    "error": f"Document limit reached ({max_docs} documents per user). Delete one to upload more.",
+                }
+            )
+            continue
+
         try:
             storage.put_blob(
                 user.user_id,
@@ -172,7 +184,6 @@ async def upload_documents(
             errors.append({"filename": meta.filename, "error": "Could not store uploaded file. Please retry."})
             continue
 
-        current_count += 1
         start_document_processing_thread(user.user_id, doc["doc_id"])
         uploaded.append(doc)
 

@@ -153,36 +153,41 @@ def test_parallel_repo_quota_enforced_atomically(api):
     assert codes.count(429) == 5
 
 
-def test_parallel_document_upload_single_worker_serializes_blocking_sync_io(api):
-    """Single-worker async upload_documents blocks the event loop with sync DB calls.
-    Multi-worker / concurrent DB calls still lack atomic max_docs enforcement (TOCTOU in SQL).
-    """
+def test_parallel_document_upload_is_non_blocking_capped_and_atomic(api):
+    """M-3: Upload endpoint runs sync I/O off the event loop, caps files/request, and enforces max_docs atomically."""
+    import inspect
+    from app.documents import router as doc_router_mod
+    from app.documents import schema as doc_schema_mod
+
+    # Must be a sync `def` endpoint (FastAPI threadpool) so DB/file I/O cannot block the event loop.
+    assert not inspect.iscoroutinefunction(doc_router_mod.upload_documents)
+    # Must expose atomic DB helper using advisory transaction lock + conditional INSERT.
+    assert hasattr(doc_schema_mod, "create_document_if_under_limit")
+    src = inspect.getsource(doc_schema_mod.create_document_if_under_limit)
+    assert "pg_advisory_xact_lock" in src
+    assert "SELECT COUNT(*)" in src
+
     client, store, _keys, headers = api
     ha = headers(USER_A)
-    import time
-    from unittest.mock import patch
-    from app.documents import router as doc_router_mod
 
-    orig_count = doc_router_mod.count_user_documents
+    # Rejects too many files in a single upload request (default cap 10).
+    too_many = [("files", (f"f{i}.txt", b"hello", "text/plain")) for i in range(11)]
+    r_cap = client.post("/documents/upload", files=too_many, headers=ha)
+    assert r_cap.status_code == 400
+    assert "10" in r_cap.json()["detail"]
 
-    def slow_count(uid: str) -> int:
-        val = orig_count(uid)
-        time.sleep(0.03)
-        return val
+    # Parallel single-file uploads enforce max_docs=10 strictly.
+    def upload_one(idx: int) -> int:
+        return client.post(
+            "/documents/upload",
+            files=[("files", (f"race_{idx}.txt", b"safe test text", "text/plain"))],
+            headers=ha,
+        ).status_code
 
-    with patch.object(doc_router_mod, "count_user_documents", side_effect=slow_count):
-        def upload_one(idx: int) -> int:
-            return client.post(
-                "/documents/upload",
-                files=[("files", (f"race_{idx}.txt", b"safe test text", "text/plain"))],
-                headers=ha,
-            ).status_code
-
-        with ThreadPoolExecutor(max_workers=12) as pool:
-            codes = list(pool.map(upload_one, range(12)))
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(upload_one, range(12)))
 
     created = sum(1 for d in store.documents.values() if d["user_id"] == USER_A["sub"])
-    # On single event loop, TestClient serializes sync calls inside `async def`, capping at 10 (at the cost of event-loop blocking).
     assert created == 10
     assert codes.count(200) == 10
     assert codes.count(400) == 2

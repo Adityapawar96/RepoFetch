@@ -112,6 +112,11 @@ def get_max_docs_per_user() -> int:
     return max(1, int(raw)) if raw.isdigit() else 10
 
 
+def get_max_doc_upload_files() -> int:
+    """Max files accepted in a single multipart upload request (default 10)."""
+    return min(50, _get_int_env("MAX_DOC_UPLOAD_FILES", 10, minimum=1))
+
+
 def get_doc_ocr_dpi() -> int:
     """Render DPI for PDF page images sent to OCR / viewer (default 150)."""
     raw = os.getenv("DOC_OCR_DPI", "150").strip()

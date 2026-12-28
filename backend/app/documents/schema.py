@@ -237,6 +237,38 @@ def create_document(
     return _row_to_doc(row)
 
 
+def create_document_if_under_limit(
+    user_id: str,
+    *,
+    max_docs: int,
+    filename: str,
+    file_ext: str,
+    mime_type: str,
+    size_bytes: int,
+) -> dict | None:
+    """Atomically insert a document row only when this user has fewer than `max_docs` rows.
+
+    Uses a per-user transaction advisory lock so concurrent uploads across workers/pods
+    cannot race past the limit under READ COMMITTED.
+    """
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext('repofetch_doc_limit:' || %s));", (user_id,))
+            cur.execute(
+                """
+                INSERT INTO documents (user_id, filename, file_ext, mime_type, size_bytes, status, status_message, heartbeat_at)
+                SELECT %s, %s, %s, %s, %s, 'uploading', 'Uploaded — queued for reading...', NOW()
+                WHERE (SELECT COUNT(*) FROM documents WHERE user_id = %s) < %s
+                RETURNING id, filename, file_ext, mime_type, size_bytes, page_count,
+                          status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+                          warnings_json, error_message, created_at, updated_at, heartbeat_at;
+                """,
+                (user_id, filename, file_ext, mime_type, size_bytes, user_id, max_docs),
+            )
+            row = cur.fetchone()
+    return _row_to_doc(row) if row is not None else None
+
+
 def list_user_documents(user_id: str) -> list[dict]:
     with get_user_connection(user_id) as conn:
         with conn.cursor() as cur:

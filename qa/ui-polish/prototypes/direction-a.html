@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoFetch — Direction A: Ledger (Editorial Index)</title>
+  <style>
+    @font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+
+    :root {
+      --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --ease-ledger: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-press: 120ms;
+      --dur-menu: 180ms;
+      --dur-panel: 240ms;
+      --rf-ground: #FFFFFF;
+      --rf-sidebar: #F6F8F7;
+      --rf-surface: #FFFFFF;
+      --rf-code: #F6F8F7;
+      --rf-text: #111815;
+      --rf-muted: #5B6761;
+      --rf-hairline: #E3E8E5;
+      --rf-hairline-strong: #CBD3CE;
+      --rf-primary: #047857;
+      --rf-on-primary: #FFFFFF;
+      --rf-selected: #E6ECE9;
+      --rf-bubble: #F2F5F3;
+      --rf-cite-bg: color-mix(in srgb, #047857 9%, transparent);
+      --rf-cite-border: color-mix(in srgb, #047857 38%, transparent);
+      --rf-cite-line: color-mix(in srgb, #047857 10%, transparent);
+      --rf-pulse: color-mix(in srgb, #047857 14%, transparent);
+      --rf-kw: #a40e26;
+      --rf-fn: #6639ba;
+      --rf-str: #0a3069;
+    }
+    html.dark {
+      color-scheme: dark;
+      --rf-ground: #0F1412;
+      --rf-sidebar: #0A0E0C;
+      --rf-surface: #171E1B;
+      --rf-code: #0B0F0D;
+      --rf-text: #E8EEEB;
+      --rf-muted: #9BA8A1;
+      --rf-hairline: #27312C;
+      --rf-hairline-strong: #37453E;
+      --rf-primary: #34D399;
+      --rf-on-primary: #0A0E0C;
+      --rf-selected: #1C2622;
+      --rf-bubble: #18211D;
+      --rf-cite-bg: color-mix(in srgb, #34D399 13%, transparent);
+      --rf-cite-border: color-mix(in srgb, #34D399 42%, transparent);
+      --rf-cite-line: color-mix(in srgb, #34D399 12%, transparent);
+      --rf-pulse: color-mix(in srgb, #34D399 18%, transparent);
+      --rf-kw: #ff7b72;
+      --rf-fn: #d2a8ff;
+      --rf-str: #a5d6ff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: var(--font-sans); background: var(--rf-ground); color: var(--rf-text); }
+
+    .proto-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 16px; border-bottom: 1px solid var(--rf-hairline); background: var(--rf-sidebar);
+      font-size: 12px; color: var(--rf-muted);
+    }
+    .proto-banner strong { color: var(--rf-text); font-weight: 600; }
+    .theme-btn {
+      font: 500 12px var(--font-sans); padding: 5px 10px; border-radius: 6px;
+      border: 1px solid var(--rf-hairline-strong); background: var(--rf-surface); color: var(--rf-text);
+      cursor: pointer; transition: scale var(--dur-press) var(--ease-ledger), background-color var(--dur-press) ease;
+    }
+    .theme-btn:active { scale: 0.97; }
+
+    .shell {
+      display: grid; grid-template-columns: 244px minmax(0, 1fr) 0px;
+      height: calc(100% - 39px);
+      transition: grid-template-columns var(--dur-panel) var(--ease-ledger);
+    }
+    .shell.viewer-open { grid-template-columns: 244px minmax(0, 1fr) minmax(380px, 42%); }
+
+    aside.sidebar {
+      border-right: 1px solid var(--rf-hairline); background: var(--rf-sidebar);
+      padding: 14px 12px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px; font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+    .new-btn {
+      height: 36px; border-radius: 6px; border: 1px solid var(--rf-hairline-strong);
+      background: var(--rf-surface); color: var(--rf-text); font: 500 13px var(--font-sans);
+      display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer;
+    }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--rf-hairline); }
+    .tab {
+      background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 4px;
+      font: 500 13px var(--font-sans); color: var(--rf-muted); cursor: pointer;
+    }
+    .tab.active { color: var(--rf-text); border-bottom-color: var(--rf-primary); }
+    .repo-row {
+      display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px;
+      border-radius: 4px; font-size: 14px; color: var(--rf-muted); cursor: pointer;
+    }
+    .repo-row.active {
+      background: var(--rf-selected); color: var(--rf-text); font-weight: 500;
+      box-shadow: inset 2px 0 0 var(--rf-primary);
+    }
+
+    main.chat { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+    .chat-header {
+      height: 48px; border-bottom: 1px solid var(--rf-hairline);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+      font-size: 14px; font-weight: 500;
+    }
+    .chat-header span.meta { font-family: var(--font-mono); font-size: 12px; color: var(--rf-muted); font-weight: 400; }
+    .thread { flex: 1; overflow-y: auto; padding: 32px 28px; }
+    .measure { max-width: 66ch; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+
+    .user-msg {
+      align-self: flex-end; max-width: 78%; background: var(--rf-bubble);
+      border: 1px solid var(--rf-hairline); border-radius: 6px; padding: 10px 14px; font-size: 15px; line-height: 1.5;
+    }
+
+    .answer {
+      border-left: 2px solid var(--rf-hairline); padding-left: 20px;
+      transition: border-color var(--dur-menu) var(--ease-ledger);
+    }
+    .answer.linked { border-left-color: var(--rf-primary); }
+    .answer h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+    .answer p, .answer li { font-size: 15.5px; line-height: 1.65; margin: 0; }
+    .answer ul { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .answer li { padding: 3px 6px; margin-left: -6px; border-radius: 4px; }
+    .answer li.trace-pulse { animation: ledger-pulse 680ms var(--ease-ledger); }
+    @keyframes ledger-pulse {
+      0% { background: var(--rf-pulse); }
+      100% { background: transparent; }
+    }
+    code.inline {
+      font-family: var(--font-mono); font-size: 0.86em; padding: 1px 5px;
+      border-radius: 3px; border: 1px solid var(--rf-hairline); background: var(--rf-sidebar);
+    }
+
+    /* Ledger squared index chip */
+    button.cite {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 5px; margin: 0 2px;
+      border-radius: 3px; border: 1px solid var(--rf-hairline-strong);
+      background: var(--rf-surface); color: var(--rf-text);
+      font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums;
+      cursor: pointer; vertical-align: middle;
+      transition: background-color var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease, scale var(--dur-press) var(--ease-ledger);
+    }
+    button.cite:hover { border-color: var(--rf-primary); color: var(--rf-primary); background: var(--rf-cite-bg); }
+    button.cite:active { scale: 0.94; }
+    button.cite[aria-pressed="true"] {
+      background: var(--rf-primary); border-color: var(--rf-primary); color: var(--rf-on-primary);
+    }
+    button.cite:focus-visible { outline: 2px solid var(--rf-primary); outline-offset: 2px; }
+
+    /* Ledger dot-leader provenance list */
+    .ledger-sources {
+      margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rf-hairline);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .source-line {
+      display: flex; align-items: center; gap: 10px; padding: 7px 8px; margin: 0 -8px;
+      border-radius: 4px; background: none; border: 0; color: var(--rf-text);
+      font: 400 12.5px var(--font-mono); cursor: pointer; text-align: left;
+      transition: background-color var(--dur-press) ease;
+    }
+    .source-line:hover { background: var(--rf-sidebar); }
+    .source-line[aria-pressed="true"] { background: var(--rf-cite-bg); }
+    .source-idx {
+      display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center;
+      border-radius: 3px; border: 1px solid var(--rf-hairline-strong); font-size: 12px;
+      font-variant-numeric: tabular-nums; flex-shrink: 0;
+    }
+    .source-line[aria-pressed="true"] .source-idx {
+      background: var(--rf-primary); border-color: var(--rf-primary); color: var(--rf-on-primary);
+    }
+    .source-dots { flex: 1; border-bottom: 1px dotted var(--rf-hairline-strong); transform: translateY(-2px); }
+    .source-span { color: var(--rf-muted); font-variant-numeric: tabular-nums; }
+
+    /* Viewer pane */
+    aside.viewer {
+      overflow: hidden; border-left: 1px solid var(--rf-hairline); background: var(--rf-code);
+      display: flex; flex-direction: column; opacity: 0;
+      transition: opacity var(--dur-panel) var(--ease-ledger);
+    }
+    .shell.viewer-open aside.viewer { opacity: 1; }
+    .viewer-header {
+      height: 48px; border-bottom: 1px solid var(--rf-hairline); background: var(--rf-ground);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 10px;
+      flex-shrink: 0;
+    }
+    .viewer-title { display: flex; align-items: center; gap: 8px; min-width: 0; font: 500 12.5px var(--font-mono); }
+    .viewer-badge {
+      display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center;
+      border-radius: 3px; background: var(--rf-primary); color: var(--rf-on-primary);
+      font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; flex-shrink: 0;
+      view-transition-name: active-cite-badge;
+    }
+    .viewer-meta {
+      padding: 6px 14px; border-bottom: 1px solid var(--rf-hairline);
+      display: flex; justify-content: space-between; font: 400 12px var(--font-mono); color: var(--rf-muted);
+    }
+    .code-body { flex: 1; overflow: auto; padding: 12px 0; font: 400 12.5px/1.68 var(--font-mono); }
+    .code-line { display: flex; padding-right: 16px; border-left: 3px solid transparent; position: relative; }
+    .ln { width: 46px; padding-right: 12px; text-align: right; color: var(--rf-muted); user-select: none; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .code-line.hl { background: var(--rf-cite-line); }
+    .code-line.hl .ln { color: var(--rf-primary); font-weight: 500; }
+    .code-line.hl::before {
+      content: ""; position: absolute; left: -3px; top: 0; bottom: 0; width: 3px;
+      background: var(--rf-primary); transform-origin: top;
+      animation: rule-sweep 280ms var(--ease-ledger) backwards;
+    }
+    @keyframes rule-sweep { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    .kw { color: var(--rf-kw); }
+    .fn { color: var(--rf-fn); }
+    .str { color: var(--rf-str); }
+
+    .composer-wrap { padding: 12px 24px 20px; }
+    .composer {
+      max-width: 66ch; margin: 0 auto; border: 1px solid var(--rf-hairline-strong);
+      border-radius: 8px; background: var(--rf-surface); padding: 8px 10px 8px 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .composer input { flex: 1; border: 0; background: transparent; color: var(--rf-text); font: 400 15px var(--font-sans); outline: none; }
+    .send-btn {
+      width: 32px; height: 32px; border-radius: 6px; border: 0; background: var(--rf-primary);
+      color: var(--rf-on-primary); font: 600 14px var(--font-sans); cursor: pointer;
+    }
+
+    :root { view-transition-name: none; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-group(active-cite-badge) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shell, aside.viewer, .code-line.hl::before, .answer li.trace-pulse { transition-duration: 0.01s !important; animation: none !important; }
+      ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+    }
+    @media (max-width: 900px) {
+      .shell, .shell.viewer-open { grid-template-columns: 1fr; position: relative; }
+      aside.sidebar { display: none; }
+      aside.viewer { position: fixed; inset: 39px 0 0 12%; z-index: 20; transform: translateX(100%); opacity: 1; transition: transform var(--dur-panel) var(--ease-ledger); }
+      .shell.viewer-open aside.viewer { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-banner">
+    <span><strong>Direction A · Ledger</strong> — Editorial hairlines, squared index markers, dot-leader provenance &amp; left-margin rule sweep. <em>Click [1] or [2].</em></span>
+    <button class="theme-btn" id="themeBtn" type="button">Dark theme</button>
+  </div>
+  <div class="shell" id="shell">
+    <aside class="sidebar">
+      <div class="brand"><span>RepoFetch</span></div>
+      <button class="new-btn" type="button">+ New repo</button>
+      <div class="tabs">
+        <button class="tab active" type="button">Repos</button>
+        <button class="tab" type="button">Documents</button>
+      </div>
+      <div>
+        <div class="repo-row active">demo-python-app</div>
+        <div class="repo-row">drishti-ai</div>
+        <div class="repo-row">proshop-v2</div>
+      </div>
+    </aside>
+    <main class="chat">
+      <header class="chat-header">
+        <span>demo-python-app</span>
+        <span class="meta">python · markdown · json</span>
+      </header>
+      <div class="thread">
+        <div class="measure">
+          <div class="user-msg">How is authentication verified on incoming API requests?</div>
+          <article class="answer" id="answerCard">
+            <h2>Bearer JWT verification &amp; row isolation</h2>
+            <p>Every protected route validates a short-lived EdDSA token before entering the database layer:</p>
+            <ul>
+              <li id="bullet-1">Extracts the <code class="inline">Authorization</code> header and verifies its signature against Neon Auth JWKS <button class="cite" type="button" data-cite="1" aria-pressed="false">1</button>.</li>
+              <li id="bullet-2">Opens a scoped transaction and executes <code class="inline">SET LOCAL ROLE repofetch_rls</code> with the token's <code class="inline">sub</code> claim <button class="cite" type="button" data-cite="2" aria-pressed="false">2</button>.</li>
+            </ul>
+            <div class="ledger-sources" aria-label="Verified references">
+              <button class="source-line" type="button" data-cite="1" aria-pressed="false">
+                <span class="source-idx">1</span>
+                <span>src/auth/verify_token_service.py</span>
+                <span class="source-dots"></span>
+                <span class="source-span">L10–17</span>
+              </button>
+              <button class="source-line" type="button" data-cite="2" aria-pressed="false">
+                <span class="source-idx">2</span>
+                <span>src/db/session.py</span>
+                <span class="source-dots"></span>
+                <span class="source-span">L5–13</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="composer-wrap">
+        <div class="composer">
+          <input type="text" placeholder="Ask about demo-python-app..." aria-label="Question" />
+          <button class="send-btn" type="button" aria-label="Send">↑</button>
+        </div>
+      </div>
+    </main>
+    <aside class="viewer" aria-label="Cited source code">
+      <header class="viewer-header">
+        <div class="viewer-title">
+          <span class="viewer-badge" id="viewerBadge">1</span>
+          <span id="viewerFile">src/auth/verify_token_service.py</span>
+        </div>
+        <button class="theme-btn" id="closeViewer" type="button">Close</button>
+      </header>
+      <div class="viewer-meta">
+        <span id="viewerSymbol">function: verify_bearer_token</span>
+        <span id="viewerSpan">L10–L17</span>
+      </div>
+      <div class="code-body" id="codeBody"></div>
+    </aside>
+  </div>
+  <script>
+    const CITATIONS = {
+      1: {
+        file: "src/auth/verify_token_service.py",
+        symbol: "function: verify_bearer_token",
+        span: "L10–L17",
+        startLine: 8,
+        hl: [10, 17],
+        lines: [
+          'def extract_bearer(header: str) -> str:',
+          '    return header.split(" ", 1)[1].strip()',
+          '<span class="kw">def</span> <span class="fn">verify_bearer_token</span>(authorization: str) -> dict:',
+          '    <span class="kw">if not</span> authorization.startswith(<span class="str">"Bearer "</span>):',
+          '        <span class="kw">raise</span> HTTPException(status_code=401)',
+          '    token = extract_bearer(authorization)',
+          '    signing_key = JWKS_CLIENT.get_signing_key_from_jwt(token)',
+          '    payload = jwt.decode(token, signing_key.key, algorithms=[<span class="str">"EdDSA"</span>])',
+          '    user_id = payload.get(<span class="str">"sub"</span>)',
+          '    <span class="kw">return</span> {<span class="str">"user_id"</span>: user_id}',
+          '',
+          '# Caller forwards user_id into get_user_connection()',
+        ]
+      },
+      2: {
+        file: "src/db/session.py",
+        symbol: "function: get_user_connection",
+        span: "L5–L13",
+        startLine: 3,
+        hl: [5, 13],
+        lines: [
+          '@contextmanager',
+          '',
+          '<span class="kw">def</span> <span class="fn">get_user_connection</span>(user_id: str):',
+          '    <span class="kw">if not</span> user_id:',
+          '        <span class="kw">raise</span> ValueError(<span class="str">"user_id required"</span>)',
+          '    conn = psycopg.connect(DATABASE_URL)',
+          '    <span class="kw">with</span> conn.cursor() <span class="kw">as</span> cur:',
+          '        cur.execute(<span class="str">"SET LOCAL ROLE repofetch_rls;"</span>)',
+          '        cur.execute(<span class="str">"SELECT set_config(\'app.user_id\', %s, true);"</span>, (user_id,))',
+          '    <span class="kw">yield</span> conn',
+          '    conn.commit()',
+        ]
+      }
+    };
+
+    const shell = document.getElementById("shell");
+    const answerCard = document.getElementById("answerCard");
+    const viewerBadge = document.getElementById("viewerBadge");
+    const viewerFile = document.getElementById("viewerFile");
+    const viewerSymbol = document.getElementById("viewerSymbol");
+    const viewerSpan = document.getElementById("viewerSpan");
+    const codeBody = document.getElementById("codeBody");
+
+    function renderCitation(id, triggerEl) {
+      const c = CITATIONS[id];
+      const apply = () => {
+        document.querySelectorAll("[data-cite]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.cite === id)));
+        document.querySelectorAll(".answer li").forEach((li) => li.classList.remove("trace-pulse"));
+        const bullet = document.getElementById(`bullet-${id}`);
+        if (bullet) { void bullet.offsetWidth; bullet.classList.add("trace-pulse"); }
+        answerCard.classList.add("linked");
+        viewerBadge.textContent = id;
+        viewerFile.textContent = c.file;
+        viewerSymbol.textContent = c.symbol;
+        viewerSpan.textContent = c.span;
+        codeBody.innerHTML = c.lines.map((txt, idx) => {
+          const ln = c.startLine + idx;
+          const hl = ln >= c.hl[0] && ln <= c.hl[1] ? " hl" : "";
+          return `<div class="code-line${hl}"><span class="ln">${ln}</span><span>${txt || " "}</span></div>`;
+        }).join("");
+        shell.classList.add("viewer-open");
+      };
+
+      const prefersReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!document.startViewTransition || prefersReduce || !triggerEl) {
+        apply();
+        return;
+      }
+      const sourceBadge = triggerEl.querySelector(".source-idx") || triggerEl;
+      sourceBadge.style.viewTransitionName = "active-cite-badge";
+      viewerBadge.style.viewTransitionName = "none";
+      const vt = document.startViewTransition(() => {
+        sourceBadge.style.viewTransitionName = "none";
+        viewerBadge.style.viewTransitionName = "active-cite-badge";
+        apply();
+      });
+      vt.finished.finally(() => { sourceBadge.style.viewTransitionName = ""; });
+    }
+
+    document.querySelectorAll("[data-cite]").forEach((btn) => {
+      btn.addEventListener("click", () => renderCitation(btn.dataset.cite, btn));
+    });
+    document.getElementById("closeViewer").addEventListener("click", () => {
+      shell.classList.remove("viewer-open");
+      answerCard.classList.remove("linked");
+      document.querySelectorAll("[data-cite]").forEach((el) => el.setAttribute("aria-pressed", "false"));
+    });
+    const themeBtn = document.getElementById("themeBtn");
+    themeBtn.addEventListener("click", () => {
+      const dark = document.documentElement.classList.toggle("dark");
+      document.documentElement.classList.toggle("light", !dark);
+      themeBtn.textContent = dark ? "Light theme" : "Dark theme";
+    });
+  </script>
+</body>
+</html>

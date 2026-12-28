@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoFetch — Direction B: Instrument (Tonal Workbench)</title>
+  <style>
+    @font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("../../../frontend/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+
+    :root {
+      --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --dur-press: 110ms;
+      --dur-panel: 260ms;
+      --rf-ground: #F6F8F7;
+      --rf-sidebar: #EEF2F0;
+      --rf-surface: #FFFFFF;
+      --rf-code: #FFFFFF;
+      --rf-text: #111815;
+      --rf-muted: #5B6761;
+      --rf-hairline: #E0E6E3;
+      --rf-hairline-strong: #C6D0CB;
+      --rf-primary: #047857;
+      --rf-on-primary: #FFFFFF;
+      --rf-selected: #FFFFFF;
+      --rf-bubble: #E8EEEB;
+      --rf-cite-bg: color-mix(in srgb, #047857 10%, transparent);
+      --rf-cite-line: color-mix(in srgb, #047857 10%, transparent);
+      --rf-shadow-card: 0 1px 2px rgba(17,24,21,0.05), 0 6px 20px -10px rgba(17,24,21,0.08);
+      --rf-shadow-key: 0 1px 0 var(--rf-hairline-strong);
+      --rf-kw: #a40e26;
+      --rf-fn: #6639ba;
+      --rf-str: #0a3069;
+    }
+    html.dark {
+      color-scheme: dark;
+      --rf-ground: #0A0E0C;
+      --rf-sidebar: #0A0E0C;
+      --rf-surface: #131A17;
+      --rf-code: #111715;
+      --rf-text: #E8EEEB;
+      --rf-muted: #9BA8A1;
+      --rf-hairline: #222C27;
+      --rf-hairline-strong: #324039;
+      --rf-primary: #34D399;
+      --rf-on-primary: #0A0E0C;
+      --rf-selected: #1A231F;
+      --rf-bubble: #1B2420;
+      --rf-cite-bg: color-mix(in srgb, #34D399 14%, transparent);
+      --rf-cite-line: color-mix(in srgb, #34D399 13%, transparent);
+      --rf-shadow-card: 0 1px 2px rgba(0,0,0,0.4), 0 10px 28px -12px rgba(0,0,0,0.55);
+      --rf-shadow-key: 0 1px 0 rgba(0,0,0,0.55);
+      --rf-kw: #ff7b72;
+      --rf-fn: #d2a8ff;
+      --rf-str: #a5d6ff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: var(--font-sans); background: var(--rf-sidebar); color: var(--rf-text); }
+
+    .proto-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 16px; font-size: 12px; color: var(--rf-muted);
+    }
+    .proto-banner strong { color: var(--rf-text); font-weight: 600; }
+    .theme-btn {
+      font: 500 12px var(--font-sans); padding: 5px 11px; border-radius: 8px;
+      border: 1px solid var(--rf-hairline); background: var(--rf-surface); color: var(--rf-text);
+      box-shadow: var(--rf-shadow-key); cursor: pointer;
+      transition: scale var(--dur-press) var(--ease-out);
+    }
+    .theme-btn:active { scale: 0.96; }
+
+    /* Inset tonal pane layout */
+    .shell {
+      display: grid; grid-template-columns: 244px minmax(0, 1fr) 0px; gap: 0;
+      height: calc(100% - 39px); padding: 0 8px 8px 0;
+      transition: grid-template-columns var(--dur-panel) var(--ease-out), gap var(--dur-panel) var(--ease-out);
+    }
+    .shell.viewer-open { grid-template-columns: 244px minmax(0, 1fr) minmax(390px, 43%); gap: 8px; }
+
+    aside.sidebar { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .brand { padding: 4px 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+    .new-btn {
+      height: 36px; border-radius: 10px; border: 1px solid var(--rf-hairline);
+      background: var(--rf-surface); color: var(--rf-text); font: 500 13px var(--font-sans);
+      box-shadow: var(--rf-shadow-key); display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer;
+      transition: scale var(--dur-press) var(--ease-out);
+    }
+    .new-btn:active { scale: 0.98; }
+    .tabs {
+      position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px;
+      border-radius: 10px; background: color-mix(in srgb, var(--rf-text) 6%, transparent);
+    }
+    .tab {
+      position: relative; z-index: 1; background: none; border: 0; height: 28px;
+      border-radius: 7px; font: 500 12.5px var(--font-sans); color: var(--rf-muted); cursor: pointer;
+    }
+    .tab.active { background: var(--rf-surface); color: var(--rf-text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .repo-row {
+      display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
+      border-radius: 9px; font-size: 14px; color: var(--rf-muted); cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .repo-row.active {
+      background: var(--rf-selected); color: var(--rf-text); font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06), inset 0 0 0 1px var(--rf-hairline);
+    }
+
+    main.chat {
+      display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+      background: var(--rf-surface); border-radius: 14px; border: 1px solid var(--rf-hairline);
+    }
+    .chat-header {
+      height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+      border-bottom: 1px solid var(--rf-hairline); font-size: 14px; font-weight: 500;
+    }
+    .thread { flex: 1; overflow-y: auto; padding: 30px 26px; }
+    .measure { max-width: 66ch; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+    .user-msg {
+      align-self: flex-end; max-width: 78%; background: var(--rf-bubble);
+      border-radius: 16px 16px 4px 16px; padding: 10px 15px; font-size: 15px; line-height: 1.5;
+    }
+    .answer h2 { margin: 0 0 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+    .answer p, .answer li { font-size: 15.5px; line-height: 1.62; margin: 0; }
+    .answer ul { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
+    code.inline {
+      font-family: var(--font-mono); font-size: 0.86em; padding: 1px 6px;
+      border-radius: 6px; background: color-mix(in srgb, var(--rf-text) 6%, transparent);
+    }
+
+    /* Tactile keycap citation badge */
+    button.cite {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 21px; height: 21px; padding: 0 5px; margin: 0 2px;
+      border-radius: 6px; border: 1px solid var(--rf-hairline-strong);
+      background: var(--rf-surface); color: var(--rf-text); box-shadow: var(--rf-shadow-key);
+      font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums;
+      cursor: pointer; vertical-align: middle;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, scale var(--dur-press) var(--ease-out);
+    }
+    button.cite:hover { border-color: var(--rf-primary); color: var(--rf-primary); }
+    button.cite:active { scale: 0.92; box-shadow: none; }
+    button.cite[aria-pressed="true"] {
+      background: var(--rf-primary); border-color: var(--rf-primary); color: var(--rf-on-primary); box-shadow: none;
+    }
+    button.cite:focus-visible { outline: 2px solid var(--rf-primary); outline-offset: 2px; }
+
+    /* Instrument pill source strip */
+    .source-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .source-pill {
+      display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 6px;
+      border-radius: 9px; border: 1px solid var(--rf-hairline); background: var(--rf-ground);
+      color: var(--rf-text); box-shadow: var(--rf-shadow-key); cursor: pointer;
+      font: 400 12px var(--font-mono);
+      transition: border-color 140ms ease, background-color 140ms ease, scale var(--dur-press) var(--ease-out);
+    }
+    .source-pill:active { scale: 0.97; box-shadow: none; }
+    .source-pill[aria-pressed="true"] {
+      border-color: var(--rf-primary); background: var(--rf-cite-bg); box-shadow: none;
+    }
+    .pill-num {
+      display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center;
+      border-radius: 6px; background: var(--rf-surface); border: 1px solid var(--rf-hairline);
+      font-weight: 500; font-variant-numeric: tabular-nums;
+    }
+    .source-pill[aria-pressed="true"] .pill-num {
+      background: var(--rf-primary); border-color: var(--rf-primary); color: var(--rf-on-primary);
+    }
+    .pill-span { color: var(--rf-muted); font-variant-numeric: tabular-nums; }
+
+    /* Recessed rounded code instrument pane */
+    aside.viewer {
+      overflow: hidden; background: var(--rf-code); border-radius: 14px;
+      border: 1px solid var(--rf-hairline); display: flex; flex-direction: column;
+      opacity: 0; transform: translateX(10px) scale(0.99);
+      transition: opacity var(--dur-panel) var(--ease-out), transform var(--dur-panel) linear(0, 0.45 18%, 0.94 46%, 1.006 72%, 1);
+    }
+    .shell.viewer-open aside.viewer { opacity: 1; transform: translateX(0) scale(1); }
+    .viewer-header {
+      height: 48px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--rf-hairline); flex-shrink: 0;
+    }
+    .viewer-title { display: flex; align-items: center; gap: 8px; min-width: 0; font: 500 12.5px var(--font-mono); }
+    .viewer-badge {
+      display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center;
+      border-radius: 6px; background: var(--rf-primary); color: var(--rf-on-primary);
+      font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; flex-shrink: 0;
+      view-transition-name: active-keycap;
+    }
+    .meta-bar {
+      margin: 8px 10px 0; padding: 6px 10px; border-radius: 8px;
+      background: var(--rf-ground); border: 1px solid var(--rf-hairline);
+      display: flex; justify-content: space-between; font: 400 12px var(--font-mono); color: var(--rf-muted);
+    }
+    .code-wrap { position: relative; flex: 1; overflow: auto; margin-top: 8px; padding: 8px 0 14px; font: 400 12.5px/1.68 var(--font-mono); }
+    .range-track {
+      position: absolute; left: 0; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--rf-primary);
+      transition: transform 260ms linear(0, 0.45 18%, 0.96 50%, 1.005 74%, 1), height 260ms var(--ease-out);
+      pointer-events: none;
+    }
+    .code-line { display: flex; padding-right: 16px; white-space: pre; transition: background-color 180ms ease; }
+    .ln { width: 46px; padding-right: 12px; text-align: right; color: var(--rf-muted); user-select: none; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .code-line.hl { background: var(--rf-cite-line); }
+    .code-line.hl .ln { color: var(--rf-primary); font-weight: 500; }
+    .kw { color: var(--rf-kw); }
+    .fn { color: var(--rf-fn); }
+    .str { color: var(--rf-str); }
+
+    .composer-wrap { padding: 12px 20px 18px; }
+    .composer {
+      max-width: 66ch; margin: 0 auto; border: 1px solid var(--rf-hairline);
+      border-radius: 14px; background: var(--rf-surface); padding: 8px 8px 8px 14px;
+      box-shadow: var(--rf-shadow-card); display: flex; align-items: center; gap: 10px;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .composer:focus-within { border-color: var(--rf-primary); }
+    .composer input { flex: 1; border: 0; background: transparent; color: var(--rf-text); font: 400 15px var(--font-sans); outline: none; }
+    .send-btn {
+      width: 32px; height: 32px; border-radius: 9999px; border: 0; background: var(--rf-primary);
+      color: var(--rf-on-primary); font: 600 14px var(--font-sans); cursor: pointer;
+      transition: scale var(--dur-press) var(--ease-out);
+    }
+    .send-btn:active { scale: 0.92; }
+
+    :root { view-transition-name: none; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-group(active-keycap) {
+      animation-duration: 280ms;
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shell, aside.viewer, .range-track, button.cite, .source-pill { transition-duration: 0.01s !important; animation: none !important; }
+      ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+    }
+    @media (max-width: 900px) {
+      .shell, .shell.viewer-open { grid-template-columns: 1fr; padding: 0 8px 8px; }
+      aside.sidebar { display: none; }
+      aside.viewer { position: fixed; inset: 44px 8px 8px 10%; z-index: 20; transform: translateX(105%); opacity: 1; }
+      .shell.viewer-open aside.viewer { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-banner">
+    <span><strong>Direction B · Instrument</strong> — Tonal inset panes, tactile keycap chips, sliding gutter highlight track &amp; spring-damped ViewTransition. <em>Click [1] or [2] and switch between them.</em></span>
+    <button class="theme-btn" id="themeBtn" type="button">Dark theme</button>
+  </div>
+  <div class="shell" id="shell">
+    <aside class="sidebar">
+      <div class="brand">RepoFetch</div>
+      <button class="new-btn" type="button">+ New repo</button>
+      <div class="tabs">
+        <button class="tab active" type="button">Repos</button>
+        <button class="tab" type="button">Documents</button>
+      </div>
+      <div>
+        <div class="repo-row active">demo-python-app</div>
+        <div class="repo-row">drishti-ai</div>
+        <div class="repo-row">proshop-v2</div>
+      </div>
+    </aside>
+    <main class="chat">
+      <header class="chat-header">
+        <span>demo-python-app</span>
+      </header>
+      <div class="thread">
+        <div class="measure">
+          <div class="user-msg">How is authentication verified on incoming API requests?</div>
+          <article class="answer">
+            <h2>Bearer JWT verification &amp; row isolation</h2>
+            <p>Every protected route validates a short-lived EdDSA token before entering the database layer:</p>
+            <ul>
+              <li>Extracts the <code class="inline">Authorization</code> header and verifies its signature against Neon Auth JWKS <button class="cite" type="button" data-cite="1" aria-pressed="false">1</button>.</li>
+              <li>Opens a scoped transaction and executes <code class="inline">SET LOCAL ROLE repofetch_rls</code> with the token's <code class="inline">sub</code> claim <button class="cite" type="button" data-cite="2" aria-pressed="false">2</button>.</li>
+            </ul>
+            <div class="source-row" aria-label="Verified citations">
+              <button class="source-pill" type="button" data-cite="1" aria-pressed="false">
+                <span class="pill-num">1</span>
+                <span>verify_token_service.py</span>
+                <span class="pill-span">L10–17</span>
+              </button>
+              <button class="source-pill" type="button" data-cite="2" aria-pressed="false">
+                <span class="pill-num">2</span>
+                <span>session.py</span>
+                <span class="pill-span">L5–13</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="composer-wrap">
+        <div class="composer">
+          <input type="text" placeholder="Ask about demo-python-app..." aria-label="Question" />
+          <button class="send-btn" type="button" aria-label="Send">↑</button>
+        </div>
+      </div>
+    </main>
+    <aside class="viewer" aria-label="Cited source code">
+      <header class="viewer-header">
+        <div class="viewer-title">
+          <span class="viewer-badge" id="viewerBadge">1</span>
+          <span id="viewerFile">src/auth/verify_token_service.py</span>
+        </div>
+        <button class="theme-btn" id="closeViewer" type="button">Close</button>
+      </header>
+      <div class="meta-bar">
+        <span id="viewerSymbol">function · verify_bearer_token</span>
+        <span id="viewerSpan">L10–L17</span>
+      </div>
+      <div class="code-wrap" id="codeWrap">
+        <div class="range-track" id="rangeTrack" style="transform: translateY(0px); height: 0px;"></div>
+        <div id="codeBody"></div>
+      </div>
+    </aside>
+  </div>
+  <script>
+    const CODE_LINES = [
+      'def extract_bearer(header: str) -> str:',
+      '    return header.split(" ", 1)[1].strip()',
+      '<span class="kw">def</span> <span class="fn">verify_bearer_token</span>(authorization: str) -> dict:',
+      '    <span class="kw">if not</span> authorization.startswith(<span class="str">"Bearer "</span>):',
+      '        <span class="kw">raise</span> HTTPException(status_code=401)',
+      '    token = extract_bearer(authorization)',
+      '    signing_key = JWKS_CLIENT.get_signing_key_from_jwt(token)',
+      '    payload = jwt.decode(token, signing_key.key, algorithms=[<span class="str">"EdDSA"</span>])',
+      '    user_id = payload.get(<span class="str">"sub"</span>)',
+      '    <span class="kw">return</span> {<span class="str">"user_id"</span>: user_id}',
+      '',
+      '<span class="kw">def</span> <span class="fn">get_user_connection</span>(user_id: str):',
+      '    conn = psycopg.connect(DATABASE_URL)',
+      '    <span class="kw">with</span> conn.cursor() <span class="kw">as</span> cur:',
+      '        cur.execute(<span class="str">"SET LOCAL ROLE repofetch_rls;"</span>)',
+      '        cur.execute(<span class="str">"SELECT set_config(\'app.user_id\', %s, true);"</span>, (user_id,))',
+      '    <span class="kw">yield</span> conn',
+      '    conn.commit()',
+    ];
+    const CITATIONS = {
+      1: { file: "src/auth/verify_token_service.py", symbol: "function · verify_bearer_token", span: "L10–L17", hl: [10, 17] },
+      2: { file: "src/db/session.py", symbol: "function · get_user_connection", span: "L19–L25", hl: [19, 25] }
+    };
+
+    const shell = document.getElementById("shell");
+    const viewerBadge = document.getElementById("viewerBadge");
+    const viewerFile = document.getElementById("viewerFile");
+    const viewerSymbol = document.getElementById("viewerSymbol");
+    const viewerSpan = document.getElementById("viewerSpan");
+    const codeBody = document.getElementById("codeBody");
+    const rangeTrack = document.getElementById("rangeTrack");
+    const START_LINE = 8;
+
+    function buildLines(hl) {
+      codeBody.innerHTML = CODE_LINES.map((txt, idx) => {
+        const ln = START_LINE + idx;
+        const isHl = ln >= hl[0] && ln <= hl[1];
+        return `<div class="code-line${isHl ? " hl" : ""}" data-ln="${ln}"><span class="ln">${ln}</span><span>${txt || " "}</span></div>`;
+      }).join("");
+      requestAnimationFrame(() => {
+        const first = codeBody.querySelector(`[data-ln="${hl[0]}"]`);
+        const last = codeBody.querySelector(`[data-ln="${hl[1]}"]`);
+        if (first && last) {
+          const y = first.offsetTop;
+          const h = (last.offsetTop + last.offsetHeight) - y;
+          rangeTrack.style.transform = `translateY(${y}px)`;
+          rangeTrack.style.height = `${h}px`;
+        }
+      });
+    }
+    buildLines([10, 17]);
+
+    function renderCitation(id, triggerEl) {
+      const c = CITATIONS[id];
+      const apply = () => {
+        document.querySelectorAll("[data-cite]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.cite === id)));
+        viewerBadge.textContent = id;
+        viewerFile.textContent = c.file;
+        viewerSymbol.textContent = c.symbol;
+        viewerSpan.textContent = c.span;
+        shell.classList.add("viewer-open");
+        buildLines(c.hl);
+      };
+
+      const prefersReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!document.startViewTransition || prefersReduce || !triggerEl) {
+        apply();
+        return;
+      }
+      const sourceBadge = triggerEl.querySelector(".pill-num") || triggerEl;
+      sourceBadge.style.viewTransitionName = "active-keycap";
+      viewerBadge.style.viewTransitionName = "none";
+      const vt = document.startViewTransition(() => {
+        sourceBadge.style.viewTransitionName = "none";
+        viewerBadge.style.viewTransitionName = "active-keycap";
+        apply();
+      });
+      vt.finished.finally(() => { sourceBadge.style.viewTransitionName = ""; });
+    }
+
+    document.querySelectorAll("[data-cite]").forEach((btn) => {
+      btn.addEventListener("click", () => renderCitation(btn.dataset.cite, btn));
+    });
+    document.getElementById("closeViewer").addEventListener("click", () => {
+      shell.classList.remove("viewer-open");
+      document.querySelectorAll("[data-cite]").forEach((el) => el.setAttribute("aria-pressed", "false"));
+    });
+    const themeBtn = document.getElementById("themeBtn");
+    themeBtn.addEventListener("click", () => {
+      const dark = document.documentElement.classList.toggle("dark");
+      document.documentElement.classList.toggle("light", !dark);
+      themeBtn.textContent = dark ? "Light theme" : "Dark theme";
+    });
+  </script>
+</body>
+</html>

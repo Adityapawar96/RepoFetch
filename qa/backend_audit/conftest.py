@@ -433,12 +433,20 @@ def api(keys: KeyBundle, store: MemoryStore):
                 del store.doc_blobs[k]
             for k in [k for k in store.doc_pages if k[0] == uid and k[1] == doc_id]:
                 del store.doc_pages[k]
-            # Mirror exact production behavior from documents/schema.py:570-571!
+            # Mirror safe production behavior from documents/schema.py::delete_document_and_citations
+            def _matches(val: object) -> bool:
+                if val is None or isinstance(val, bool):
+                    return False
+                try:
+                    return int(val) == doc_id
+                except (TypeError, ValueError):
+                    return False
+
             for msg in store.doc_messages.get(uid, []):
                 cits = msg.get("citations", [])
                 doc_ids = msg.get("doc_ids", [])
-                msg["citations"] = [c for c in cits if int(c.get("doc_id", -1)) != doc_id]
-                msg["doc_ids"] = [x for x in doc_ids if int(x) != doc_id]
+                msg["citations"] = [c for c in cits if not (isinstance(c, dict) and _matches(c.get("doc_id")))]
+                msg["doc_ids"] = [x for x in doc_ids if not _matches(x)]
             return True
 
     def fake_create_doc_if_under_limit(uid: str, *, max_docs: int, **kw):

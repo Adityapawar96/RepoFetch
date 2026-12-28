@@ -227,15 +227,51 @@ def test_document_retry_rejects_ready_docs_and_rate_limits(api):
     assert 429 in codes
 
 
-def test_delete_document_with_null_doc_id_citation_raises_typeerror(api):
-    """Documents real bug in documents/schema.py:570: int(c.get('doc_id', -1)) crashes on doc_id=None."""
+def test_delete_document_handles_null_doc_id_and_filters_in_sql(api):
+    """M-6: delete_document_and_citations handles doc_id=None/malformed safely and filters rows in SQL."""
+    from unittest.mock import MagicMock, patch
+    from app.documents import schema as doc_schema
+
     client, store, _keys, headers = api
     doc = store.seed_doc(USER_A["sub"], filename="corrupt_cit.pdf", status="ready")
     store.doc_messages[USER_A["sub"]] = [
-        {"id": "1", "role": "assistant", "text": "hi", "doc_ids": [doc["doc_id"]], "citations": [{"doc_id": None, "filename": "x.pdf"}]}
+        {
+            "id": "1",
+            "role": "assistant",
+            "text": "hi",
+            "doc_ids": [doc["doc_id"], None],
+            "citations": [
+                {"doc_id": None, "filename": "x.pdf"},
+                {"doc_id": doc["doc_id"], "filename": "corrupt_cit.pdf"},
+                {"doc_id": "bad-id", "filename": "y.pdf"},
+            ],
+        }
     ]
     r = client.delete(f"/documents/{doc['doc_id']}", headers=headers(USER_A))
-    assert r.status_code == 500
+    assert r.status_code == 200
+    assert doc["doc_id"] not in store.documents
+    msg = store.doc_messages[USER_A["sub"]][0]
+    assert len(msg["citations"]) == 2  # Only the deleted doc's citation removed
+    assert msg["doc_ids"] == [None]
+
+    # Verify real SQL helper filters candidate rows with LIKE and survives null/malformed doc_id.
+    cur = MagicMock()
+    cur.fetchone.return_value = (42,)
+    cur.fetchall.return_value = [
+        (7, '[{"doc_id": null}, {"doc_id": 42}, {"doc_id": "oops"}]', "[42, null]"),
+    ]
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.cursor.return_value.__enter__.return_value = cur
+    with patch.object(doc_schema, "get_user_connection", return_value=conn):
+        assert doc_schema.delete_document_and_citations("u1", 42) is True
+    select_sql, select_params = cur.execute.call_args_list[1].args
+    assert "LIKE %s" in select_sql
+    assert "%42%" in select_params
+    update_sql, update_params = cur.execute.call_args_list[2].args
+    assert "UPDATE document_chat_messages" in update_sql
+    assert '"doc_id": 42' not in update_params[0]
+    assert "null" in update_params[0]
 
 
 def test_user_a_quota_isolated_from_user_b(api):

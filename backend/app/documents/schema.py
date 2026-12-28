@@ -627,8 +627,18 @@ def save_document_chunks_incremental(user_id: str, doc_id: int, chunks: list[dic
     return reused_embedded, len(chunks)
 
 
+def _is_matching_doc_id(raw: object, target_doc_id: int) -> bool:
+    if raw is None or isinstance(raw, bool):
+        return False
+    try:
+        return int(raw) == target_doc_id
+    except (TypeError, ValueError):
+        return False
+
+
 def delete_document_and_citations(user_id: str, doc_id: int) -> bool:
     """Atomically remove the document, its blobs/pages/chunks/embeddings, AND citations referencing it."""
+    pattern = f"%{doc_id}%"
     with get_user_connection(user_id) as conn:
         with conn.cursor() as cur:
             # Verify ownership & remove doc (CASCADE removes document_blobs, document_pages, document_chunks).
@@ -639,20 +649,24 @@ def delete_document_and_citations(user_id: str, doc_id: int) -> bool:
             if cur.fetchone() is None:
                 return False
 
-            # Scrub any citation entries pointing to the deleted doc_id from this user's doc chat history.
+            # Filter candidate chat rows in SQL first, then match integer doc_id safely in Python.
             cur.execute(
                 """
                 SELECT id, citations_json, doc_ids_json
                 FROM document_chat_messages
-                WHERE user_id = %s;
+                WHERE user_id = %s
+                  AND (citations_json LIKE %s OR doc_ids_json LIKE %s);
                 """,
-                (user_id,),
+                (user_id, pattern, pattern),
             )
             for msg_id, cit_raw, doc_ids_raw in cur.fetchall():
                 cits = _safe_json(cit_raw, [])
                 doc_ids = _safe_json(doc_ids_raw, [])
-                new_cits = [c for c in cits if int(c.get("doc_id", -1)) != doc_id]
-                new_doc_ids = [d for d in doc_ids if int(d) != doc_id]
+                new_cits = [
+                    c for c in cits
+                    if not (isinstance(c, dict) and _is_matching_doc_id(c.get("doc_id"), doc_id))
+                ]
+                new_doc_ids = [d for d in doc_ids if not _is_matching_doc_id(d, doc_id)]
                 if len(new_cits) != len(cits) or len(new_doc_ids) != len(doc_ids):
                     cur.execute(
                         """

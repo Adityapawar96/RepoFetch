@@ -1,9 +1,10 @@
 import { forwardRef } from "react";
 import { cva } from "class-variance-authority";
+import { Spinner } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-[14px] font-medium transition-[background-color,border-color,color,opacity] duration-150 cursor-pointer disabled:pointer-events-none disabled:opacity-45 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "rf-pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--rf-radius-btn)] text-[14px] font-medium cursor-pointer disabled:pointer-events-none disabled:opacity-45 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -14,7 +15,7 @@ const buttonVariants = cva(
         ghost:
           "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]",
         outline:
-          "border border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]",
+          "border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]",
         destructive:
           "bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] hover:opacity-90",
       },
@@ -32,14 +33,53 @@ const buttonVariants = cva(
   }
 );
 
-const Button = forwardRef(({ className, variant, size, type = "button", ...props }, ref) => (
-  <button
-    ref={ref}
-    type={type}
-    className={cn(buttonVariants({ variant, size, className }))}
-    {...props}
-  />
-));
+const Button = forwardRef(
+  (
+    {
+      className,
+      variant,
+      size,
+      type = "button",
+      loading = false,
+      disabled,
+      children,
+      ...props
+    },
+    ref
+  ) => (
+    <button
+      ref={ref}
+      type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={cn(buttonVariants({ variant, size, className }), loading && "relative")}
+      {...props}
+    >
+      {loading ? (
+        <>
+          <span className="inline-flex items-center gap-2 opacity-0" aria-hidden="true">
+            {children}
+          </span>
+          <span className="absolute inset-0 flex items-center justify-center">
+            <Spinner
+              size={14}
+              label="Working"
+              style={{
+                "--rf-spinner-color": variant === "default" ? "var(--rf-on-primary)" : "var(--rf-primary)",
+                "--rf-spinner-track":
+                  variant === "default"
+                    ? "color-mix(in srgb, var(--rf-on-primary) 28%, transparent)"
+                    : "color-mix(in srgb, var(--rf-text-muted) 24%, transparent)",
+              }}
+            />
+          </span>
+        </>
+      ) : (
+        children
+      )}
+    </button>
+  )
+);
 Button.displayName = "Button";
 
 export { Button, buttonVariants };

@@ -34,22 +34,54 @@
   --color-danger: var(--rf-danger);
 }
 
-/* Minimal calm radius, spacing, and motion tokens */
-:root {
-  --rf-radius-row: 8px;
-  --rf-radius-btn: 8px;
-  --rf-radius-card: 12px;
-  --rf-radius-bubble: 16px;
-  --rf-radius-composer: 16px;
-  --rf-radius-dialog: 16px;
-  --rf-radius-pill: 9999px;
-
-  --rf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --rf-dur-fast: 140ms;
-  --rf-dur-mid: 180ms;
+/* Registered angles for native <progress> spinner dash animation */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 
-/* DEFAULT: Light Theme (Graphite Emerald) */
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , rf-progress-dash 2.6s ease-in-out infinite;
+}
+
+/* Direction A (Ledger): editorial radius, spacing, and motion tokens */
+:root {
+  --rf-radius-chip: 4px;
+  --rf-radius-row: 6px;
+  --rf-radius-btn: 8px;
+  --rf-radius-card: 10px;
+  --rf-radius-bubble: 12px;
+  --rf-radius-composer: 12px;
+  --rf-radius-dialog: 14px;
+  --rf-radius-pill: 9999px;
+
+  --rf-ease-ledger: cubic-bezier(0.16, 1, 0.3, 1);
+  --rf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --rf-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --rf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --rf-dur-press: 120ms;
+  --rf-dur-fast: 140ms;
+  --rf-dur-menu: 180ms;
+  --rf-dur-exit: 130ms;
+  --rf-dur-dialog: 220ms;
+  --rf-dur-drawer: 250ms;
+  --rf-dur-drawer-exit: 180ms;
+  --rf-dur-panel: 240ms;
+  --rf-dur-cite: 280ms;
+  --rf-dur-pulse: 680ms;
+}
+
+/* DEFAULT: Light Theme (Graphite Emerald — Ledger hairlines) */
 :root,
 html.light {
   color-scheme: light;
@@ -63,7 +95,7 @@ html.light {
   --rf-primary: #047857;
   --rf-primary-hover: #065F46;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 10%, transparent);
-  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 32%, transparent);
+  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 34%, transparent);
   --rf-on-primary: #FFFFFF;
   --rf-selected: #E6ECE9;
   --rf-on-selected: #111815;
@@ -71,17 +103,19 @@ html.light {
   --rf-on-bubble: #111815;
   --rf-cite: #047857;
   --rf-on-cite: #FFFFFF;
-  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 10%, transparent);
-  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 16%, transparent);
-  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 36%, transparent);
+  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 9%, transparent);
+  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 15%, transparent);
+  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 38%, transparent);
   --rf-cite-border-strong: var(--rf-cite);
   --rf-cite-line: color-mix(in srgb, var(--rf-cite) 10%, transparent);
+  --rf-cite-pulse: color-mix(in srgb, var(--rf-cite) 14%, transparent);
   --rf-cite-bar: var(--rf-cite);
   --rf-text: #111815;
   --rf-text-muted: #5B6761;
   --rf-text-subtle: #5B6761;
-  --rf-hairline: #E3E8E5;
-  --rf-hairline-strong: #CBD3CE;
+  /* Tuned for crisp Ledger editorial hairlines on #FFFFFF and #F6F8F7 */
+  --rf-hairline: #DFE5E1;
+  --rf-hairline-strong: #BFC9C3;
   --rf-success: #047857;
   --rf-success-bg: color-mix(in srgb, var(--rf-success) 10%, transparent);
   --rf-success-text: #065F46;
@@ -92,9 +126,12 @@ html.light {
   --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 10%, transparent);
   --rf-danger-text: #8B1D1D;
   --rf-line-num: #5B6761;
-  /* Shadows reserved strictly for floating menus, dialogs, and the composer */
+  /* Shadows reserved strictly for floating menus, dialogs, composer, and document scan mat */
   --rf-shadow-float: 0 4px 20px -4px rgba(17, 24, 21, 0.12), 0 1px 3px rgba(17, 24, 21, 0.06);
-  --rf-shadow-composer: 0 2px 12px -4px rgba(17, 24, 21, 0.08), 0 1px 2px rgba(17, 24, 21, 0.04);
+  --rf-shadow-composer: 0 2px 10px -4px rgba(17, 24, 21, 0.07), 0 1px 2px rgba(17, 24, 21, 0.04);
+  --rf-shadow-card: 0 1px 3px rgba(17, 24, 21, 0.08);
+  --rf-skeleton-base: color-mix(in oklab, var(--rf-text) 7%, var(--rf-ground));
+  --rf-skeleton-sheen: color-mix(in oklab, var(--rf-text) 12%, var(--rf-ground));
   --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 28%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 56%, transparent);
   --scrollbar-track: transparent;
@@ -102,7 +139,7 @@ html.light {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-/* Dark Theme: Graphite Emerald */
+/* Dark Theme: Graphite Emerald (elevated Ledger hairlines for clear pane separation) */
 html.dark {
   color-scheme: dark;
   --rf-ground: #0F1412;
@@ -115,25 +152,27 @@ html.dark {
   --rf-primary: #34D399;
   --rf-primary-hover: #4EDBA8;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 14%, transparent);
-  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 36%, transparent);
+  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 38%, transparent);
   --rf-on-primary: #0A0E0C;
-  --rf-selected: #1F2925;
+  --rf-selected: #1C2622;
   --rf-on-selected: #E8EEEB;
-  --rf-bubble: #1C2521;
+  --rf-bubble: #1A231F;
   --rf-on-bubble: #E8EEEB;
   --rf-cite: #34D399;
   --rf-on-cite: #0A0E0C;
-  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 14%, transparent);
-  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 22%, transparent);
-  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 40%, transparent);
+  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 13%, transparent);
+  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 21%, transparent);
+  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 42%, transparent);
   --rf-cite-border-strong: var(--rf-cite);
-  --rf-cite-line: color-mix(in srgb, var(--rf-cite) 14%, transparent);
+  --rf-cite-line: color-mix(in srgb, var(--rf-cite) 12%, transparent);
+  --rf-cite-pulse: color-mix(in srgb, var(--rf-cite) 18%, transparent);
   --rf-cite-bar: var(--rf-cite);
   --rf-text: #E8EEEB;
   --rf-text-muted: #9BA8A1;
   --rf-text-subtle: #9BA8A1;
-  --rf-hairline: #27312C;
-  --rf-hairline-strong: #37453E;
+  /* Raised from #27312C / #37453E so rules remain legible on #0F1412, #0B0F0D, and #171E1B */
+  --rf-hairline: #2F3B35;
+  --rf-hairline-strong: #45564D;
   --rf-success: #34D399;
   --rf-success-bg: color-mix(in srgb, var(--rf-success) 13%, transparent);
   --rf-success-text: #86EFAC;
@@ -146,8 +185,11 @@ html.dark {
   --rf-line-num: #7E8E86;
   --rf-shadow-float: 0 8px 28px -6px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35);
   --rf-shadow-composer: 0 2px 14px -4px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.25);
-  --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 28%, transparent);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 56%, transparent);
+  --rf-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --rf-skeleton-base: color-mix(in oklab, var(--rf-text) 8%, var(--rf-ground));
+  --rf-skeleton-sheen: color-mix(in oklab, var(--rf-text) 14%, var(--rf-ground));
+  --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 30%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 58%, transparent);
   --scrollbar-track: transparent;
 }
 
@@ -173,15 +215,34 @@ html.dark {
 
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     font-weight: 600;
     letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 
-  :where(button, input, textarea, a):focus-visible {
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(button, input, textarea, select, summary, a, [tabindex]):focus-visible {
     outline: 2px solid var(--rf-primary);
     outline-offset: 2px;
   }
+}
+
+/* Safe-area spacing helpers (no-op on desktop; protects notched phones) */
+.rf-pb-safe {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.rf-top-safe {
+  top: max(1rem, env(safe-area-inset-top));
+}
+
+.rf-right-safe {
+  right: max(1rem, env(safe-area-inset-right));
 }
 
 /* Quiet slim scrollbars */
@@ -210,6 +271,26 @@ html.dark {
   background-color: var(--scrollbar-track);
 }
 
+/* Press feedback (compositor scale, opt-in for motion preference) */
+.rf-pressable {
+  transition:
+    background-color var(--rf-dur-fast) var(--rf-ease-standard),
+    border-color var(--rf-dur-fast) var(--rf-ease-standard),
+    color var(--rf-dur-fast) var(--rf-ease-standard),
+    opacity var(--rf-dur-fast) var(--rf-ease-standard),
+    scale var(--rf-dur-press) var(--rf-ease-ledger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-pressable:active:not(:disabled) {
+    scale: 0.97;
+  }
+  .rf-pressable-chip:active:not(:disabled) {
+    scale: 0.93;
+  }
+}
+
+/* Keyframes */
 @keyframes rf-fade-in {
   from {
     opacity: 0;
@@ -228,28 +309,37 @@ html.dark {
   }
 }
 
-@keyframes rf-pop-in {
+@keyframes rf-dialog-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.985);
+    scale: 0.97;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    scale: 1;
   }
 }
 
-@keyframes rf-spin-snap {
+@keyframes rf-dialog-out {
   from {
-    transform: rotate(0deg);
+    opacity: 1;
+    scale: 1;
   }
   to {
-    transform: rotate(360deg);
+    opacity: 0;
+    scale: 0.97;
   }
 }
 
-.spin-snap {
-  animation: rf-spin-snap 0.8s linear infinite;
+@keyframes rf-menu-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
 }
 
 @keyframes rf-slide-in-left {
@@ -288,39 +378,261 @@ html.dark {
   }
 }
 
+@keyframes rf-spin-snap {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes rf-progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 8deg;
+  }
+  50% {
+    --arc-start: 95deg;
+    --arc-end: 345deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 368deg;
+  }
+}
+
+@keyframes rf-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes rf-ledger-pulse {
+  0% {
+    background-color: var(--rf-cite-pulse);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes rf-rule-sweep {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rf-list-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes rf-list-exit {
+  to {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+/* Gentle fade helper for delayed status text & copy icon swaps */
+.rf-fade-enter {
+  animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-out) both;
+}
+
+.rf-icon-swap {
+  animation: rf-fade-in var(--rf-dur-press) var(--rf-ease-out) both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-icon-swap {
+    animation: rf-dialog-in var(--rf-dur-press) var(--rf-ease-ledger) both;
+  }
+}
+
+/* Legacy Lucide spinner helper (slowed under reduced motion instead of frozen) */
+.spin-snap {
+  animation: rf-spin-snap 0.85s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin-snap {
+    animation-duration: 6s;
+  }
+}
+
+/* Dialogs & Sheets */
 .rf-sheet-overlay[data-state="open"] {
-  animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-standard);
+  animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-out) both;
 }
 .rf-sheet-overlay[data-state="closed"] {
-  animation: rf-fade-out var(--rf-dur-fast) var(--rf-ease-standard);
+  animation: rf-fade-out var(--rf-dur-exit) var(--rf-ease-exit) both;
 }
 
 .rf-dialog-pop[data-state="open"] {
-  animation: rf-pop-in var(--rf-dur-mid) var(--rf-ease-standard);
+  animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-out) both;
+}
+.rf-dialog-pop[data-state="closed"] {
+  animation: rf-fade-out var(--rf-dur-exit) var(--rf-ease-exit) both;
 }
 
-.rf-sheet-content[data-side="left"][data-state="open"] {
-  animation: rf-slide-in-left var(--rf-dur-mid) var(--rf-ease-standard);
-}
-.rf-sheet-content[data-side="left"][data-state="closed"] {
-  animation: rf-slide-out-left var(--rf-dur-fast) var(--rf-ease-standard);
+@media (prefers-reduced-motion: no-preference) {
+  .rf-dialog-pop[data-state="open"] {
+    animation: rf-dialog-in var(--rf-dur-dialog) var(--rf-ease-ledger) both;
+  }
+  .rf-dialog-pop[data-state="closed"] {
+    animation: rf-dialog-out var(--rf-dur-exit) var(--rf-ease-exit) both;
+  }
+  .rf-sheet-content[data-side="left"][data-state="open"] {
+    animation: rf-slide-in-left var(--rf-dur-drawer) var(--rf-ease-ledger) both;
+  }
+  .rf-sheet-content[data-side="left"][data-state="closed"] {
+    animation: rf-slide-out-left var(--rf-dur-drawer-exit) var(--rf-ease-exit) both;
+  }
+  .rf-sheet-content[data-side="right"][data-state="open"] {
+    animation: rf-slide-in-right var(--rf-dur-drawer) var(--rf-ease-ledger) both;
+  }
+  .rf-sheet-content[data-side="right"][data-state="closed"] {
+    animation: rf-slide-out-right var(--rf-dur-drawer-exit) var(--rf-ease-exit) both;
+  }
 }
 
-.rf-sheet-content[data-side="right"][data-state="open"] {
-  animation: rf-slide-in-right var(--rf-dur-mid) var(--rf-ease-standard);
-}
-.rf-sheet-content[data-side="right"][data-state="closed"] {
-  animation: rf-slide-out-right var(--rf-dur-fast) var(--rf-ease-standard);
+@media (prefers-reduced-motion: reduce) {
+  .rf-sheet-content[data-state="open"] {
+    animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-out) both;
+  }
+  .rf-sheet-content[data-state="closed"] {
+    animation: rf-fade-out var(--rf-dur-exit) var(--rf-ease-exit) both;
+  }
 }
 
-/* Shiki code panel layout & cited line highlighting */
+/* Trigger-anchored dropdown menus (@starting-style entry + [data-closing] exit) */
+.rf-menu-pop {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition: opacity var(--rf-dur-fast) var(--rf-ease-out);
+}
+
+.rf-menu-pop[data-origin="top-right"] {
+  transform-origin: top right;
+}
+
+.rf-menu-pop[data-origin="bottom-left"] {
+  transform-origin: bottom left;
+}
+
+.rf-menu-pop[data-origin="bottom-right"] {
+  transform-origin: bottom right;
+}
+
+@starting-style {
+  .rf-menu-pop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-menu-pop {
+    transition:
+      opacity var(--rf-dur-menu) var(--rf-ease-ledger),
+      scale var(--rf-dur-menu) var(--rf-ease-ledger),
+      translate var(--rf-dur-menu) var(--rf-ease-ledger);
+  }
+  @starting-style {
+    .rf-menu-pop {
+      opacity: 0;
+      scale: 0.96;
+    }
+    .rf-menu-pop[data-origin="top-right"] {
+      translate: 0 -4px;
+    }
+    .rf-menu-pop[data-origin="bottom-left"],
+    .rf-menu-pop[data-origin="bottom-right"] {
+      translate: 0 6px;
+    }
+  }
+  .rf-menu-pop[data-closing="true"] {
+    animation: rf-menu-out var(--rf-dur-exit) var(--rf-ease-exit) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-menu-pop[data-closing="true"] {
+    animation: rf-fade-out var(--rf-dur-exit) var(--rf-ease-exit) both;
+  }
+}
+
+/* Smooth inline disclosure (e.g., New repo URL form) */
+.rf-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--rf-dur-fast) var(--rf-ease-out);
+}
+
+.rf-disclosure[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-disclosure {
+    transition:
+      grid-template-rows var(--rf-dur-menu) var(--rf-ease-ledger),
+      opacity var(--rf-dur-menu) var(--rf-ease-ledger);
+  }
+}
+
+.rf-disclosure-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Ledger inline answer linkage & one-shot pulse */
+.rf-answer-ledger {
+  border-left: 2px solid var(--rf-hairline);
+  padding-left: 16px;
+  transition: border-color var(--rf-dur-menu) var(--rf-ease-ledger);
+}
+
+.rf-answer-ledger[data-linked="true"] {
+  border-left-color: var(--rf-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-answer-pulse {
+    animation: rf-ledger-pulse var(--rf-dur-pulse) var(--rf-ease-ledger) both;
+  }
+}
+
+/* Ledger dot-leader provenance row */
+.rf-source-dots {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--rf-hairline-strong);
+  transform: translateY(-2px);
+}
+
+/* Shiki code panel layout, Ledger new-file sweep & borrowed Instrument same-file gutter track */
 .shiki-container pre.shiki {
+  position: relative;
   margin: 0;
   padding: 0.75rem 0;
   background-color: transparent !important;
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  line-height: 1.65;
+  line-height: 1.68;
   overflow-x: visible;
 }
 
@@ -336,7 +648,7 @@ html.dark {
   align-items: stretch;
   padding-right: 1.25rem;
   border-left: 3px solid transparent;
-  min-height: 1.65em;
+  min-height: 1.68em;
   transition: background-color var(--rf-dur-fast) var(--rf-ease-standard);
 }
 
@@ -346,7 +658,44 @@ html.dark {
 
 .shiki-container .code-line-highlighted {
   background-color: var(--rf-cite-line);
-  border-left-color: var(--rf-cite-bar);
+}
+
+/* Used when opening a NEW file (Direction A Ledger sweep) */
+.shiki-container .code-line-highlighted.sweep-active::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background-color: var(--rf-cite-bar);
+  transform-origin: top;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shiki-container .code-line-highlighted.sweep-active::before {
+    animation: rf-rule-sweep var(--rf-dur-cite) var(--rf-ease-ledger) both;
+  }
+}
+
+/* Used when switching citations WITHIN THE SAME file (borrowed from Direction B) */
+.rf-gutter-track {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background-color: var(--rf-cite-bar);
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-gutter-track {
+    transition:
+      transform var(--rf-dur-cite) var(--rf-ease-ledger),
+      height var(--rf-dur-cite) var(--rf-ease-ledger);
+  }
 }
 
 .shiki-container .code-line-number {
@@ -370,7 +719,31 @@ html.dark {
   flex: 1;
 }
 
-/* Minimal progress bar */
+/* Skeleton placeholder derived from surface & text tokens */
+.rf-skeleton {
+  background-color: var(--rf-skeleton-base);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-skeleton {
+    background-image: linear-gradient(
+      90deg,
+      var(--rf-skeleton-base) 25%,
+      var(--rf-skeleton-sheen) 50%,
+      var(--rf-skeleton-base) 75%
+    );
+    background-size: 200% 100%;
+    animation: rf-skeleton-shimmer 1.6s linear infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .rf-skeleton {
+    border: 1px solid GrayText;
+  }
+}
+
+/* Minimal progress bar (fixes broken indeterminate animation) */
 progress.rf-progress {
   appearance: none;
   border: 0 solid;
@@ -389,30 +762,118 @@ progress.rf-progress::-webkit-progress-bar {
 progress.rf-progress::-webkit-progress-value {
   background: var(--rf-primary);
   border-radius: 9999px;
-  transition: inline-size var(--rf-dur-mid) var(--rf-ease-standard);
+  transition: inline-size var(--rf-dur-menu) var(--rf-ease-ledger);
 }
 
 progress.rf-progress::-moz-progress-bar {
   background: var(--rf-primary);
   border-radius: 9999px;
-  transition: inline-size var(--rf-dur-mid) var(--rf-ease-standard);
+  transition: inline-size var(--rf-dur-menu) var(--rf-ease-ledger);
+}
+
+progress.rf-progress:indeterminate::-webkit-progress-value {
+  display: none;
+  background: transparent;
+}
+
+progress.rf-progress:indeterminate::-moz-progress-bar {
+  background: transparent;
 }
 
 progress.rf-progress:indeterminate {
-  --progress-bar-animation: rf-progress-indeterminate var(--progress-bar-indeterminate-duration) infinite linear;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--rf-primary) 16%,
+    var(--rf-primary) 84%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: var(--progress-bar-indeterminate-size) 100%;
+  animation: rf-progress-bg-slide var(--progress-bar-indeterminate-duration) infinite linear;
 }
 
-@keyframes rf-progress-indeterminate {
-  from,
-  to {
-    inline-size: var(--progress-bar-indeterminate-size);
-    margin-right: auto;
-  }
+@keyframes rf-progress-bg-slide {
   from {
-    translate: -100%;
+    background-position: -60% 0;
   }
   to {
-    translate: 100cqi;
+    background-position: 160% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.rf-progress {
+    --progress-bar-indeterminate-duration: 10s;
+  }
+}
+
+/* Native <progress> ring spinner (Modern Web Guidance conic-gradient + Firefox mask fallback) */
+progress.rf-spinner:indeterminate::-webkit-progress-bar,
+progress.rf-spinner:indeterminate::-webkit-progress-value,
+progress.rf-spinner:indeterminate::-moz-progress-bar,
+progress.rf-spinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+progress.rf-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 150deg));
+  --rf-spinner-size: 16px;
+  --rf-spinner-thickness: 2px;
+  --rf-spinner-color: var(--rf-primary);
+  --rf-spinner-track: color-mix(in srgb, var(--rf-text-muted) 22%, transparent);
+  --rf-spinner-duration: 1.2s;
+
+  display: inline-block;
+  position: relative;
+  flex-shrink: 0;
+  width: var(--rf-spinner-size);
+  height: var(--rf-spinner-size);
+  border-radius: 50%;
+  appearance: none;
+  vertical-align: middle;
+  background: conic-gradient(
+      from var(--_from),
+      var(--rf-spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--rf-spinner-track);
+  animation:
+    rf-spin-snap var(--rf-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+@supports (background-clip: border-area) {
+  progress.rf-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--rf-spinner-thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.rf-spinner:indeterminate {
+    --_clip: calc(100% - var(--rf-spinner-thickness));
+    mask-image: radial-gradient(farthest-side, transparent var(--_clip), black var(--_clip));
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.rf-spinner:indeterminate {
+    forced-color-adjust: none;
+    --rf-spinner-color: CanvasText;
+    --rf-spinner-track: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.rf-spinner:indeterminate {
+    --rf-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 150deg;
   }
 }
 
@@ -447,17 +908,37 @@ html.theme-switching * {
   transition: none !important;
 }
 
+/* View Transitions (pure platform, 0 KB JS): keep non-transitioned UI interactive */
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(rf-active-cite-badge) {
+  animation-duration: var(--rf-dur-cite);
+  animation-timing-function: var(--rf-ease-ledger);
+}
+
+::view-transition-group(.rf-list-item) {
+  animation-duration: var(--rf-dur-dialog);
+  animation-timing-function: var(--rf-ease-ledger);
+}
+
+::view-transition-new(.rf-list-item):only-child {
+  animation: rf-list-enter var(--rf-dur-dialog) var(--rf-ease-ledger) both;
+}
+
+::view-transition-old(.rf-list-item):only-child {
+  animation: rf-list-exit var(--rf-dur-exit) var(--rf-ease-exit) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .spin-snap,
-  .rf-sheet-overlay,
-  .rf-dialog-pop,
-  .rf-sheet-content {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none !important;
-  }
-  progress.rf-progress {
-    --progress-bar-indeterminate-duration: 10s;
-  }
-  * {
-    transition-duration: 0.01ms !important;
   }
 }

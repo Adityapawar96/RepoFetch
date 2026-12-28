@@ -160,23 +160,45 @@ def test_upload_polyglots_and_html_as_txt_accepted_behavior():
     v_pdf = validate_upload("poly.pdf", b"%PDF-1.4\n<html><script>alert(1)</script></html>")
     assert v_pdf.file_ext == "pdf"
 
-    # PNG magic + appended ZIP payload passes magic-byte-only check
-    v_png = validate_upload("poly.png", b"\x89PNG\r\n\x1a\n" + b"PK\x03\x04trailing")
+    # Real PNG + appended ZIP payload passes magic-byte/header check (mitigated by attachment + nosniff)
+    png_buf = io.BytesIO()
+    Image.new("RGB", (1, 1), (255, 255, 255)).save(png_buf, format="PNG")
+    v_png = validate_upload("poly.png", png_buf.getvalue() + b"PK\x03\x04trailing")
     assert v_png.file_ext == "png"
 
 
-def test_docx_zip_bomb_has_no_uncompressed_size_check():
-    """Documents real vulnerability: validate_upload does not check total uncompressed ZIP size."""
+def test_docx_zip_bomb_and_ratio_rejected():
+    """M-1: validate_upload rejects DOCX archives exceeding uncompressed size or expansion ratio limits."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", "<Types/>")
         zf.writestr("word/document.xml", "<w:document/>")
-        # 5 MB of zeros compresses to ~5 KB (1000x ratio)
+        # 5 MB of zeros compresses to ~5 KB (~1000x ratio)
         zf.writestr("word/bomb.xml", b"0" * (5 * 1024 * 1024))
     compressed = buf.getvalue()
     assert len(compressed) < 50_000
-    v = validate_upload("bomb.docx", compressed)
-    assert v.file_ext == "docx"
+    with pytest.raises(ValueError, match="DOCX|archive|compressed|ratio|large"):
+        validate_upload("bomb.docx", compressed)
+
+
+def test_oversized_image_pixel_bomb_rejected():
+    """M-1: Images exceeding MAX_IMAGE_PIXELS (25 MP) are rejected before full decompression."""
+    assert Image.MAX_IMAGE_PIXELS is not None and Image.MAX_IMAGE_PIXELS <= 25_000_000
+    # 5500 x 5500 = 30.25 MP > 25 MP cap (tiny PNG on disk because solid white)
+    old_cap = Image.MAX_IMAGE_PIXELS
+    try:
+        Image.MAX_IMAGE_PIXELS = None
+        img = Image.new("L", (5500, 5500), color=255)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        bomb_png = buf.getvalue()
+    finally:
+        Image.MAX_IMAGE_PIXELS = old_cap
+
+    with pytest.raises(ValueError, match="resolution|pixel|large|dimensions"):
+        validate_upload("huge.png", bomb_png)
+    with pytest.raises(ValueError, match="resolution|pixel|large|dimensions"):
+        doc_ext._normalize_image_bytes(bomb_png)
 
 
 def test_encrypted_and_corrupt_pdfs_pass_upload_and_fail_late():

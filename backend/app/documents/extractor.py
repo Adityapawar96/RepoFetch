@@ -29,8 +29,11 @@ from app.config import get_doc_ocr_dpi, get_gemini_api_key, get_gemini_model
 
 MIN_USABLE_TEXT_CHARS = 40
 MAX_IMAGE_SIDE_PX = 1800
+MAX_IMAGE_PIXELS = 25_000_000
 MAX_OCR_RETRIES = 4
 TXT_PAGE_CHARS = 2600
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 _CID_ARTIFACT_RE = re.compile(r"\(cid:\d+\)")
 _RETRY_DELAY_RE = re.compile(r"retry in\s+(\d+(?:\.\d+)?)s", re.IGNORECASE)
@@ -166,18 +169,24 @@ def ocr_image_with_gemini(image_bytes: bytes, mime_type: str = "image/png") -> t
 
 def _normalize_image_bytes(raw_bytes: bytes) -> tuple[bytes, str]:
     """Fix EXIF orientation (phone photos) and downscale oversized images cleanly to PNG."""
-    with Image.open(io.BytesIO(raw_bytes)) as img:
-        img = ImageOps.exif_transpose(img)
-        if img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-        w, h = img.size
-        longest = max(w, h)
-        if longest > MAX_IMAGE_SIDE_PX:
-            scale = MAX_IMAGE_SIDE_PX / float(longest)
-            img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=True)
-        return buf.getvalue(), "image/png"
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            w, h = img.size
+            if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
+                raise ValueError("Image resolution is too large (maximum 25 megapixels).")
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            w, h = img.size
+            longest = max(w, h)
+            if longest > MAX_IMAGE_SIDE_PX:
+                scale = MAX_IMAGE_SIDE_PX / float(longest)
+                img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            return buf.getvalue(), "image/png"
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Image resolution is too large (maximum 25 megapixels).") from exc
 
 
 def _load_preview_font(size: int = 16):

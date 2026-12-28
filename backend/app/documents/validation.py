@@ -8,7 +8,17 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from PIL import Image, UnidentifiedImageError
+
 from app.config import get_max_doc_bytes
+
+MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MB expanded cap
+MAX_DOCX_EXPANSION_RATIO = 50
+MAX_DOCX_ENTRIES = 2000
+MAX_IMAGE_PIXELS = 25_000_000  # 25 MP cap safe for 512 MB RAM containers
+
+# Enforce process-wide Pillow decompression bomb cap (rejects >2x automatically; explicit check rejects >1x).
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 ALLOWED_TYPES = {
     "pdf": "application/pdf",
@@ -38,15 +48,44 @@ def sanitize_filename(raw_name: str | None) -> str:
     return base[:160]
 
 
-def _is_valid_docx(data: bytes) -> bool:
+def _validate_docx_archive(data: bytes) -> bool:
+    """Validate DOCX structure AND enforce entry count, expanded size, and compression ratio caps."""
     if not data.startswith(b"PK\x03\x04"):
         return False
+    compressed_size = max(1, len(data))
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            names = set(zf.namelist())
+            infos = zf.infolist()
+            if len(infos) > MAX_DOCX_ENTRIES:
+                raise ValueError(f"DOCX archive contains too many entries (maximum {MAX_DOCX_ENTRIES}).")
+            total_uncompressed = 0
+            names = set()
+            for info in infos:
+                names.add(info.filename)
+                if info.file_size < 0:
+                    raise ValueError("DOCX archive metadata is invalid.")
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_DOCX_UNCOMPRESSED_BYTES:
+                    limit_mb = MAX_DOCX_UNCOMPRESSED_BYTES // (1024 * 1024)
+                    raise ValueError(f"DOCX expanded content exceeds the {limit_mb} MB limit.")
+            if (total_uncompressed / compressed_size) > MAX_DOCX_EXPANSION_RATIO:
+                raise ValueError("DOCX archive compression ratio is too high (possible zip bomb).")
             return "[Content_Types].xml" in names and "word/document.xml" in names
-    except (zipfile.BadZipFile, OSError, ValueError):
+    except (zipfile.BadZipFile, OSError):
         return False
+
+
+def _validate_image_dimensions(data: bytes) -> None:
+    """Inspect image header without decoding full pixels and reject bombs over MAX_IMAGE_PIXELS."""
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            w, h = img.size
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Image resolution is too large (maximum 25 megapixels).") from exc
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("Image file is corrupted or unreadable.") from exc
+    if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
+        raise ValueError("Image resolution is too large (maximum 25 megapixels).")
 
 
 def _is_valid_text(data: bytes) -> bool:
@@ -79,11 +118,13 @@ def detect_real_file_type(data: bytes) -> tuple[str, str]:
     if data.startswith(b"%PDF-"):
         return "pdf", ALLOWED_TYPES["pdf"]
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        _validate_image_dimensions(data)
         return "png", ALLOWED_TYPES["png"]
     if data.startswith(b"\xff\xd8\xff"):
+        _validate_image_dimensions(data)
         return "jpg", ALLOWED_TYPES["jpg"]
     if data.startswith(b"PK\x03\x04"):
-        if _is_valid_docx(data):
+        if _validate_docx_archive(data):
             return "docx", ALLOWED_TYPES["docx"]
         raise ValueError("Unsupported ZIP/Office archive. Only DOCX documents are allowed.")
     if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):

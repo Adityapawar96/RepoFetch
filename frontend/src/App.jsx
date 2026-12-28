@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Terminal } from "lucide-react";
+import { FileText, FolderGit2, Loader2, Search, Terminal } from "lucide-react";
 import {
   askDocuments,
   askRepo,
@@ -31,7 +31,9 @@ import DocumentChatPanel from "./components/DocumentChatPanel.jsx";
 import DocumentSidebar from "./components/DocumentSidebar.jsx";
 import DocumentViewer from "./components/DocumentViewer.jsx";
 import IndexRepoArrow from "./components/IndexRepoArrow.jsx";
+import SearchOverlay from "./components/SearchOverlay.jsx";
 import Sidebar from "./components/Sidebar.jsx";
+import TopBar from "./components/TopBar.jsx";
 import {
   Sheet,
   SheetContent,
@@ -79,6 +81,14 @@ export default function App() {
       return "repos";
     }
   });
+  const [railExpanded, setRailExpanded] = useState(() => {
+    try {
+      return localStorage.getItem("rf-rail-expanded") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // Documents section state (strictly separate from repo chat)
   const [documents, setDocuments] = useState([]);
@@ -269,6 +279,25 @@ export default function App() {
       // Ignore storage failures.
     }
   }, [section]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("rf-rail-expanded", String(railExpanded));
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [railExpanded]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const loadDocumentsWorkspace = useCallback(async () => {
     if (!user?.id) return;
@@ -1015,23 +1044,110 @@ export default function App() {
     section === "documents" ? <DocumentViewer {...docViewerProps} /> : <CodeViewer {...codeViewerProps} />;
 
   return (
-    <div className="h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
       {isDesktop ? (
-        <DesktopPanels
-          show={show}
-          onToggle={togglePanel}
-          section={section}
-          onSwitchSection={(next) => {
-            setSection(next);
-            setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
-          }}
-          sidebar={activeSidebar}
-          chat={activeChat}
-          code={activeViewer}
-        />
+        <>
+          <TopBar
+            railExpanded={railExpanded}
+            onToggleRail={() => setRailExpanded((v) => !v)}
+            onOpenSearch={() => setSearchOpen(true)}
+            isDark={isDark}
+            onToggleTheme={toggleTheme}
+            user={user}
+            usage={usage}
+            onSignOut={handleSignOut}
+          />
+          <DesktopPanels
+            show={show}
+            onToggle={togglePanel}
+            section={section}
+            railExpanded={railExpanded}
+            onSwitchSection={(next) => {
+              setSection(next);
+              setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
+            }}
+            sidebar={activeSidebar}
+            chat={activeChat}
+            code={activeViewer}
+          />
+        </>
       ) : (
-        <div className="grid h-full grid-cols-1 grid-rows-1">{activeChat}</div>
+        <>
+          <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
+            {activeChat}
+          </div>
+          {/* Mobile bottom navigation bar with M3 Expressive pill indicators */}
+          <nav
+            aria-label="Mobile navigation"
+            className="flex h-[72px] shrink-0 items-center justify-around bg-[var(--rf-ground)] px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+          >
+            {[
+              {
+                id: "repos",
+                label: "Repos",
+                Icon: FolderGit2,
+                active: section === "repos",
+                onClick: () => setSection("repos"),
+              },
+              {
+                id: "documents",
+                label: "Docs",
+                Icon: FileText,
+                active: section === "documents",
+                onClick: () => setSection("documents"),
+              },
+              {
+                id: "search",
+                label: "Search",
+                Icon: Search,
+                active: searchOpen,
+                onClick: () => setSearchOpen(true),
+              },
+            ].map(({ id, label, Icon, active, onClick }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={onClick}
+                aria-current={active && id !== "search" ? "page" : undefined}
+                className="flex min-h-11 min-w-[72px] cursor-pointer flex-col items-center justify-center gap-1 py-1 text-center"
+              >
+                <span
+                  className={`inline-flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 ${
+                    active
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      : "text-[var(--rf-text-muted)]"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
+                </span>
+                <span
+                  className={`text-[12px] leading-tight ${
+                    active ? "font-semibold text-[var(--rf-text)]" : "font-medium text-[var(--rf-text-muted)]"
+                  }`}
+                >
+                  {label}
+                </span>
+              </button>
+            ))}
+          </nav>
+        </>
       )}
+
+      {/* Ctrl/Cmd+K Floating Search Overlay (loaded items only) */}
+      <SearchOverlay
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        repos={repos}
+        documents={documents}
+        onSelectRepo={(repoId) => {
+          setSection("repos");
+          handleSelectRepo(repoId);
+        }}
+        onSelectDocument={(doc) => {
+          setSection("documents");
+          handleOpenDocPage(doc, 1, null);
+        }}
+      />
 
       {/* Mobile Sidebar Slide-over Sheet */}
       <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>

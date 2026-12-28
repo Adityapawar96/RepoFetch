@@ -1,17 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowUp,
   Check,
   Copy,
   FileText,
-  Info,
   Menu,
-  Moon,
-  RefreshCw,
-  Sun,
+  MoreHorizontal,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +21,7 @@ function renderDocInline(text, keyPrefix) {
       return (
         <mark
           key={key}
-          className="rounded border border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)] px-1 font-mono text-xs font-semibold text-[var(--rf-warning-text)]"
+          className="rounded-[5px] bg-[var(--rf-warning-bg)] px-1 font-mono text-[12px] font-medium text-[var(--rf-warning-text)]"
         >
           {tok}
         </mark>
@@ -33,7 +31,7 @@ function renderDocInline(text, keyPrefix) {
       return (
         <code
           key={key}
-          className="rounded-md bg-[var(--rf-surface-elevated)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text)]"
+          className="rounded-[5px] bg-[var(--rf-surface-elevated)] px-1.5 py-0.5 font-mono text-[0.875em] text-[var(--rf-text)]"
         >
           {tok.slice(1, -1)}
         </code>
@@ -58,7 +56,6 @@ function renderDocInline(text, keyPrefix) {
 }
 
 function findDocCitation(rawRef, citations) {
-  // Expected format: "Filename.pdf, p. 2" or "Filename.pdf, page 2"
   const m = rawRef.match(/^(.+?),\s*(?:p\.?|page)\s*(\d+)$/i);
   if (!m) return null;
   const targetName = m[1].trim().toLowerCase();
@@ -66,10 +63,7 @@ function findDocCitation(rawRef, citations) {
 
   for (let i = 0; i < citations.length; i += 1) {
     const c = citations[i];
-    if (
-      (c.filename || "").trim().toLowerCase() === targetName &&
-      Number(c.page_number) === targetPage
-    ) {
+    if ((c.filename || "").trim().toLowerCase() === targetName && Number(c.page_number) === targetPage) {
       return { citation: c, number: i + 1 };
     }
   }
@@ -77,12 +71,11 @@ function findDocCitation(rawRef, citations) {
 }
 
 function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, keyPrefix) {
-  if (!citations || citations.length === 0) {
-    return renderDocInline(text, keyPrefix);
-  }
-  const parts = (text || "").split(/(\[[^\[\]]+,\s*(?:p\.?|page)\s*\d+\])/gi);
+  if (!citations || citations.length === 0) return renderDocInline(text, keyPrefix);
+
+  const parts = (text || "").split(/(\[[^\[\]]+,\s*(?:p\.?|page)\s*\d+\]?)/gi);
   return parts.map((part, idx) => {
-    const m = part.match(/^\[([^\[\]]+,\s*(?:p\.?|page)\s*\d+)\]$/i);
+    const m = part.match(/^\[([^\[\]]+,\s*(?:p\.?|page)\s*\d+)\]?$/i);
     if (!m) return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
     const entry = findDocCitation(m[1], citations);
     if (!entry) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
@@ -100,9 +93,9 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
         onClick={() => onOpenCitation(citation, number)}
         title={`${citation.filename}, page ${citation.page_number}`}
         className={cn(
-          "relative ml-1 mr-1 inline-flex h-[22px] min-w-[22px] align-middle items-center justify-center rounded-full px-1.5 font-mono text-xs font-semibold leading-none tabular-nums cursor-pointer transition-[background-color,color,transform,box-shadow] duration-150 after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+          "relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[6px] px-1 text-[12px] font-medium leading-none tabular-nums cursor-pointer transition-colors after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
           isActive
-            ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)] shadow-[0_0_0_2px_var(--rf-cite-bg-active)]"
+            ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
             : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
         )}
       >
@@ -129,11 +122,7 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
         i += 1;
         continue;
       }
-      if (
-        /^\s*\|.+\|\s*$/.test(line) &&
-        i + 1 < lines.length &&
-        /^\s*\|?[\s:\-|]+\|[\s:\-|]*$/.test(lines[i + 1])
-      ) {
+      if (/^\s*\|.+\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?[\s:\-|]+\|[\s:\-|]*$/.test(lines[i + 1])) {
         const splitRow = (r) =>
           r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
         const header = splitRow(line);
@@ -188,23 +177,23 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
   }, [text]);
 
   return (
-    <div className="space-y-3 text-[14px] leading-relaxed text-[var(--rf-text)]">
+    <div className="space-y-4 text-[16px] leading-[1.6] text-[var(--rf-text)]">
       {blocks.map((b, idx) => {
         if (b.type === "h") {
           return (
-            <h4 key={idx} className="pt-1 text-[14px] font-semibold text-[var(--rf-text)]">
+            <h4 key={idx} className="pt-1 text-[16px] font-semibold text-[var(--rf-text)]">
               {renderWithDocCitations(b.content, citations, activeDocPage, onOpenCitation, `dh-${idx}`)}
             </h4>
           );
         }
         if (b.type === "table") {
           return (
-            <div key={idx} className="rf-scroll overflow-x-auto rounded-[16px] bg-[var(--rf-surface-elevated)]/60">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-[var(--rf-surface-elevated)] font-semibold text-[var(--rf-text)]">
+            <div key={idx} className="rf-scroll overflow-x-auto rounded-[12px] border border-[var(--rf-hairline)]">
+              <table className="w-full border-collapse text-left text-[14px]">
+                <thead className="bg-[var(--rf-surface-elevated)] font-medium text-[var(--rf-text)]">
                   <tr>
                     {b.header.map((cell, ci) => (
-                      <th key={ci} className="border-b border-[var(--rf-hairline)]/60 px-3 py-2">
+                      <th key={ci} className="border-b border-[var(--rf-hairline)] px-3 py-2">
                         {renderWithDocCitations(cell, citations, activeDocPage, onOpenCitation, `dth-${idx}-${ci}`)}
                       </th>
                     ))}
@@ -212,7 +201,7 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
                 </thead>
                 <tbody>
                   {b.rows.map((row, ri) => (
-                    <tr key={ri} className="border-b border-[var(--rf-hairline)]/40 last:border-b-0">
+                    <tr key={ri} className="border-b border-[var(--rf-hairline)] last:border-b-0">
                       {row.map((cell, ci) => (
                         <td key={ci} className="px-3 py-2 text-[var(--rf-text-muted)]">
                           {renderWithDocCitations(cell, citations, activeDocPage, onOpenCitation, `dtd-${idx}-${ri}-${ci}`)}
@@ -227,13 +216,10 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
         }
         if (b.type === "ul") {
           return (
-            <ul key={idx} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
+            <ul key={idx} className="list-disc space-y-2 pl-5">
               {b.items.map((item, k) => (
-                <li key={k} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-                  <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--rf-primary)]" />
-                  <span className="min-w-0 flex-1 break-words">
-                    {renderWithDocCitations(item, citations, activeDocPage, onOpenCitation, `dul-${idx}-${k}`)}
-                  </span>
+                <li key={k} className="break-words pl-1">
+                  {renderWithDocCitations(item, citations, activeDocPage, onOpenCitation, `dul-${idx}-${k}`)}
                 </li>
               ))}
             </ul>
@@ -241,15 +227,10 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
         }
         if (b.type === "ol") {
           return (
-            <ol key={idx} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
+            <ol key={idx} className="list-decimal space-y-2 pl-5">
               {b.items.map((item, k) => (
-                <li key={k} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-                  <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--rf-cite)]">
-                    {String(k + 1).padStart(2, "0")}.
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    {renderWithDocCitations(item, citations, activeDocPage, onOpenCitation, `dol-${idx}-${k}`)}
-                  </span>
+                <li key={k} className="break-words pl-1">
+                  {renderWithDocCitations(item, citations, activeDocPage, onOpenCitation, `dol-${idx}-${k}`)}
                 </li>
               ))}
             </ol>
@@ -265,6 +246,48 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
   );
 }
 
+function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
+  const [copied, setCopied] = useState(false);
+  const citations = msg.citations || [];
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(msg.text || "");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <article className="space-y-3">
+      {msg.found === false ? (
+        <p className="text-[16px] leading-[1.6] text-[var(--rf-text-muted)]">{msg.text}</p>
+      ) : (
+        <DocumentStructuredAnswer
+          text={msg.text}
+          citations={citations}
+          activeDocPage={activeDocPage}
+          onOpenCitation={onOpenCitation}
+        />
+      )}
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={handleCopy}
+          title={copied ? "Copied" : "Copy answer"}
+          aria-label={copied ? "Copied answer" : "Copy answer"}
+          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+        >
+          {copied ? <Check className="h-4 w-4 text-[var(--rf-primary)]" /> : <Copy className="h-4 w-4" strokeWidth={1.7} />}
+        </button>
+      </div>
+    </article>
+  );
+}
+
 export default function DocumentChatPanel({
   documents = [],
   selectedDocIds = [],
@@ -272,20 +295,18 @@ export default function DocumentChatPanel({
   messagesLoading = false,
   asking = false,
   activeDocPage = null,
-  activeCitationNumber = null,
   onAsk,
   onClearChat,
   onOpenCitation,
   onOpenSidebar,
   onToggleViewer,
   viewerOpen = false,
-  isDark = false,
-  onToggleTheme,
-  onSwitchToRepos,
   scrollPositionsRef = null,
 }) {
   const [question, setQuestion] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const menuRef = useRef(null);
   const inputId = useId();
   const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
@@ -297,6 +318,22 @@ export default function DocumentChatPanel({
     selectedDocIds.length > 0
       ? selectedDocIds.filter((id) => readyDocs.some((d) => d.doc_id === id)).length
       : readyDocs.length;
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
@@ -320,11 +357,6 @@ export default function DocumentChatPanel({
     await onAsk?.(trimmed);
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    await submitQuestion();
-  }
-
   function handleKeyDown(e) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -334,172 +366,142 @@ export default function DocumentChatPanel({
 
   const samples = [
     "Summarise this document",
-    "What are the main dates, numbers, or table values?",
+    "What are the main dates, numbers, or tables?",
     "या दस्तऐवजातील मुख्य माहिती थोडक्यात सांगा",
   ];
 
   return (
-    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
-      {/* Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4 lg:px-5">
+    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
+      {/* Quiet header */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
-            <Button variant="outline" size="icon-sm" onClick={onOpenSidebar} aria-label="Open documents sidebar" className="lg:hidden">
-              <Menu className="h-4 w-4" strokeWidth={1.8} />
-            </Button>
+            <button
+              type="button"
+              onClick={onOpenSidebar}
+              aria-label="Open documents sidebar"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:hidden"
+            >
+              <Menu className="h-4.5 w-4.5" strokeWidth={1.8} />
+            </button>
           )}
-          <h2 className="truncate text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
-            Documents
-          </h2>
-          <span className="hidden rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[var(--rf-text-muted)] sm:inline">
-            {activeScopeCount === 0
-              ? "No ready docs"
-              : selectedDocIds.length > 0
-              ? `${activeScopeCount} selected`
-              : `All ${activeScopeCount} docs`}
-          </span>
+          <h1 className="truncate text-[15px] font-medium text-[var(--rf-text)]">Documents</h1>
+          {activeScopeCount > 0 && (
+            <span className="hidden text-[13px] text-[var(--rf-text-muted)] sm:inline">
+              {selectedDocIds.length > 0 ? `${activeScopeCount} selected` : `All ${activeScopeCount}`}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {onToggleTheme && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={onToggleTheme}
-              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              className="lg:hidden"
-            >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
-          )}
-          {messages.length > 0 && onClearChat && !confirmClear && (
-            <Button variant="outline" size="icon-sm" onClick={() => setConfirmClear(true)} title="Clear document chat" aria-label="Clear document chat">
-              <Trash2 className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-            </Button>
-          )}
+        <div className="flex shrink-0 items-center gap-1">
           {onToggleViewer && (
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={onToggleViewer}
               aria-label={viewerOpen ? "Hide page viewer" : "Show page viewer"}
+              title={viewerOpen ? "Hide viewer" : "Page"}
               className={cn(
-                "min-w-11 lg:min-w-0",
-                activeDocPage && !viewerOpen && "border-[var(--rf-cite-border)] text-[var(--rf-cite)]",
-                viewerOpen && "lg:hidden"
+                "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors lg:min-h-8",
+                viewerOpen
+                  ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                  : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
               )}
             >
-              <FileText className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
+              <FileText className="h-4 w-4" strokeWidth={1.7} />
               <span className="hidden sm:inline">Page</span>
-            </Button>
+            </button>
+          )}
+
+          {messages.length > 0 && onClearChat && (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Document chat options"
+                title="Options"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              >
+                <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="rf-dialog-pop absolute top-full right-0 z-40 mt-1 w-40 rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-float)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmClear(true);
+                    }}
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
+                  >
+                    <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                    <span>Clear chat</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </header>
 
-      {/* Clear Chat Confirmation Bar */}
-      {confirmClear && (
-        <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-2 text-xs text-[var(--rf-danger-text)]"
-          role="alertdialog"
-          aria-label="Confirm clearing document chat history"
-        >
-          <span>Clear all document chat messages?</span>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setConfirmClear(false)}>Cancel</Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => {
-                setConfirmClear(false);
-                onClearChat?.();
-              }}
-            >
-              Clear chat
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Active Page Strip */}
-      {activeDocPage && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] px-4 py-1.5 font-mono text-xs lg:px-5">
-          <div className="flex min-w-0 items-center gap-2">
-            {activeCitationNumber != null && (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-1.5 font-mono text-xs font-semibold leading-none tabular-nums text-[var(--rf-on-cite)]">
-                {activeCitationNumber}
-              </span>
-            )}
-            <span className="shrink-0 font-semibold text-[var(--rf-cite)]">Viewing</span>
-            <span className="truncate font-medium text-[var(--rf-text)]">{activeDocPage.filename}</span>
-          </div>
-          <span className="shrink-0 font-semibold tabular-nums text-[var(--rf-cite)]">
-            p. {activeDocPage.page_number}
-          </span>
-        </div>
-      )}
-
-      {/* Conversation Thread */}
+      {/* Thread */}
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
           if (scrollPositionsRef) scrollPositionsRef.current.__docs__ = e.currentTarget.scrollTop;
         }}
-        className="rf-scroll @container flex-1 overflow-y-auto px-4 py-5 lg:px-6"
+        className="rf-scroll flex-1 overflow-y-auto px-5 py-6"
         aria-live="polite"
       >
         {messagesLoading ? (
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 py-4">
-            <Skeleton className="ml-auto h-9 w-56" />
-            <Skeleton className="h-3.5 w-[85%]" />
-            <Skeleton className="h-3.5 w-[65%]" />
+          <div className="mx-auto flex max-w-[720px] flex-col gap-4 py-4">
+            <Skeleton className="ml-auto h-10 w-56 rounded-[16px]" />
+            <Skeleton className="h-4 w-[85%]" />
+            <Skeleton className="h-4 w-[65%]" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">
-            <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-              <FileText className="h-5 w-5" strokeWidth={1.8} />
-            </span>
-            <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
-              Ask your private documents
-            </h3>
-            <p className="mt-2 max-w-md text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-              Upload PDFs, scans, phone photos, DOCX, or TXT files. Answers are grounded strictly in your selected documents with clickable page citations (English, Hindi &amp; Marathi).
+          <div className="mx-auto flex min-h-full max-w-[600px] flex-col items-center justify-center py-8 text-center">
+            <h2 className="text-[22px] font-semibold tracking-tight text-[var(--rf-text)]">
+              Ask your documents
+            </h2>
+            <p className="mt-2 text-[15px] text-[var(--rf-text-muted)]">
+              Grounded answers in English, Hindi, or Marathi with clickable page citations.
             </p>
-            {activeScopeCount > 0 ? (
-              <div className="mt-6 grid w-full gap-2">
+            {activeScopeCount > 0 && (
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {samples.map((s) => (
                   <button
                     key={s}
                     type="button"
                     disabled={asking}
                     onClick={() => onAsk?.(s)}
-                    className="flex min-h-11 items-center justify-between gap-2 rounded-[20px] bg-[var(--rf-surface-elevated)] px-4 py-3 text-left text-[13px] font-medium text-[var(--rf-text)] cursor-pointer transition-colors hover:bg-[var(--rf-surface-hover)]"
+                    className="min-h-11 cursor-pointer rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3.5 py-2 text-[13px] text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
                   >
-                    <span>{s}</span>
+                    {s}
                   </button>
                 ))}
               </div>
-            ) : (
-              onOpenSidebar && (
-                <Button className="mt-6 lg:hidden" onClick={onOpenSidebar}>
-                  Upload documents
-                </Button>
-              )
             )}
           </div>
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-2">
+          <div className="mx-auto flex max-w-[720px] flex-col gap-7 pb-4">
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-[20px] rounded-br-[6px] bg-[var(--rf-selected)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--rf-on-selected)] break-words">
+                  <div className="max-w-[82%] rounded-[16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
                     {msg.text}
                   </div>
                 </div>
               ) : msg.isError ? (
                 <article
                   key={msg.id}
-                  className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-danger-bg)] px-4 py-3 text-xs text-[var(--rf-danger-text)]"
+                  className="flex items-start gap-2.5 rounded-[12px] bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] text-[var(--rf-danger-text)]"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" />
@@ -517,11 +519,8 @@ export default function DocumentChatPanel({
 
             {asking && (
               <div className="space-y-2.5 py-1" role="status">
-                <p className="font-mono text-xs text-[var(--rf-primary)]">
-                  &gt; reading selected documents...
-                </p>
-                <Skeleton className="h-3 w-[88%]" />
-                <Skeleton className="h-3 w-[70%]" />
+                <Skeleton className="h-4 w-[86%]" />
+                <Skeleton className="h-4 w-[68%]" />
               </div>
             )}
             <div ref={endRef} />
@@ -530,8 +529,14 @@ export default function DocumentChatPanel({
       </div>
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[var(--rf-surface)] px-4 pt-2 pb-4">
-        <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitQuestion();
+        }}
+        className="shrink-0 px-4 pt-2 pb-5"
+      >
+        <div className="mx-auto flex max-w-[720px] items-end gap-2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
           <label htmlFor={inputId} className="sr-only">
             Ask a question about your selected documents
           </label>
@@ -539,89 +544,41 @@ export default function DocumentChatPanel({
             id={inputId}
             rows={1}
             maxLength={1000}
-            placeholder={
-              activeScopeCount > 0
-                ? "Ask in English, Hindi, or Marathi..."
-                : "Upload & wait for a document first"
-            }
+            placeholder={activeScopeCount > 0 ? "Ask in English, Hindi, or Marathi..." : "Upload a document first"}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={activeScopeCount === 0 || asking}
             required
-            className="rf-scroll max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[14px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-9 lg:py-2"
+            className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
           />
           {question.length >= 800 && (
-            <span className="shrink-0 self-center text-xs tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
+            <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
               {question.length}/1000
             </span>
           )}
-          <Button type="submit" size="sm" disabled={activeScopeCount === 0 || asking || !question.trim()} className="mb-0.5 shrink-0">
-            Send
-          </Button>
+          <button
+            type="submit"
+            disabled={activeScopeCount === 0 || asking || !question.trim()}
+            aria-label="Send question"
+            title="Send"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] transition-[background-color,opacity] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+          >
+            <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
+          </button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Clear document chat?"
+        description="This permanently removes all messages in your document chat."
+        confirmLabel="Clear chat"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={() => onClearChat?.()}
+      />
     </main>
-  );
-}
-
-function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
-  const [copied, setCopied] = useState(false);
-  const citations = msg.citations || [];
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(msg.text || "");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  return (
-    <article className="space-y-4">
-      <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)]/60 pb-2">
-        <span className="h-2 w-2 rounded-full bg-[var(--rf-primary)]" aria-hidden="true" />
-        <span className="text-xs font-bold text-[var(--rf-text)]">
-          Answer
-        </span>
-        {citations.length > 0 && (
-          <span className="text-xs tabular-nums text-[var(--rf-text-muted)]">
-            · {citations.length} page citation{citations.length === 1 ? "" : "s"}
-          </span>
-        )}
-      </div>
-
-      {msg.found === false ? (
-        <div className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-warning-bg)] px-4 py-3 text-[14px] text-[var(--rf-warning-text)]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-warning)]" />
-          <div className="min-w-0 flex-1 break-words">{msg.text}</div>
-        </div>
-      ) : (
-        <DocumentStructuredAnswer
-          text={msg.text}
-          citations={citations}
-          activeDocPage={activeDocPage}
-          onOpenCitation={onOpenCitation}
-        />
-      )}
-
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--rf-hairline)]/60 pt-2">
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-3.5 py-1 text-xs font-semibold text-[var(--rf-text-muted)] cursor-pointer transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:min-h-0"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-[var(--rf-primary)]" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? "Copied" : "Copy answer"}</span>
-        </button>
-        {msg.model && (
-          <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)]">
-            {msg.model}
-          </span>
-        )}
-      </div>
-    </article>
   );
 }

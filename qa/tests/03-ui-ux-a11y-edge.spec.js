@@ -14,61 +14,42 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
     test.skip(testInfo.project.name !== "chromium", "Edge & CDP tests run on Chromium");
   });
 
-  test("Panels resize, hide, restore, reload & Alt+1/2/3 + SearchOverlay keyboard nav", async ({ page }) => {
+  test("Sidebar collapse/expand (56px rail), theme toggle inside UserMenu, Escape focus return & Index details modal", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await installMockBackend(page, { signedIn: true });
     await page.goto("/");
-    await expect(page.getByText("Start a new chat")).toBeVisible();
+    await expect(page.getByText(/Select a repository/i)).toBeVisible();
 
-    // Alt+1 hides sidebar; reload remembers sidebar=false
-    await page.keyboard.press("Alt+1");
-    await expect(page.getByRole("complementary", { name: "Repositories" })).toHaveCount(0);
+    // Collapse sidebar to 56px rail, reload persists, expand restores
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("complementary", { name: "Repositories" })).toHaveCount(0);
-    await page.keyboard.press("Alt+1");
-    await expect(page.getByRole("complementary", { name: "Repositories" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
 
-    // Alt+3 opens Code panel
-    await page.keyboard.press("Alt+3");
-    await expect(page.getByRole("complementary", { name: "Cited source code" })).toBeVisible();
-    // Double-click separator resets widths without error
-    await page.locator(".rf-separator").first().dblclick();
-    await page.keyboard.press("Alt+3");
-
-    // Ctrl+K SearchOverlay keyboard nav + Esc closes and returns focus
-    const searchTrigger = page.getByRole("button", { name: /Search repos & documents/i });
-    await searchTrigger.focus();
-    await page.keyboard.press("Control+k");
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowUp");
-    await page.screenshot({ path: saveShotPath("edge-search-overlay-chromium") });
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.waitForTimeout(80);
-    const focusReturnedToSearch = await searchTrigger.evaluate((el) => document.activeElement === el);
-    expect(focusReturnedToSearch).toBe(true);
-    logEdge({ check: "search-overlay-focus-return", focusReturnedToSearch });
-
-    // TopBar Account Menu Esc closes & checks focus return
-    const acctBtn = page.getByRole("button", { name: "QA Tester" });
+    // Theme toggle moved inside UserMenu + Esc returns focus
+    const acctBtn = page.getByRole("button", { name: /QA Tester/i });
     await acctBtn.focus();
     await acctBtn.click();
     await expect(page.getByRole("menu")).toBeVisible();
+    await page.getByRole("menuitem", { name: /Dark theme/i }).click();
+    const isDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+    expect(isDark).toBe(true);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     const focusReturnedToAcct = await acctBtn.evaluate((el) => document.activeElement === el);
-    logEdge({ check: "topbar-menu-esc-focus-return", focusReturnedToAcct });
+    expect(focusReturnedToAcct).toBe(true);
+    logEdge({ check: "usermenu-theme-and-esc-focus", isDark, focusReturnedToAcct });
 
-    // Mobile UserMenu Esc closes?
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Open repositories sidebar" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /QA Tester/i }).click();
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Sign out" })).toBeVisible();
+    // Index details modal inside repo "..." menu
+    await page.getByRole("button", { name: /More actions for demo-python-app/i }).click();
+    await page.getByRole("menuitem", { name: "Index details" }).click();
+    await expect(page.getByRole("dialog", { name: "Index details" })).toBeVisible();
+    await expect(page.getByText(/python · 10/)).toBeVisible();
+    await expect(page.getByText(/Skipped files/)).toBeVisible();
     await page.keyboard.press("Escape");
-    // Check whether Escape closed the whole Sheet instead of just UserMenu!
-    const sheetStillOpen = await page.getByRole("dialog").isVisible().catch(() => false);
-    logEdge({ check: "mobile-usermenu-esc-behavior", sheetStillOpen });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("200% zoom equivalent (720x450 CSS viewport) & reduced motion", async ({ page }) => {
@@ -76,7 +57,7 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
     await page.setViewportSize({ width: 720, height: 450 });
     await installMockBackend(page, { signedIn: true });
     await page.goto("/");
-    await expect(page.getByText("Start a new chat")).toBeVisible();
+    await expect(page.getByText(/Select a repository/i)).toBeVisible();
     const overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
@@ -179,11 +160,11 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
     await page.waitForTimeout(200);
     await page.screenshot({ path: saveShotPath("edge-mobile-sidebar-indexing-overlap-chromium") });
 
-    // Check hidden actions on non-selected repo on mobile (no hover!)
-    const nonSelectedRemoveOpacity = await page
-      .getByRole("button", { name: /Remove second-non-selected-repo/i })
-      .evaluate((el) => getComputedStyle(el.parentElement).opacity);
-    // Check overlap between Stop/Re-index/Remove and repo text on mobile
+    // Check mobile non-selected repo "..." menu visibility (no hover!)
+    const nonSelectedMenuOpacity = await page
+      .getByRole("button", { name: /More actions for second-non-selected-repo/i })
+      .evaluate((el) => getComputedStyle(el).opacity);
+    // Check overlap between Stop button and repo title on mobile
     const overlapCheck = await page.evaluate(() => {
       const stopBtn = document.querySelector('button[aria-label*="Stop indexing"]');
       const repoBtn = stopBtn?.closest("li")?.querySelector("button[title*='extremely-long']");
@@ -194,14 +175,11 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
       return { actionLeft: Math.round(a.left), titleRight: Math.round(b.right), overlaps: a.left < b.right };
     });
 
-    // Check duplicate "New" button count when a repo is selected on desktop
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('button[title="qa-org/second-non-selected-repo"]').click();
     await page.waitForTimeout(150);
-    const newBtnCount = await page.locator("aside[aria-label='Repositories'] button", { hasText: /^New$/ }).count();
-    await page.screenshot({ path: saveShotPath("edge-desktop-duplicate-new-chromium") });
+    await page.screenshot({ path: saveShotPath("edge-desktop-minimal-indexing-chromium") });
 
-    // Check sub-12px font sizes across rendered page
     const tinyFonts = await page.evaluate(() => {
       const hits = [];
       for (const el of document.querySelectorAll("*")) {
@@ -216,33 +194,30 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
       return hits;
     });
 
-    // Verify fixed H-3 (no overlap), H-4 (visible on mobile), L-2 (single New button), L-4 (no <12px fonts)
     expect(overlapCheck?.overlaps).toBe(false);
-    expect(nonSelectedRemoveOpacity).toBe("1");
-    expect(newBtnCount).toBe(1);
+    expect(nonSelectedMenuOpacity).toBe("1");
     expect(tinyFonts.length).toBe(0);
     logEdge({
       check: "sidebar-visual-and-type",
-      nonSelectedRemoveOpacity,
+      nonSelectedMenuOpacity,
       overlapCheck,
-      newBtnCount,
       tinyFonts,
     });
   });
 
-  test("First-time user walkthrough (empty workspace -> add repo -> ask -> open citation)", async ({ page }) => {
+  test("First-time user walkthrough (empty centered URL field -> add repo -> ask -> open citation)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await installMockBackend(page, { signedIn: true, repos: [], messages: {} });
     let clicks = 0;
     await page.goto("/");
-    await expect(page.getByText("Welcome to RepoFetch")).toBeVisible();
+    await expect(page.getByText("Add a public GitHub repo")).toBeVisible();
     await page.screenshot({ path: saveShotPath("walkthrough-1-empty-home") });
 
-    await page.getByLabel("Public GitHub repository URL").fill("https://github.com/qa-org/my-first-repo");
+    await page.locator("main").getByLabel("Public GitHub repository URL").fill("https://github.com/qa-org/my-first-repo");
     clicks += 1;
-    await page.locator('button[data-index-repo-btn="true"]').click();
+    await page.locator("main").getByRole("button", { name: "Index", exact: true }).click();
     clicks += 1;
-    await expect(page.getByText(/query my-first-repo/i)).toBeVisible();
+    await expect(page.getByText(/Ask about my-first-repo/i)).toBeVisible();
     await page.screenshot({ path: saveShotPath("walkthrough-2-repo-ready") });
 
     await page.getByLabel("Ask a question about the selected repository").fill("How is auth verified?");

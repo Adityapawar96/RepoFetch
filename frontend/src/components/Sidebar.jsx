@@ -1,23 +1,28 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   AlertCircle,
-  CheckCircle2,
   Clock,
+  FileText,
   FolderGit2,
+  Info,
   Loader2,
+  MoreHorizontal,
+  PanelLeft,
+  PanelLeftClose,
   Plus,
   RefreshCw,
   Square,
-  Terminal,
   Trash2,
   X,
 } from "lucide-react";
+import GitHubMark from "@/components/GitHubMark";
+import UserMenu from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import UserMenu from "@/components/UserMenu";
 import { cn } from "@/lib/utils";
 
 const SKIP_REASON_LABELS = {
@@ -36,108 +41,11 @@ const SKIP_REASON_LABELS = {
   outside_repo: "outside repo",
 };
 
-function getProgressPercent(status, embedProgress) {
-  if (embedProgress && embedProgress.total > 0) {
-    return Math.min(100, Math.round((embedProgress.done / embedProgress.total) * 100));
-  }
-  if (!status) return undefined;
-  if (status.includes("Step 1/2")) return 25;
-  if (status.includes("Step 2/2")) return 60;
-  return undefined;
-}
-
-function IndexingSummary({ repo }) {
-  const [showSkipped, setShowSkipped] = useState(false);
-
-  if (!repo) return null;
-  const languages = Object.entries(repo.languages || {});
-  const skipSummary = Object.entries(repo.skipped_summary || {});
-  const skippedFiles = repo.skipped_files || [];
-  const hasInfo = languages.length > 0 || (repo.skipped_count || 0) > 0;
-  if (!hasInfo) return null;
-
-  return (
-    <section className="shrink-0 space-y-2.5 border-t border-[var(--rf-hairline)]/60 bg-[var(--rf-surface-elevated)]/50 p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-[var(--rf-text-muted)]">
-          Index summary
-        </span>
-        <span className="text-xs font-semibold tabular-nums text-[var(--rf-primary)]">
-          {repo.file_count} files
-        </span>
-      </div>
-
-      {languages.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {languages.slice(0, 8).map(([lang, count], i) => (
-            <span
-              key={lang}
-              className={cn(
-                "rounded-full bg-[var(--rf-surface)] px-2.5 py-0.5 text-xs tabular-nums",
-                i === 0 ? "font-semibold text-[var(--rf-text)]" : "text-[var(--rf-text-muted)]"
-              )}
-            >
-              {lang} {count}
-            </span>
-          ))}
-          {languages.length > 8 && (
-            <span className="px-1 py-0.5 text-xs tabular-nums text-[var(--rf-text-muted)]">
-              +{languages.length - 8}
-            </span>
-          )}
-        </div>
-      )}
-
-      {(repo.skipped_count || 0) > 0 && (
-        <div>
-          <button
-            type="button"
-            aria-expanded={showSkipped}
-            onClick={() => setShowSkipped((v) => !v)}
-            className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-full bg-[var(--rf-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--rf-text-muted)] transition-colors duration-100 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:min-h-8"
-          >
-            <span className="flex items-center gap-1.5 tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-[var(--rf-warning)]" aria-hidden="true" />
-              Skipped {repo.skipped_count}
-            </span>
-            <span className="text-xs text-[var(--rf-text-muted)]">
-              {showSkipped ? "−" : "+"}
-            </span>
-          </button>
-
-          {showSkipped && (
-            <div className="mt-1.5 space-y-1.5 rounded-[16px] bg-[var(--rf-surface)] px-3 py-2.5 text-xs text-[var(--rf-text-muted)]">
-              <div className="space-y-1">
-                {skipSummary.map(([reason, count]) => (
-                  <div key={reason} className="flex justify-between gap-2">
-                    <span>{SKIP_REASON_LABELS[reason] || reason}</span>
-                    <span className="tabular-nums text-[var(--rf-text-muted)]">{count}</span>
-                  </div>
-                ))}
-              </div>
-              {skippedFiles.length > 0 && (
-                <ul className="rf-scroll max-h-24 space-y-0.5 overflow-y-auto border-t border-[var(--rf-hairline)] pt-1.5 pr-1 text-xs">
-                  {skippedFiles.slice(0, 40).map((item, idx) => (
-                    <li
-                      key={`${item.path}-${idx}`}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate" title={item.path}>
-                        {item.path}
-                      </span>
-                      <span className="shrink-0 text-[var(--rf-text-subtle)]">
-                        {SKIP_REASON_LABELS[item.reason] || item.reason}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </section>
-  );
+function getPercent(done, total, fallbackStatus = "") {
+  if (total > 0) return Math.min(100, Math.round((done / total) * 100));
+  if (fallbackStatus.includes("Step 1/2")) return 25;
+  if (fallbackStatus.includes("Step 2/2")) return 60;
+  return null;
 }
 
 function formatResetTime(iso) {
@@ -151,35 +59,248 @@ function formatResetTime(iso) {
   return `${day}, ${time}`;
 }
 
+function stripChunkCounts(text) {
+  if (!text) return "";
+  return text
+    .replace(/\s*\(\d+\s*\/\s*\d+\s*chunks?[^)]*\)/gi, "")
+    .replace(/\s*\d+\s*\/\s*\d+\s*chunks?\s*/gi, " ")
+    .replace(/\s*\d+\s*chunks?\b/gi, "")
+    .trim();
+}
+
+function IndexDetailsDialog({ repo, open, onOpenChange }) {
+  if (!repo) return null;
+  const languages = Object.entries(repo.languages || {});
+  const skipSummary = Object.entries(repo.skipped_summary || {});
+  const skippedFiles = repo.skipped_files || [];
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] dark:bg-black/55" />
+        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 flex max-h-[80vh] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--rf-hairline)] px-5 py-4">
+            <div className="min-w-0">
+              <DialogPrimitive.Title className="truncate text-[16px] font-semibold text-[var(--rf-text)]">
+                Index details
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-0.5 truncate font-mono text-[12px] text-[var(--rf-text-muted)]">
+                {repo.owner}/{repo.name}
+              </DialogPrimitive.Description>
+            </div>
+            <DialogPrimitive.Close
+              aria-label="Close index details"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+            >
+              <X className="h-4 w-4" strokeWidth={1.8} />
+            </DialogPrimitive.Close>
+          </div>
+
+          <div className="rf-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4 text-[14px]">
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--rf-text-muted)]">Files indexed</span>
+              <span className="font-medium tabular-nums text-[var(--rf-text)]">{repo.file_count}</span>
+            </div>
+
+            {languages.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[13px] font-medium text-[var(--rf-text-muted)]">Languages</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {languages.map(([lang, count]) => (
+                    <span
+                      key={lang}
+                      className="rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-2.5 py-1 text-[12px] tabular-nums text-[var(--rf-text)]"
+                    >
+                      {lang} · {count}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(repo.skipped_count || 0) > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-medium text-[var(--rf-text-muted)]">Skipped files</span>
+                  <span className="tabular-nums text-[var(--rf-text)]">{repo.skipped_count}</span>
+                </div>
+                {skipSummary.length > 0 && (
+                  <div className="space-y-1 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] p-3 text-[12px]">
+                    {skipSummary.map(([reason, count]) => (
+                      <div key={reason} className="flex justify-between gap-2 text-[var(--rf-text-muted)]">
+                        <span>{SKIP_REASON_LABELS[reason] || reason}</span>
+                        <span className="tabular-nums text-[var(--rf-text)]">{count}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {skippedFiles.length > 0 && (
+                  <ul className="rf-scroll max-h-40 space-y-1 overflow-y-auto rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] p-3 font-mono text-[12px]">
+                    {skippedFiles.slice(0, 60).map((item, idx) => (
+                      <li key={`${item.path}-${idx}`} className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[var(--rf-text)]" title={item.path}>
+                          {item.path}
+                        </span>
+                        <span className="shrink-0 font-sans text-[var(--rf-text-muted)]">
+                          {SKIP_REASON_LABELS[item.reason] || item.reason}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {languages.length === 0 && !(repo.skipped_count > 0) && (
+              <p className="text-[14px] text-[var(--rf-text-muted)]">No summary data available yet.</p>
+            )}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+function RepoRowMenu({ repo, ingesting, onDetails, onReindex, onRemove, open, onToggle, onClose }) {
+  const menuRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        onClose();
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, onClose]);
+
+  return (
+    <div ref={menuRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More actions for ${repo.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className={cn(
+          "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-opacity hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-7 lg:w-7",
+          open ? "opacity-100" : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100"
+        )}
+      >
+        <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="rf-dialog-pop absolute top-full right-0 z-40 mt-1 w-44 rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-float)]"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+              onDetails();
+            }}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-8"
+          >
+            <Info className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+            <span>Index details</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={ingesting}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+              onReindex();
+            }}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-45 lg:min-h-8"
+          >
+            <RefreshCw className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+            <span>Re-index</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={ingesting}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+              onRemove();
+            }}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-45 lg:min-h-8"
+          >
+            <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+            <span>Delete</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Sidebar({
   repos,
   selectedRepoId,
   onSelectRepo,
-  onNewChat,
   onIngestAndEmbed,
   onReindexRepo,
   onStopEmbed = null,
   onRemoveRepo,
   ingesting,
-  reindexingRepoId = null,
   stoppingRepoId = null,
   ingestStatus,
   ingestError,
   onRetryLoad = null,
   embedProgress = null,
   reposLoading = false,
+  section = "repos",
+  onSwitchSection,
+  collapsed = false,
+  onToggleCollapse,
   user = null,
   usage = null,
   onSignOut,
+  isDark = false,
+  onToggleTheme,
   onClose,
 }) {
+  const [urlOpen, setUrlOpen] = useState(false);
   const [url, setUrl] = useState("");
+  const [menuRepoId, setMenuRepoId] = useState(null);
+  const [detailsRepo, setDetailsRepo] = useState(null);
   const [confirmRemoveRepo, setConfirmRemoveRepo] = useState(null);
   const [confirmReindexRepo, setConfirmReindexRepo] = useState(null);
+  const urlInputRef = useRef(null);
   const urlInputId = useId();
-  const statusId = useId();
-  const progressValue = ingesting ? getProgressPercent(ingestStatus, embedProgress) : undefined;
-  const selectedRepo = repos.find((r) => r.repo_id === selectedRepoId) || null;
+
+  useEffect(() => {
+    if (urlOpen) requestAnimationFrame(() => urlInputRef.current?.focus());
+  }, [urlOpen]);
+
+  const progressPct = ingesting
+    ? getPercent(embedProgress?.done || 0, embedProgress?.total || 0, ingestStatus || "")
+    : null;
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -189,254 +310,342 @@ export default function Sidebar({
       trimmed = `https://${trimmed.replace(/^www\./i, "")}`;
     }
     const ok = await onIngestAndEmbed(trimmed);
-    if (ok) setUrl("");
+    if (ok) {
+      setUrl("");
+      setUrlOpen(false);
+    }
+  }
+
+  // Collapsed 56px desktop rail
+  if (collapsed && !onClose) {
+    return (
+      <aside
+        className="flex h-full w-full flex-col items-center justify-between bg-[var(--rf-sidebar)] py-2.5 text-[var(--rf-text)]"
+        aria-label="Repositories"
+      >
+        <div className="flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+          >
+            <PanelLeft className="h-4.5 w-4.5" strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onToggleCollapse?.();
+              onSwitchSection?.("repos");
+              setUrlOpen(true);
+            }}
+            aria-label="New repo"
+            title="New repo"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]"
+          >
+            <Plus className="h-4.5 w-4.5" strokeWidth={1.9} />
+          </button>
+
+          <div className="my-1 h-px w-6 bg-[var(--rf-hairline)]" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => onSwitchSection?.("repos")}
+            aria-label="Repos"
+            aria-pressed={section === "repos"}
+            title="Repos"
+            className={cn(
+              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
+              section === "repos"
+                ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+            )}
+          >
+            <FolderGit2 className="h-4.5 w-4.5" strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSwitchSection?.("documents")}
+            aria-label="Documents"
+            aria-pressed={section === "documents"}
+            title="Documents"
+            className={cn(
+              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
+              section === "documents"
+                ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+            )}
+          >
+            <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
+          </button>
+        </div>
+
+        <UserMenu
+          user={user}
+          usage={usage}
+          onSignOut={onSignOut}
+          isDark={isDark}
+          onToggleTheme={onToggleTheme}
+          collapsed
+        />
+      </aside>
+    );
   }
 
   return (
     <aside
-      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
+      className="flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
       aria-label="Repositories"
     >
-      {/* Brand Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between px-4">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
-            Repositories
-          </h1>
-          {!reposLoading && (
-            <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--rf-text-muted)]">
-              {repos.length}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5">
-          {onNewChat && selectedRepoId && (
+      {/* Top: App name + collapse / mobile close */}
+      <header className="flex h-12 shrink-0 items-center justify-between px-3">
+        <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
+          RepoFetch
+        </span>
+        {onClose ? (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close sidebar">
+            <X className="h-4 w-4" strokeWidth={1.8} />
+          </Button>
+        ) : (
+          onToggleCollapse && (
             <button
               type="button"
-              onClick={onNewChat}
-              className="cursor-pointer rounded-full bg-[var(--rf-selected)] px-3 py-1 text-xs font-semibold text-[var(--rf-on-selected)] transition-opacity hover:opacity-90"
-              title="Start a new chat"
+              onClick={onToggleCollapse}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
             >
-              New
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
-          )}
-          {onClose && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onClose}
-              aria-label="Close sidebar"
-            >
-              <X className="h-4 w-4" strokeWidth={1.9} />
-            </Button>
-          )}
-        </div>
+          )
+        )}
       </header>
 
-      {/* Public GitHub URL Input + Index Repo */}
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-2.5 px-3 pb-3"
-      >
-        <div className="relative">
-          <label htmlFor={urlInputId} className="sr-only">
-            Public GitHub repository URL
-          </label>
-          <Input
-            id={urlInputId}
-            type="text"
-            inputMode="url"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="github.com/owner/repo"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            required
-            disabled={ingesting}
-            className="font-mono text-[12px]"
-          />
-        </div>
-        <Button
-          type="submit"
-          disabled={ingesting}
+      {/* Primary action: New repo */}
+      <div className="space-y-2 px-3 pb-2.5">
+        <button
+          type="button"
+          onClick={() => setUrlOpen((v) => !v)}
           data-index-repo-btn="true"
-          className="w-full"
+          disabled={ingesting}
+          className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
         >
-          {ingesting ? (
-            <>
-              <Loader2 className="spin-snap h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-              <span>Indexing</span>
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-              <span>Index repo</span>
-            </>
-          )}
-        </Button>
-      </form>
+          <Plus className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} aria-hidden="true" />
+          <span>New repo</span>
+        </button>
 
-      {/* Live Indexing Progress / Status (Embedding, Cooling Down, or Daily Limit Reached) */}
+        {urlOpen && (
+          <form onSubmit={handleSubmit} className="space-y-1.5">
+            <label htmlFor={urlInputId} className="sr-only">
+              Public GitHub repository URL
+            </label>
+            <Input
+              ref={urlInputRef}
+              id={urlInputId}
+              type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="github.com/owner/repo"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={ingesting}
+              required
+              className="font-mono text-[12px]"
+            />
+            <div className="flex justify-end gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setUrlOpen(false);
+                  setUrl("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={ingesting || !url.trim()}>
+                {ingesting ? "Indexing..." : "Add"}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* Two-option Repos / Documents switch */}
+        {onSwitchSection && (
+          <div
+            role="tablist"
+            aria-label="Workspace"
+            className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--rf-selected)]/60 p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "repos"}
+              onClick={() => onSwitchSection("repos")}
+              className={cn(
+                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                section === "repos"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
+                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
+              )}
+            >
+              Repos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "documents"}
+              onClick={() => onSwitchSection("documents")}
+              className={cn(
+                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                section === "documents"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
+                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
+              )}
+            >
+              Documents
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Live indexing progress / cooling down / daily limit / errors */}
       {ingesting && (
         <div
-          className={cn(
-            "mx-3 mt-1 space-y-2 rounded-[20px] p-3.5",
-            embedProgress?.status === "cooling_down"
-              ? "bg-[var(--rf-warning-bg)]"
-              : "bg-[var(--rf-primary-muted)]"
-          )}
+          className="mx-3 mb-2 space-y-1.5 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-2.5 text-[12px]"
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--rf-text)]">
-            <span id={statusId} className="flex items-center gap-1.5 truncate">
+          <div className="flex items-center justify-between gap-2 font-medium text-[var(--rf-text)]">
+            <span className="flex items-center gap-1.5 truncate">
               {embedProgress?.status === "cooling_down" ? (
-                <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} />
               ) : (
-                <Loader2 className="spin-snap h-3.5 w-3.5 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} aria-hidden="true" />
+                <Loader2 className="spin-snap h-3.5 w-3.5 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} />
               )}
               {embedProgress?.status === "cooling_down"
                 ? `Cooling down${embedProgress.cooldownSeconds > 0 ? ` (${embedProgress.cooldownSeconds}s)` : ""}`
                 : embedProgress?.status === "embedding" || embedProgress?.total > 0 || ingestStatus?.includes("Step 2/2")
-                ? "Embedding"
+                ? "Indexing"
                 : "Cloning"}
             </span>
-            {progressValue != null && (
-              <span
-                className={cn(
-                  "shrink-0 tabular-nums",
-                  embedProgress?.status === "cooling_down"
-                    ? "text-[var(--rf-warning-text)]"
-                    : "text-[var(--rf-primary)]"
-                )}
-              >
-                {embedProgress?.total > 0
-                  ? `${embedProgress.done}/${embedProgress.total}`
-                  : `${progressValue}%`}
+            {progressPct != null && (
+              <span className="shrink-0 tabular-nums text-[var(--rf-text-muted)]">
+                {progressPct}%
               </span>
             )}
           </div>
-          <Progress value={progressValue} aria-labelledby={statusId} />
-          <p className="text-xs leading-relaxed text-[var(--rf-text-muted)]">
-            {embedProgress?.message || ingestStatus}
-          </p>
+          <Progress value={progressPct ?? undefined} aria-label="Indexing progress" />
           {onStopEmbed && embedProgress?.repoId && (
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               disabled={stoppingRepoId === embedProgress.repoId}
               onClick={() => onStopEmbed(embedProgress.repoId)}
-              className="w-full bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] hover:opacity-90"
+              className="mt-1 flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-[var(--rf-danger-bg)] text-[12px] font-medium text-[var(--rf-danger-text)] hover:opacity-90 disabled:opacity-50 lg:min-h-7"
             >
-              <Square className="h-3 w-3 fill-current" strokeWidth={2} aria-hidden="true" />
+              <Square className="h-3 w-3 fill-current" strokeWidth={2} />
               <span>{stoppingRepoId === embedProgress.repoId ? "Stopping..." : "Stop indexing"}</span>
-            </Button>
+            </button>
           )}
         </div>
       )}
 
       {!ingesting && embedProgress?.status === "daily_limit" && (
         <div
-          className="mx-3 mt-1 space-y-1.5 rounded-[20px] bg-[var(--rf-warning-bg)] p-3.5 text-xs leading-relaxed text-[var(--rf-warning-text)]"
+          className="mx-3 mb-2 space-y-1 rounded-[8px] bg-[var(--rf-warning-bg)] p-2.5 text-[12px] leading-snug text-[var(--rf-warning-text)]"
           role="alert"
         >
-          <div className="flex items-center justify-between gap-2 font-semibold">
-            <span className="flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} aria-hidden="true" />
-              <span>Daily limit reached</span>
-            </span>
+          <div className="flex items-center justify-between gap-2 font-medium">
+            <span>Daily limit reached</span>
             {embedProgress.total > 0 && (
-              <span className="tabular-nums">{embedProgress.done}/{embedProgress.total}</span>
+              <span className="tabular-nums">
+                {getPercent(embedProgress.done, embedProgress.total)}%
+              </span>
             )}
           </div>
-          <p>
-            Resets at {formatResetTime(embedProgress.resetAt)}. Saved progress is safe — click Re-index after reset to resume.
-          </p>
+          <p>Resets at {formatResetTime(embedProgress.resetAt)}. Click Re-index after reset.</p>
         </div>
       )}
 
       {!ingesting && embedProgress?.status !== "daily_limit" && ingestStatus && (
         <div
-          className="mx-3 mt-1 flex items-start gap-2 rounded-[20px] bg-[var(--rf-success-bg)] p-3 text-xs leading-relaxed text-[var(--rf-success-text)]"
+          className="mx-3 mb-2 rounded-[8px] bg-[var(--rf-surface)] px-2.5 py-2 text-[12px] leading-snug text-[var(--rf-text-muted)]"
           role="status"
           aria-live="polite"
         >
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-success)]" strokeWidth={1.8} aria-hidden="true" />
-          <span className="break-words">{ingestStatus}</span>
+          {stripChunkCounts(ingestStatus)}
         </div>
       )}
 
       {ingestError && (
         <div
-          className="mx-3 mt-1 space-y-2 rounded-[20px] bg-[var(--rf-danger-bg)] p-3 text-xs leading-relaxed text-[var(--rf-danger-text)]"
+          className="mx-3 mb-2 space-y-2 rounded-[8px] bg-[var(--rf-danger-bg)] p-2.5 text-[12px] leading-snug text-[var(--rf-danger-text)]"
           role="alert"
         >
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
+          <div className="flex items-start gap-1.5">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
             <span className="break-words">{ingestError}</span>
           </div>
           {onRetryLoad && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onRetryLoad}
-              className="w-full"
-            >
-              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
-              <span>Retry</span>
+            <Button variant="outline" size="sm" onClick={onRetryLoad} className="w-full">
+              Retry
             </Button>
           )}
         </div>
       )}
 
-      {/* Your Repos List */}
-      <nav
-        className="rf-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-3 pb-2"
-        aria-label="Indexed repositories"
-      >
-        <div className="flex items-center justify-between px-2 pb-2">
-          <h2 className="text-xs font-semibold text-[var(--rf-text-muted)]">
-            Your repos
-          </h2>
-        </div>
-
+      {/* Repository List */}
+      <nav className="rf-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Indexed repositories">
         {reposLoading ? (
           <div className="space-y-1 px-1" role="status" aria-label="Loading repositories">
-            {[0, 1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="flex flex-col gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)]/60 px-2.5 py-2.5"
-              >
-                <Skeleton className="h-3 w-3/4" />
-                <Skeleton className="h-2.5 w-1/2" />
-              </div>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-9 w-full rounded-[8px]" />
             ))}
           </div>
         ) : repos.length === 0 ? (
-          <div className="mx-1 flex flex-col items-center rounded-[20px] bg-[var(--rf-surface-elevated)]/70 px-4 py-7 text-center">
-            <span className="mb-2.5 inline-flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--rf-surface)] text-[var(--rf-text-muted)]">
-              <FolderGit2 className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
-            </span>
-            <p className="text-[14px] font-bold text-[var(--rf-text)]">No repositories</p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-muted)]">
-              Paste a public GitHub URL above to index code, configs, and notebooks
-            </p>
-          </div>
+          <p className="px-3 py-6 text-center text-[13px] text-[var(--rf-text-muted)]">
+            No repositories yet
+          </p>
         ) : (
-          <ul className="space-y-1.5">
+          <ul className="space-y-0.5">
             {repos.map((repo) => {
               const isSelected = repo.repo_id === selectedRepoId;
-              const isReindexingThis = reindexingRepoId === repo.repo_id;
+              const isActiveJob = ["embedding", "cooling_down", "parsing"].includes(repo.index_status);
+              const pct =
+                repo.embed_total > 0 ? Math.min(100, Math.round(((repo.embed_done || 0) / repo.embed_total) * 100)) : 0;
+
+              let attentionLine = null;
+              let attentionTone = "text-[var(--rf-text-muted)]";
+              if (repo.index_status === "embedding" || repo.index_status === "parsing") {
+                attentionLine = `Indexing ${pct}%`;
+              } else if (repo.index_status === "cooling_down") {
+                attentionLine = `Cooling down · ${pct}%`;
+                attentionTone = "text-[var(--rf-warning-text)]";
+              } else if (repo.index_status === "daily_limit") {
+                attentionLine = `Daily limit · ${pct}%`;
+                attentionTone = "text-[var(--rf-warning-text)]";
+              } else if (repo.index_status === "stopped") {
+                attentionLine = `Stopped · ${pct}%`;
+                attentionTone = "text-[var(--rf-warning-text)]";
+              } else if (repo.index_status === "failed") {
+                attentionLine = `Paused · ${pct}%`;
+                attentionTone = "text-[var(--rf-danger-text)]";
+              }
+
               return (
                 <li
                   key={repo.repo_id}
                   className={cn(
-                    "group flex items-center gap-1 pr-1 transition-[background-color,color,border-radius] duration-150 ease-[var(--rf-ease-spring)]",
+                    "group flex items-center gap-0.5 rounded-[8px] pr-0.5 transition-colors",
                     isSelected
-                      ? "rounded-full bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                      : "rounded-[20px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-elevated)]"
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      : "text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]"
                   )}
                 >
                   <button
@@ -444,112 +653,50 @@ export default function Sidebar({
                     aria-current={isSelected ? "true" : undefined}
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
-                    className="flex min-h-[60px] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full px-2 py-2 text-left"
+                    className={cn(
+                      "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                      attentionLine ? "min-h-11 py-1.5" : "h-11 lg:h-9"
+                    )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "inline-flex h-12 w-12 shrink-0 items-center justify-center transition-[border-radius,background-color,color] duration-150 ease-[var(--rf-ease-spring)]",
-                        isSelected
-                          ? "rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)]"
-                          : "rounded-[12px] bg-[var(--rf-surface-elevated)] text-[var(--rf-primary)] group-hover:bg-[var(--rf-surface-hover)]"
-                      )}
-                    >
-                      <FolderGit2 className="h-5 w-5" strokeWidth={1.9} />
-                    </span>
+                    <GitHubMark className="h-4 w-4 shrink-0 text-[var(--rf-text)]" />
                     <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate text-[14px] leading-snug",
-                          isSelected ? "font-bold text-[var(--rf-on-selected)]" : "font-semibold text-[var(--rf-text)]"
-                        )}
-                      >
+                      <span className={cn("block truncate leading-tight", isSelected ? "font-medium" : "font-normal")}>
                         {repo.name}
                       </span>
-                      <span
-                        className={cn(
-                          "block truncate text-xs tabular-nums",
-                          repo.index_status === "daily_limit" || repo.index_status === "cooling_down" || repo.index_status === "stopped"
-                            ? "text-[var(--rf-warning-text)]"
-                            : repo.index_status === "failed"
-                            ? "text-[var(--rf-danger-text)]"
-                            : isSelected
-                            ? "text-[var(--rf-on-selected)]"
-                            : "text-[var(--rf-text-muted)]"
-                        )}
-                      >
-                        {repo.index_status === "embedding"
-                          ? `Embedding ${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count}`
-                          : repo.index_status === "cooling_down"
-                          ? `Cooling down ${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count}`
-                          : repo.index_status === "daily_limit"
-                          ? `Daily limit (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
-                          : repo.index_status === "stopped"
-                          ? `Stopped (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
-                          : repo.index_status === "failed"
-                          ? `Paused (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
-                          : `${repo.file_count} files · ${repo.chunk_count} chunks`}
-                      </span>
+                      {attentionLine && (
+                        <span className={cn("block truncate text-[12px] leading-tight tabular-nums", attentionTone)}>
+                          {attentionLine}
+                        </span>
+                      )}
                     </span>
                   </button>
 
-                  <div
-                    className={cn(
-                      "flex shrink-0 items-center gap-0.5 transition-opacity duration-100",
-                      isSelected || isReindexingThis || ["embedding", "cooling_down", "parsing"].includes(repo.index_status)
-                        ? "opacity-100"
-                        : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100"
-                    )}
-                  >
-                    {onStopEmbed && ["embedding", "cooling_down", "parsing"].includes(repo.index_status) && (
-                      <button
-                        type="button"
-                        disabled={stoppingRepoId === repo.repo_id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onStopEmbed(repo.repo_id);
-                        }}
-                        title={`Stop indexing ${repo.name}`}
-                        aria-label={`Stop indexing ${repo.name}`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-danger-text)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
-                      >
-                        <Square className="h-3 w-3 fill-current" strokeWidth={2} />
-                      </button>
-                    )}
-                    {onReindexRepo && (
-                      <button
-                        type="button"
-                        disabled={ingesting}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setConfirmReindexRepo(repo);
-                        }}
-                        title={`Re-index ${repo.name}`}
-                        aria-label={`Re-index ${repo.name}`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-primary)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
-                      >
-                        <RefreshCw
-                          className={cn("h-3.5 w-3.5", isReindexingThis && "spin-snap text-[var(--rf-primary)]")}
-                          strokeWidth={1.8}
-                        />
-                      </button>
-                    )}
-                    {onRemoveRepo && (
-                      <button
-                        type="button"
-                        disabled={ingesting}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setConfirmRemoveRepo(repo);
-                        }}
-                        title={`Remove ${repo.name} from your list`}
-                        aria-label={`Remove ${repo.name} from your list`}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-7 lg:w-7"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                      </button>
-                    )}
-                  </div>
+                  {onStopEmbed && isActiveJob && (
+                    <button
+                      type="button"
+                      disabled={stoppingRepoId === repo.repo_id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStopEmbed(repo.repo_id);
+                      }}
+                      title={`Stop indexing ${repo.name}`}
+                      aria-label={`Stop indexing ${repo.name}`}
+                      className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-40 lg:h-7 lg:w-7"
+                    >
+                      <Square className="h-3 w-3 fill-current" strokeWidth={2} />
+                    </button>
+                  )}
+
+                  <RepoRowMenu
+                    repo={repo}
+                    ingesting={ingesting}
+                    open={menuRepoId === repo.repo_id}
+                    onToggle={() => setMenuRepoId((id) => (id === repo.repo_id ? null : repo.repo_id))}
+                    onClose={() => setMenuRepoId(null)}
+                    onDetails={() => setDetailsRepo(repo)}
+                    onReindex={() => setConfirmReindexRepo(repo)}
+                    onRemove={() => setConfirmRemoveRepo(repo)}
+                  />
                 </li>
               );
             })}
@@ -557,19 +704,27 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Compact Index Summary */}
-      <IndexingSummary repo={selectedRepo} />
+      {/* User Menu pinned at bottom */}
+      <UserMenu
+        user={user}
+        usage={usage}
+        onSignOut={onSignOut}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
+      />
 
-      {/* User Menu & Daily Quota */}
-      <UserMenu user={user} usage={usage} onSignOut={onSignOut} />
+      <IndexDetailsDialog
+        repo={detailsRepo}
+        open={Boolean(detailsRepo)}
+        onOpenChange={(open) => !open && setDetailsRepo(null)}
+      />
 
-      {/* Confirmation dialog for removing a repo */}
       <ConfirmDialog
         open={Boolean(confirmRemoveRepo)}
         onOpenChange={(open) => !open && setConfirmRemoveRepo(null)}
-        title={`Remove ${confirmRemoveRepo?.name || "repository"}?`}
+        title={`Delete ${confirmRemoveRepo?.name || "repository"}?`}
         description="This removes the repository from your list and permanently deletes your chat history for it."
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         cancelLabel="Cancel"
         destructive
         onConfirm={() => {
@@ -577,12 +732,11 @@ export default function Sidebar({
         }}
       />
 
-      {/* Confirmation dialog for re-indexing a repo */}
       <ConfirmDialog
         open={Boolean(confirmReindexRepo)}
         onOpenChange={(open) => !open && setConfirmReindexRepo(null)}
         title={`Re-index ${confirmReindexRepo?.name || "repository"}?`}
-        description="This re-clones the repository, embeds any changed chunks, and uses 1 daily repo quota. Unchanged citations stay intact."
+        description="This re-clones the repository, updates changed files, and uses 1 daily repo quota. Unchanged citations stay intact."
         confirmLabel="Re-index"
         cancelLabel="Cancel"
         onConfirm={() => {

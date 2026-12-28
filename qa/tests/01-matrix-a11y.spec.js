@@ -47,22 +47,24 @@ test.describe("Matrix: overflow, console errors, axe-core & mobile touch targets
         await page.setViewportSize({ width: size.width, height: size.height });
         await page.goto("/", { waitUntil: "domcontentloaded" });
 
-        // Force exact theme class on html in case useTheme uses a different key
-        await page.evaluate((t) => {
-          const isDark = document.documentElement.classList.contains("dark");
-          if ((t === "dark") !== isDark) {
-            const btn = document.querySelector('button[aria-label*="Switch to"]');
-            if (btn) btn.click();
-          }
-        }, theme);
+        // Force exact theme class on html via repofetch-theme + reload or toggle in UserMenu
+        const currentDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+        if ((theme === "dark") !== currentDark) {
+          await page.evaluate((t) => {
+            document.documentElement.classList.remove("light", "dark");
+            document.documentElement.classList.add(t);
+            document.documentElement.style.colorScheme = t;
+            localStorage.setItem("repofetch-theme", t);
+          }, theme);
+        }
         await page.waitForTimeout(300);
 
         const actualTheme = await page.evaluate(() =>
           document.documentElement.classList.contains("dark") ? "dark" : "light"
         );
 
-        // Wait for repos to load
-        await expect(page.getByText("Start a new chat")).toBeVisible();
+        // Wait for repos to load (minimal empty state heading)
+        await expect(page.getByText(/Select a repository|Add a public GitHub repo/i)).toBeVisible();
 
         // Check horizontal overflow on empty home
         const overflowHome = await page.evaluate(() => ({
@@ -127,9 +129,9 @@ test.describe("Matrix: overflow, console errors, axe-core & mobile touch targets
           await page.waitForTimeout(450);
         }
 
-        // Capture representative screenshots (Chromium all sizes + themes; Firefox/WebKit key sizes)
+        // Capture representative screenshots
         const shouldSnap =
-          (browser === "chromium" && ["1440x900", "1280x720", "1024x768", "768x1024", "390x844", "360x800"].includes(size.name)) ||
+          (browser === "chromium" && ["1440x900", "390x844"].includes(size.name)) ||
           (["firefox", "webkit"].includes(browser) && ["1440x900", "390x844"].includes(size.name) && theme === "light");
         if (shouldSnap) {
           await page.screenshot({ path: saveShotPath(`matrix-repo-code-${size.name}-${actualTheme}-${browser}`) });
@@ -141,6 +143,9 @@ test.describe("Matrix: overflow, console errors, axe-core & mobile touch targets
           if (await closeBtn.isVisible()) {
             await closeBtn.click();
             await page.waitForTimeout(200);
+          }
+          if (browser === "chromium" && size.name === "390x844") {
+            await page.screenshot({ path: saveShotPath(`after-chat-${size.name}-${actualTheme}`) });
           }
           // Check mobile chat touch targets
           const chatTargets = await page.evaluate(() => {
@@ -194,11 +199,14 @@ test.describe("Matrix: overflow, console errors, axe-core & mobile touch targets
           }));
         }
 
-        // Switch to Documents section and check overflow + axe
+        // Switch to Documents section via sidebar tab switch
         if (size.width >= 1024) {
-          await page.getByRole("navigation", { name: /Workspace sections/i }).getByRole("button", { name: /Documents/i }).click();
+          await page.getByRole("tab", { name: "Documents" }).click();
         } else {
-          await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Docs" }).click();
+          await page.getByRole("button", { name: "Open repositories sidebar" }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await page.getByRole("tab", { name: "Documents" }).click();
+          await page.keyboard.press("Escape");
         }
         await expect(page.getByText(/मुख्य माहिती खालीलप्रमाणे आहे/)).toBeVisible();
         await page.waitForTimeout(250);
@@ -213,6 +221,10 @@ test.describe("Matrix: overflow, console errors, axe-core & mobile touch targets
         }
 
         let axeDocs = [];
+        // Ensure no chunk counts or model names leak anywhere on screen
+        const visibleText = await page.locator("body").innerText();
+        expect(visibleText).not.toMatch(/\b\d+\s+chunks\b/i);
+        expect(visibleText).not.toContain("gemini-3.5-flash-lite");
         if (browser === "chromium" && ["1440x900", "390x844"].includes(size.name)) {
           const axe = await new AxeBuilder({ page })
             .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

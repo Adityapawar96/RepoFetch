@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, FolderGit2, Loader2, Search, Terminal } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   askDocuments,
   askRepo,
@@ -30,10 +30,7 @@ import DesktopPanels from "./components/DesktopPanels.jsx";
 import DocumentChatPanel from "./components/DocumentChatPanel.jsx";
 import DocumentSidebar from "./components/DocumentSidebar.jsx";
 import DocumentViewer from "./components/DocumentViewer.jsx";
-import IndexRepoArrow from "./components/IndexRepoArrow.jsx";
-import SearchOverlay from "./components/SearchOverlay.jsx";
 import Sidebar from "./components/Sidebar.jsx";
-import TopBar from "./components/TopBar.jsx";
 import {
   Sheet,
   SheetContent,
@@ -83,14 +80,13 @@ export default function App() {
       return "repos";
     }
   });
-  const [railExpanded, setRailExpanded] = useState(() => {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
-      return localStorage.getItem("rf-rail-expanded") === "true";
+      return localStorage.getItem("rf-sidebar-collapsed") === "true";
     } catch {
       return false;
     }
   });
-  const [searchOpen, setSearchOpen] = useState(false);
 
   // Documents section state (strictly separate from repo chat)
   const [documents, setDocuments] = useState([]);
@@ -177,7 +173,7 @@ export default function App() {
           setReindexingRepoId(null);
           setEmbedProgress(null);
           setIngestStatus(
-            st.index_message || `Ready (${done}/${total} chunks embedded).`
+            st.index_message || "Repository is ready."
           );
           await refreshProfileAndUsage();
         } else if (status === "daily_limit") {
@@ -197,7 +193,7 @@ export default function App() {
           setStoppingRepoId(null);
           setEmbedProgress(null);
           setIngestStatus(
-            st.index_message || `Stopped at ${done}/${total} chunks. Click re-index to resume.`
+            st.index_message || "Indexing stopped. Click Re-index to resume."
           );
           await refreshProfileAndUsage();
         } else if (status === "failed") {
@@ -284,22 +280,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("rf-rail-expanded", String(railExpanded));
+      localStorage.setItem("rf-sidebar-collapsed", String(sidebarCollapsed));
     } catch {
       // Ignore storage failures.
     }
-  }, [railExpanded]);
-
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [sidebarCollapsed]);
 
   const loadDocumentsWorkspace = useCallback(async () => {
     if (!user?.id) return;
@@ -613,7 +598,7 @@ export default function App() {
         setActiveChunk(null);
         setActiveCitationNumber(null);
         setIngestStatus(
-          `Added ${ingestResult.name} from shared cache (${ingestResult.chunks_reused} embeddings reused).`
+          `Added ${ingestResult.name} from shared cache.`
         );
         setEmbedProgress(null);
         setIngesting(false);
@@ -632,7 +617,7 @@ export default function App() {
         resetAt: null,
       });
       setIngestStatus(
-        `Step 2/2: Embedding ${ingestResult.chunks_needing_embed ?? ingestResult.chunks_saved} chunks...`
+        `Step 2/2: Indexing ${ingestResult.name}...`
       );
       const embedResult = await embedRepo(ingestResult.repo_id);
       if (embedResult.index_status === "ready") {
@@ -643,7 +628,7 @@ export default function App() {
         setActiveCitationNumber(null);
         const langCount = Object.keys(ingestResult.languages || {}).length;
         setIngestStatus(
-          `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages), ${embedResult.total_embedded}/${embedResult.total_chunks} chunks embedded.`
+          `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages).`
         );
         setEmbedProgress(null);
         setIngesting(false);
@@ -732,7 +717,7 @@ export default function App() {
       setReindexingRepoId(null);
       setEmbedProgress(null);
       setIngestStatus(
-        res.index_message || `Stopped at ${res.embed_done ?? 0}/${res.embed_total ?? 0} chunks.`
+        res.index_message || "Indexing stopped."
       );
     } catch (err) {
       setIngestError(err.message);
@@ -915,12 +900,9 @@ export default function App() {
   if (sessionPending) {
     return (
       <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[var(--rf-ground)] text-[var(--rf-text)]">
-        <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-          <Terminal className="h-4 w-4" strokeWidth={2.2} />
-        </span>
-        <div className="flex items-center gap-2 font-mono text-xs text-[var(--rf-text-subtle)]">
-          <Loader2 className="spin-snap h-3.5 w-3.5 text-[var(--rf-primary)]" />
-          <span>Restoring session</span>
+        <div className="flex items-center gap-2 text-[14px] text-[var(--rf-text-muted)]">
+          <Loader2 className="spin-snap h-4 w-4 text-[var(--rf-primary)]" />
+          <span>Restoring session...</span>
         </div>
       </div>
     );
@@ -936,12 +918,16 @@ export default function App() {
     );
   }
 
+  const handleSwitchSection = (next) => {
+    setSection(next);
+    setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
+  };
+
   const sidebarProps = {
     repos,
     reposLoading,
     selectedRepoId,
     onSelectRepo: handleSelectRepo,
-    onNewChat: handleNewChat,
     onIngestAndEmbed: handleIngestAndEmbed,
     onReindexRepo: handleReindexRepo,
     onStopEmbed: handleStopEmbed,
@@ -953,9 +939,15 @@ export default function App() {
     ingestError,
     onRetryLoad: apiUnavailable ? loadWorkspace : null,
     embedProgress,
+    section,
+    onSwitchSection: handleSwitchSection,
+    collapsed: sidebarCollapsed,
+    onToggleCollapse: () => setSidebarCollapsed((v) => !v),
     user,
     usage,
     onSignOut: handleSignOut,
+    isDark,
+    onToggleTheme: toggleTheme,
   };
 
   const codeViewerProps = {
@@ -976,6 +968,8 @@ export default function App() {
       messagesLoading={messagesLoading}
       onAsk={handleAsk}
       onClearChat={handleClearChat}
+      onIngestAndEmbed={handleIngestAndEmbed}
+      ingesting={ingesting}
       asking={Boolean(selectedRepoId && askingByRepo[selectedRepoId])}
       activeChunk={activeChunk}
       activeChunkId={activeChunk?.id ?? null}
@@ -985,12 +979,9 @@ export default function App() {
       onToggleCodePanel={handleToggleCodePanel}
       codePanelOpen={isDesktop ? show.code : mobileCodeOpen}
       hasActiveChunk={Boolean(activeChunk)}
-      isDark={isDark}
-      onToggleTheme={toggleTheme}
       connectionError={apiUnavailable ? ingestError : ""}
       onRetryConnection={apiUnavailable ? loadWorkspace : null}
       scrollPositionsRef={chatScrollPositionsRef}
-      onSwitchToDocs={() => setSection("documents")}
     />
   );
 
@@ -1014,9 +1005,15 @@ export default function App() {
     onDeleteDoc: handleDeleteDoc,
     onOpenDocViewer: (doc, pageNum) => handleOpenDocPage(doc, pageNum, null),
     onRetryLoad: docUploadError ? loadDocumentsWorkspace : null,
+    section,
+    onSwitchSection: handleSwitchSection,
+    collapsed: sidebarCollapsed,
+    onToggleCollapse: () => setSidebarCollapsed((v) => !v),
     user,
     usage,
     onSignOut: handleSignOut,
+    isDark,
+    onToggleTheme: toggleTheme,
   };
 
   const docViewerProps = {
@@ -1049,9 +1046,6 @@ export default function App() {
       onOpenSidebar={() => setMobileSidebarOpen(true)}
       onToggleViewer={handleToggleCodePanel}
       viewerOpen={isDesktop ? show.code : mobileCodeOpen}
-      isDark={isDark}
-      onToggleTheme={toggleTheme}
-      onSwitchToRepos={() => setSection("repos")}
       scrollPositionsRef={chatScrollPositionsRef}
     />
   );
@@ -1063,110 +1057,21 @@ export default function App() {
     section === "documents" ? <DocumentViewer {...docViewerProps} /> : <CodeViewer {...codeViewerProps} />;
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
       {isDesktop ? (
-        <>
-          <TopBar
-            railExpanded={railExpanded}
-            onToggleRail={() => setRailExpanded((v) => !v)}
-            onOpenSearch={() => setSearchOpen(true)}
-            isDark={isDark}
-            onToggleTheme={toggleTheme}
-            user={user}
-            usage={usage}
-            onSignOut={handleSignOut}
-          />
-          <DesktopPanels
-            show={show}
-            onToggle={togglePanel}
-            section={section}
-            railExpanded={railExpanded}
-            onSwitchSection={(next) => {
-              setSection(next);
-              setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
-            }}
-            sidebar={activeSidebar}
-            chat={activeChat}
-            code={activeViewer}
-          />
-        </>
+        <DesktopPanels
+          sidebarCollapsed={sidebarCollapsed}
+          showViewer={show.code}
+          section={section}
+          sidebar={activeSidebar}
+          chat={activeChat}
+          viewer={activeViewer}
+        />
       ) : (
-        <>
-          <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
-            {activeChat}
-          </div>
-          {/* Mobile bottom navigation bar with M3 Expressive pill indicators */}
-          <nav
-            aria-label="Mobile navigation"
-            className="flex h-[72px] shrink-0 items-center justify-around bg-[var(--rf-ground)] px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
-          >
-            {[
-              {
-                id: "repos",
-                label: "Repos",
-                Icon: FolderGit2,
-                active: section === "repos" && !searchOpen,
-                onClick: () => setSection("repos"),
-              },
-              {
-                id: "documents",
-                label: "Docs",
-                Icon: FileText,
-                active: section === "documents" && !searchOpen,
-                onClick: () => setSection("documents"),
-              },
-              {
-                id: "search",
-                label: "Search",
-                Icon: Search,
-                active: searchOpen,
-                onClick: () => setSearchOpen(true),
-              },
-            ].map(({ id, label, Icon, active, onClick }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={onClick}
-                aria-current={active && id !== "search" ? "page" : undefined}
-                className="flex min-h-11 min-w-[72px] cursor-pointer flex-col items-center justify-center gap-1 py-1 text-center"
-              >
-                <span
-                  className={`inline-flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 ${
-                    active
-                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                      : "text-[var(--rf-text-muted)]"
-                  }`}
-                >
-                  <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
-                </span>
-                <span
-                  className={`text-[12px] leading-tight ${
-                    active ? "font-semibold text-[var(--rf-text)]" : "font-medium text-[var(--rf-text-muted)]"
-                  }`}
-                >
-                  {label}
-                </span>
-              </button>
-            ))}
-          </nav>
-        </>
+        <div className="grid h-full min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
+          {activeChat}
+        </div>
       )}
-
-      {/* Ctrl/Cmd+K Floating Search Overlay (loaded items only) */}
-      <SearchOverlay
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        repos={repos}
-        documents={documents}
-        onSelectRepo={(repoId) => {
-          setSection("repos");
-          handleSelectRepo(repoId);
-        }}
-        onSelectDocument={(doc) => {
-          setSection("documents");
-          handleOpenDocPage(doc, 1, null);
-        }}
-      />
 
       {/* Mobile Sidebar Slide-over Sheet */}
       <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
@@ -1178,9 +1083,9 @@ export default function App() {
               : "Add a public GitHub repository or select an indexed repository."}
           </SheetDescription>
           {section === "documents" ? (
-            <DocumentSidebar {...docSidebarProps} onClose={() => setMobileSidebarOpen(false)} />
+            <DocumentSidebar {...docSidebarProps} collapsed={false} onClose={() => setMobileSidebarOpen(false)} />
           ) : (
-            <Sidebar {...sidebarProps} onClose={() => setMobileSidebarOpen(false)} />
+            <Sidebar {...sidebarProps} collapsed={false} onClose={() => setMobileSidebarOpen(false)} />
           )}
         </SheetContent>
       </Sheet>
@@ -1201,9 +1106,6 @@ export default function App() {
           )}
         </SheetContent>
       </Sheet>
-
-      {/* Curved dotted arrow pointing from the first New Chat card to "Index repo" */}
-      <IndexRepoArrow active={section === "repos" && isDesktop && show.sidebar && !show.code && !selectedRepo} />
     </div>
   );
 }

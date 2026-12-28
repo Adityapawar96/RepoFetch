@@ -1,50 +1,50 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowUpRight,
+  ArrowUp,
   Check,
   Code2,
   Copy,
-  FileCode2,
-  Info,
   Menu,
-  Moon,
+  MoreHorizontal,
   RefreshCw,
-  Sun,
-  Terminal,
   Trash2,
 } from "lucide-react";
+import GitHubMark from "@/components/GitHubMark";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { resolveCitationTokens } from "@/lib/citations";
 import { cn } from "@/lib/utils";
 
 function getSampleQuestions(repo) {
   const langs = Object.keys(repo?.languages || {});
   if (langs.includes("python")) {
     return [
-      "What are the main entry points and modules in this project?",
+      "What are the main entry points and modules?",
       "How is configuration or environment setup handled?",
       "What are the core classes and how do they interact?",
     ];
   }
   if (langs.includes("java") || langs.includes("kotlin")) {
     return [
-      "What is the main entry point class and application structure?",
+      "What is the main entry point class and structure?",
       "How are dependencies and builds configured?",
-      "How are core errors or exceptions handled?",
+      "How are errors or exceptions handled?",
     ];
   }
   if (langs.includes("cpp") || langs.includes("c")) {
     return [
-      "Where is the main entry point and build configuration?",
-      "What are the primary classes, structs, or data structures?",
-      "How is core logic organized across source and header files?",
+      "Where is the main entry point and build config?",
+      "What are the primary classes or structs?",
+      "How is core logic split across source and headers?",
     ];
   }
   return [
-    "How is this repository structured and what are the main entry points?",
-    "How are configuration, dependencies, and environment variables handled?",
-    "How is authentication, routing, or core request handling implemented?",
+    "How is this repository structured?",
+    "How are configuration and dependencies handled?",
+    "How is routing or core logic implemented?",
   ];
 }
 
@@ -52,28 +52,6 @@ function getBaseFilename(filePath) {
   if (!filePath) return "";
   const parts = filePath.split("/");
   return parts[parts.length - 1] || filePath;
-}
-
-function findMatchingCitation(rawRef, citations, citationByRef) {
-  const exact = citationByRef.get(rawRef);
-  if (exact) return exact;
-
-  const refMatch = rawRef.match(/^(.+):(\d+)-(\d+)$/);
-  if (!refMatch) return null;
-  const [, refPath, startStr, endStr] = refMatch;
-  const refStart = Number(startStr);
-  const refEnd = Number(endStr);
-
-  let best = null;
-  citations.forEach((c, idx) => {
-    if (c.file_path !== refPath) return;
-    if (c.start_line <= refStart && c.end_line >= refEnd) {
-      best = { citation: c, number: idx + 1 };
-    } else if (!best && c.start_line <= refEnd && c.end_line >= refStart) {
-      best = { citation: c, number: idx + 1 };
-    }
-  });
-  return best;
 }
 
 function isMatchingActiveFile(codeText, activeFilePath) {
@@ -85,7 +63,6 @@ function isMatchingActiveFile(codeText, activeFilePath) {
 }
 
 function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
-  // Handle inline `code`, **bold**, and *italic* safely without dangerouslySetInnerHTML.
   const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`;
@@ -95,11 +72,11 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
       return (
         <code
           key={key}
-          title={isCurrentFile ? `Currently open file: ${activeFilePath}` : undefined}
+          title={isCurrentFile ? `Currently open: ${activeFilePath}` : undefined}
           className={cn(
-            "rounded-md px-1.5 py-0.5 font-mono text-[12px] transition-colors duration-100",
+            "rounded-[5px] px-1.5 py-0.5 font-mono text-[0.875em] transition-colors",
             isCurrentFile
-              ? "bg-[var(--rf-cite-bg-active)] font-semibold text-[var(--rf-text)] ring-1 ring-[var(--rf-cite-border-strong)]"
+              ? "bg-[var(--rf-cite-bg-active)] font-medium text-[var(--rf-text)] ring-1 ring-[var(--rf-cite-border)]"
               : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
           )}
         >
@@ -125,7 +102,7 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
   });
 }
 
-function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, flushRight, key) {
+function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, key) {
   const isActive = activeChunkId != null && activeChunkId === citation.chunk_id;
   const isSameFile = !isActive && activeFilePath && activeFilePath === citation.file_path;
   return (
@@ -134,13 +111,12 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
       type="button"
       onClick={() => onOpenCitation(citation, number)}
       aria-pressed={isActive}
-      title={`${isActive ? "Currently viewing: " : ""}${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
+      title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "relative ml-1 inline-flex h-[22px] min-w-[22px] align-middle items-center justify-center rounded-full px-1.5 font-mono text-xs font-semibold leading-none tabular-nums transition-[background-color,color,transform,box-shadow] duration-150 active:scale-95 cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
-        flushRight ? "mr-0" : "mr-1",
+        "relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[6px] px-1 text-[12px] font-medium leading-none tabular-nums cursor-pointer transition-colors after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
         isActive
-          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)] shadow-[0_0_0_2px_var(--rf-cite-bg-active)]"
+          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
           : isSameFile
           ? "bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg-active)]"
           : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
@@ -156,44 +132,28 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
     return renderInlineFormatting(text, keyPrefix, activeFilePath);
   }
 
-  const parts = text.split(/(\[[^\[\]]+:\d+-\d+(?:\s*,\s*[^\[\]]+:\d+-\d+)*\])/g);
+  const parts = resolveCitationTokens(text, citations, citationByRef);
   return parts.map((part, idx) => {
-    const match = part.match(/^\[([^\[\]]+:\d+-\d+(?:\s*,\s*[^\[\]]+:\d+-\d+)*)\]$/);
-    if (!match) {
+    if (part.type === "text") {
       return (
-        <span key={`${keyPrefix}-p-${idx}`}>
-          {renderInlineFormatting(part, `${keyPrefix}-p-${idx}`, activeFilePath)}
+        <span key={`${keyPrefix}-t-${idx}`}>
+          {renderInlineFormatting(part.value, `${keyPrefix}-t-${idx}`, activeFilePath)}
         </span>
       );
     }
 
-    const refs = match[1].split(/\s*,\s*/).filter(Boolean);
-    const nextPart = parts[idx + 1] || "";
-    const flushRight = /^[.,;:!?\)]/.test(nextPart);
-
-    const resolved = refs.map((ref) => ({
-      ref,
-      entry: findMatchingCitation(ref, citations, citationByRef),
-    }));
-
-    if (resolved.every((r) => !r.entry)) {
-      return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
-    }
-
     return (
       <span key={`${keyPrefix}-cg-${idx}`}>
-        {resolved.map((r, rIdx) => {
-          const isLast = rIdx === resolved.length - 1;
-          if (!r.entry) {
-            return <span key={`${keyPrefix}-ur-${idx}-${rIdx}`}> [{r.ref}]</span>;
+        {part.items.map((item, rIdx) => {
+          if (!item.entry) {
+            return <span key={`${keyPrefix}-ur-${idx}-${rIdx}`}> [{item.ref}]</span>;
           }
           return renderCitationChip(
-            r.entry.citation,
-            r.entry.number,
+            item.entry.citation,
+            item.entry.number,
             activeChunkId,
             activeFilePath,
             onOpenCitation,
-            isLast ? flushRight : false,
             `${keyPrefix}-c-${idx}-${rIdx}`
           );
         })}
@@ -209,14 +169,11 @@ function parseMarkdownBlocks(text) {
 
   while (i < lines.length) {
     const line = lines[i];
-
-    // Skip blank lines
     if (!line.trim()) {
       i += 1;
       continue;
     }
 
-    // Fenced code block ```lang
     const fenceMatch = line.match(/^```(\w*)\s*$/);
     if (fenceMatch) {
       const lang = fenceMatch[1] || "";
@@ -231,19 +188,13 @@ function parseMarkdownBlocks(text) {
       continue;
     }
 
-    // Heading (#, ##, ###)
     const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
     if (headingMatch) {
-      blocks.push({
-        type: "heading",
-        level: headingMatch[1].length,
-        content: headingMatch[2].trim(),
-      });
+      blocks.push({ type: "heading", content: headingMatch[2].trim() });
       i += 1;
       continue;
     }
 
-    // Unordered bullet list (- or * or •), tolerating blank lines between items
     if (/^\s*[-*•]\s+/.test(line)) {
       const items = [];
       while (i < lines.length) {
@@ -260,7 +211,6 @@ function parseMarkdownBlocks(text) {
       continue;
     }
 
-    // Ordered numbered list (1. 2. ...), tolerating blank lines between items
     if (/^\s*\d+[.)]\s+/.test(line)) {
       const items = [];
       while (i < lines.length) {
@@ -277,7 +227,6 @@ function parseMarkdownBlocks(text) {
       continue;
     }
 
-    // Paragraph (collect consecutive plain lines)
     const paraLines = [];
     while (
       i < lines.length &&
@@ -311,23 +260,12 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
   const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
 
   return (
-    <div className="space-y-3 text-[14px] leading-relaxed text-[var(--rf-text)]">
+    <div className="space-y-4 text-[16px] leading-[1.6] text-[var(--rf-text)]">
       {blocks.map((block, idx) => {
         if (block.type === "heading") {
           return (
-            <h4
-              key={`h-${idx}`}
-              className="pt-1 font-sans text-[14px] font-semibold text-[var(--rf-text)]"
-            >
-              {renderInlineWithCitations(
-                block.content,
-                citations,
-                citationByRef,
-                onOpenCitation,
-                activeChunkId,
-                activeFilePath,
-                `h-${idx}`
-              )}
+            <h4 key={`h-${idx}`} className="pt-1 text-[16px] font-semibold text-[var(--rf-text)]">
+              {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `h-${idx}`)}
             </h4>
           );
         }
@@ -336,7 +274,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
           return (
             <pre
               key={`cb-${idx}`}
-              className="rf-scroll overflow-x-auto rounded-[16px] bg-[var(--rf-surface-elevated)] p-3.5 font-mono text-xs leading-relaxed text-[var(--rf-text)]"
+              className="rf-scroll overflow-x-auto rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-code)] p-4 font-mono text-[13px] leading-relaxed text-[var(--rf-text)]"
             >
               <code>{block.content}</code>
             </pre>
@@ -345,24 +283,10 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         if (block.type === "ul") {
           return (
-            <ul key={`ul-${idx}`} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
+            <ul key={`ul-${idx}`} className="list-disc space-y-2 pl-5">
               {block.items.map((item, i) => (
-                <li key={`li-${idx}-${i}`} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-                  <span
-                    aria-hidden="true"
-                    className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--rf-primary)]"
-                  />
-                  <span className="min-w-0 flex-1 break-words">
-                    {renderInlineWithCitations(
-                      item,
-                      citations,
-                      citationByRef,
-                      onOpenCitation,
-                      activeChunkId,
-                      activeFilePath,
-                      `ul-${idx}-${i}`
-                    )}
-                  </span>
+                <li key={`li-${idx}-${i}`} className="break-words pl-1">
+                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ul-${idx}-${i}`)}
                 </li>
               ))}
             </ul>
@@ -371,23 +295,10 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         if (block.type === "ol") {
           return (
-            <ol key={`ol-${idx}`} className="space-y-2 rounded-[16px] bg-[var(--rf-surface-elevated)]/60 p-3.5">
+            <ol key={`ol-${idx}`} className="list-decimal space-y-2 pl-5">
               {block.items.map((item, i) => (
-                <li key={`oli-${idx}-${i}`} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-                  <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--rf-cite)]">
-                    {String(i + 1).padStart(2, "0")}.
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    {renderInlineWithCitations(
-                      item,
-                      citations,
-                      citationByRef,
-                      onOpenCitation,
-                      activeChunkId,
-                      activeFilePath,
-                      `ol-${idx}-${i}`
-                    )}
-                  </span>
+                <li key={`oli-${idx}-${i}`} className="break-words pl-1">
+                  {renderInlineWithCitations(item, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `ol-${idx}-${i}`)}
                 </li>
               ))}
             </ol>
@@ -396,15 +307,7 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
 
         return (
           <p key={`p-${idx}`} className="break-words">
-            {renderInlineWithCitations(
-              block.content,
-              citations,
-              citationByRef,
-              onOpenCitation,
-              activeChunkId,
-              activeFilePath,
-              `p-${idx}`
-            )}
+            {renderInlineWithCitations(block.content, citations, citationByRef, onOpenCitation, activeChunkId, activeFilePath, `p-${idx}`)}
           </p>
         );
       })}
@@ -434,7 +337,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   if (msg.isError) {
     return (
       <article
-        className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-danger-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--rf-danger-text)]"
+        className="flex items-start gap-2.5 rounded-[12px] bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
         role="alert"
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
@@ -444,24 +347,9 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   }
 
   return (
-    <article className="space-y-4">
-      <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)]/60 pb-2">
-        <span className="h-2 w-2 rounded-full bg-[var(--rf-primary)]" aria-hidden="true" />
-        <span className="text-xs font-bold text-[var(--rf-text)]">
-          Answer
-        </span>
-        {uniqueCitations.length > 0 && (
-          <span className="text-xs tabular-nums text-[var(--rf-text-muted)]">
-            · {uniqueCitations.length} verified citation{uniqueCitations.length === 1 ? "" : "s"}
-          </span>
-        )}
-      </div>
-
+    <article className="space-y-3">
       {msg.found === false ? (
-        <div className="flex items-start gap-2.5 rounded-[20px] bg-[var(--rf-warning-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-warning-text)]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.8} aria-hidden="true" />
-          <div className="min-w-0 flex-1 break-words">{msg.text}</div>
-        </div>
+        <p className="text-[16px] leading-[1.6] text-[var(--rf-text-muted)]">{msg.text}</p>
       ) : (
         <StructuredAnswer
           text={msg.text}
@@ -472,132 +360,74 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
         />
       )}
 
-      {/* Clickable Citation Cards */}
+      {/* Compact one-line citation cards wrapping in a row */}
       {uniqueCitations.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 @[600px]:grid-cols-2" aria-label="Verified citations">
+        <div className="flex flex-wrap gap-2 pt-1" aria-label="Verified citations">
           {uniqueCitations.map(({ citation, number }) => {
             const isSelected = activeChunkId != null && activeChunkId === citation.chunk_id;
-            const isSameFile =
-              !isSelected && activeFilePath && activeFilePath === citation.file_path;
+            const scoreLabel = citation.score != null ? ` · ${Math.round(citation.score * 100)}% match` : "";
             return (
               <button
                 key={citation.chunk_id}
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onOpenCitation(citation, number)}
-                title={`${isSelected ? "Currently viewing: " : ""}${citation.file_path} (${citation.symbol_name}) — ${Math.round(citation.score * 100)}% match`}
+                title={`${citation.file_path} (${citation.start_line}–${citation.end_line})${scoreLabel}`}
                 className={cn(
-                  "min-h-11 cursor-pointer rounded-[20px] p-3 text-left transition-[background-color,color,transform] duration-150 ease-[var(--rf-ease-spring)] active:scale-[0.99]",
+                  "inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-[8px] border px-2.5 py-1 text-[13px] transition-colors lg:min-h-8",
                   isSelected
-                    ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                    : isSameFile
-                    ? "bg-[var(--rf-cite-bg)] hover:bg-[var(--rf-cite-bg-active)]"
-                    : "bg-[var(--rf-surface-elevated)] hover:bg-[var(--rf-surface-hover)]"
+                    ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite-bg)] text-[var(--rf-text)]"
+                    : "border-[var(--rf-hairline)] bg-transparent text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
                 )}
               >
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
-                    <span
-                      className={cn(
-                        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-none tabular-nums",
-                        isSelected
-                          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-                          : isSameFile
-                          ? "bg-[var(--rf-surface)] text-[var(--rf-cite)]"
-                          : "bg-[var(--rf-surface)] text-[var(--rf-text-muted)]"
-                      )}
-                    >
-                      {number}
-                    </span>
-                    <span
-                      className={cn(
-                        "truncate",
-                        isSelected
-                          ? "text-[var(--rf-text)]"
-                          : isSameFile
-                          ? "text-[var(--rf-cite)]"
-                          : "text-[var(--rf-text-muted)]"
-                      )}
-                    >
-                      {getBaseFilename(citation.file_path)}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums">
-                    {isSelected && (
-                      <span className="rounded bg-[var(--rf-cite)] px-1.5 py-0.5 text-xs font-semibold leading-none text-[var(--rf-on-cite)]">
-                        Viewing
-                      </span>
-                    )}
-                    {isSameFile && (
-                      <span className="text-xs font-semibold leading-none text-[var(--rf-cite)]">
-                        Same file
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        isSelected || isSameFile
-                          ? "font-semibold text-[var(--rf-cite)]"
-                          : "text-[var(--rf-text-subtle)]"
-                      )}
-                    >
-                      L{citation.start_line}–{citation.end_line}
-                    </span>
-                  </span>
-                </div>
-                <div
+                <span
                   className={cn(
-                    "truncate font-mono text-xs",
+                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] px-1 text-[12px] font-medium tabular-nums",
                     isSelected
-                      ? "font-medium text-[var(--rf-text)]"
-                      : isSameFile
-                      ? "text-[var(--rf-cite)]/90"
-                      : "text-[var(--rf-text-subtle)]"
+                      ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+                      : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)]"
                   )}
                 >
-                  {citation.file_path}
-                </div>
+                  {number}
+                </span>
+                <span className="truncate font-mono text-[12px] text-[var(--rf-text)]">
+                  {getBaseFilename(citation.file_path)}
+                </span>
+                <span className="shrink-0 font-mono text-[12px] tabular-nums text-[var(--rf-text-muted)]">
+                  L{citation.start_line}–{citation.end_line}
+                </span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Action Row */}
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--rf-hairline)] pt-2">
-        <div className="flex items-center gap-1.5">
+      {/* Subtle icon-only action row */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={handleCopyAnswer}
+          title={copied ? "Copied" : "Copy answer"}
+          aria-label={copied ? "Copied answer" : "Copy answer"}
+          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+        >
+          {copied ? (
+            <Check className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+          ) : (
+            <Copy className="h-4 w-4" strokeWidth={1.7} />
+          )}
+        </button>
+
+        {uniqueCitations.length > 0 && (
           <button
             type="button"
-            onClick={handleCopyAnswer}
-            title={copied ? "Copied answer" : "Copy answer"}
-            aria-label={copied ? "Copied answer" : "Copy answer"}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-3.5 py-1 text-xs font-semibold text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:min-h-0"
+            onClick={() => onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number)}
+            title="Open code"
+            aria-label="Open code"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
           >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-[var(--rf-primary)]" strokeWidth={2} />
-            ) : (
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />
-            )}
-            <span>{copied ? "Copied" : "Copy answer"}</span>
+            <Code2 className="h-4 w-4" strokeWidth={1.7} />
           </button>
-
-          {uniqueCitations.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number)
-              }
-              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-3.5 py-1 text-xs font-semibold text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:min-h-0"
-            >
-              <Code2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-              <span>Open code</span>
-            </button>
-          )}
-        </div>
-
-        {msg.model && (
-          <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 font-mono text-xs text-[var(--rf-text-muted)]">
-            {msg.model}
-          </span>
         )}
       </div>
     </article>
@@ -611,25 +441,26 @@ export default function ChatPanel({
   messagesLoading = false,
   onAsk,
   onClearChat,
+  onIngestAndEmbed,
+  ingesting = false,
   asking,
   activeChunk = null,
   activeChunkId,
-  activeCitationNumber = null,
   onOpenCitation,
   onOpenSidebar,
   onToggleCodePanel,
   codePanelOpen = false,
-  hasActiveChunk = false,
-  isDark = false,
-  onToggleTheme,
   connectionError = "",
   onRetryConnection = null,
   scrollPositionsRef = null,
-  onSwitchToDocs = null,
 }) {
   const [question, setQuestion] = useState("");
+  const [emptyUrl, setEmptyUrl] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const menuRef = useRef(null);
   const inputId = useId();
+  const emptyUrlId = useId();
   const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
   const prevRepoIdRef = useRef(selectedRepo?.repo_id ?? null);
@@ -639,20 +470,33 @@ export default function ChatPanel({
 
   useEffect(() => {
     setConfirmClear(false);
+    setMenuOpen(false);
   }, [selectedRepo?.repo_id]);
 
-  // Restore scroll position when toggling sidebar/code remounts the chat panel.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
     const repoId = selectedRepo?.repo_id;
     if (!el || !repoId || !scrollPositionsRef) return;
     const saved = scrollPositionsRef.current[repoId];
-    if (typeof saved === "number") {
-      el.scrollTop = saved;
-    }
+    if (typeof saved === "number") el.scrollTop = saved;
   }, [selectedRepo?.repo_id, messagesLoading, scrollPositionsRef]);
 
-  // Only auto-scroll when the user sends a message or a new reply arrives (never on panel toggle or mount).
   useEffect(() => {
     const repoId = selectedRepo?.repo_id ?? null;
     const sameRepo = repoId === prevRepoIdRef.current;
@@ -662,29 +506,16 @@ export default function ChatPanel({
     if (sameRepo && !messagesLoading && (addedMessage || startedAsking)) {
       endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
-
     prevRepoIdRef.current = repoId;
     prevMsgCountRef.current = messages.length;
     prevAskingRef.current = asking;
   }, [selectedRepo?.repo_id, messages.length, asking, messagesLoading]);
-
-  function handleThreadScroll(e) {
-    const repoId = selectedRepo?.repo_id;
-    if (repoId && scrollPositionsRef) {
-      scrollPositionsRef.current[repoId] = e.currentTarget.scrollTop;
-    }
-  }
 
   async function submitQuestion() {
     const trimmed = question.trim();
     if (!trimmed || !selectedRepo || asking) return;
     setQuestion("");
     await onAsk(trimmed);
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    await submitQuestion();
   }
 
   function handleKeyDown(event) {
@@ -694,86 +525,41 @@ export default function ChatPanel({
     }
   }
 
+  async function handleEmptyAdd(e) {
+    e.preventDefault();
+    let trimmed = emptyUrl.trim();
+    if (!trimmed || ingesting || !onIngestAndEmbed) return;
+    if (/^(www\.)?github\.com\//i.test(trimmed)) {
+      trimmed = `https://${trimmed.replace(/^www\./i, "")}`;
+    }
+    const ok = await onIngestAndEmbed(trimmed);
+    if (ok) setEmptyUrl("");
+  }
+
   return (
-    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
-      {/* Active Repo Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4 lg:gap-3 lg:px-5">
+    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
+      {/* Quiet minimal header */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
-            <Button
-              variant="outline"
-              size="icon-sm"
+            <button
+              type="button"
               onClick={onOpenSidebar}
               aria-label="Open repositories sidebar"
-              className="lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:hidden"
             >
-              <Menu className="h-4 w-4" strokeWidth={1.8} />
-            </Button>
+              <Menu className="h-4.5 w-4.5" strokeWidth={1.8} />
+            </button>
           )}
-          <h2
-            className="truncate text-[16px] font-bold tracking-tight text-[var(--rf-text)]"
-            title={
-              selectedRepo
-                ? `${selectedRepo.owner}/${selectedRepo.name}`
-                : "Select a repository"
-            }
+          <h1
+            className="truncate text-[15px] font-medium text-[var(--rf-text)]"
+            title={selectedRepo ? `${selectedRepo.owner}/${selectedRepo.name}` : "RepoFetch"}
           >
             {selectedRepo ? selectedRepo.name : "RepoFetch"}
-          </h2>
-          {selectedRepo && (
-            <span className="hidden rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[var(--rf-text-muted)] sm:inline">
-              {selectedRepo.chunk_count} chunks
-            </span>
-          )}
+          </h1>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {onToggleTheme && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={onToggleTheme}
-              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              className="lg:hidden"
-            >
-              {isDark ? (
-                <Sun className="h-4 w-4" strokeWidth={1.8} />
-              ) : (
-                <Moon className="h-4 w-4" strokeWidth={1.8} />
-              )}
-            </Button>
-          )}
-
-          {selectedRepo && messages.length > 0 && onClearChat && !confirmClear && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={() => setConfirmClear(true)}
-              title="Clear chat history"
-              aria-label="Clear chat history"
-            >
-              <Trash2 className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
-            </Button>
-          )}
-
-          {onToggleCodePanel && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onToggleCodePanel}
-              aria-label={codePanelOpen ? "Hide code panel" : "Show code panel"}
-              className={cn(
-                "min-w-11 lg:min-w-0",
-                hasActiveChunk && !codePanelOpen && "border-[var(--rf-cite-border)] text-[var(--rf-cite)]",
-                codePanelOpen && "lg:hidden"
-              )}
-            >
-              <Code2 className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
-              <span className="hidden sm:inline">Code</span>
-            </Button>
-          )}
-
+        <div className="flex shrink-0 items-center gap-1">
           {selectedRepo && (
             <a
               href={selectedRepo.url}
@@ -781,98 +567,75 @@ export default function ChatPanel({
               rel="noreferrer"
               aria-label="Open repository on GitHub"
               title={`Open ${selectedRepo.owner}/${selectedRepo.name} on GitHub`}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-4 text-[13px] font-semibold text-[var(--rf-text)] transition-[background-color,color,border-radius,transform] duration-150 active:scale-[0.98] active:rounded-[14px] hover:bg-[var(--rf-surface-hover)] lg:h-9 lg:min-h-0 lg:min-w-0"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
-              <span className="hidden sm:inline">GitHub</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[var(--rf-primary)]" strokeWidth={2} />
+              <GitHubMark className="h-4 w-4" />
             </a>
+          )}
+
+          {onToggleCodePanel && (
+            <button
+              type="button"
+              onClick={onToggleCodePanel}
+              aria-label={codePanelOpen ? "Hide code panel" : "Show code panel"}
+              title={codePanelOpen ? "Hide code" : "Code"}
+              className={cn(
+                "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors lg:min-h-8",
+                codePanelOpen
+                  ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                  : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+              )}
+            >
+              <Code2 className="h-4 w-4" strokeWidth={1.7} />
+              <span className="hidden sm:inline">Code</span>
+            </button>
+          )}
+
+          {selectedRepo && messages.length > 0 && onClearChat && (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Chat options"
+                title="Chat options"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+              >
+                <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="rf-dialog-pop absolute top-full right-0 z-40 mt-1 w-40 rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-float)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmClear(true);
+                    }}
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
+                  >
+                    <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                    <span>Clear chat</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </header>
 
-      {/* Clear Chat Confirmation Bar */}
-      {confirmClear && (
-        <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-2 font-mono text-xs text-[var(--rf-danger-text)] lg:px-5"
-          role="alertdialog"
-          aria-label="Confirm clearing chat history"
-        >
-          <span>Clear all messages in this chat?</span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmClear(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => {
-                setConfirmClear(false);
-                onClearChat?.();
-              }}
-            >
-              Clear chat
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Active File Indicator Strip */}
-      {activeChunk && (
-        <div
-          className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] px-4 py-1.5 text-xs lg:px-5"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            {activeCitationNumber != null ? (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-1.5 font-mono text-xs font-semibold leading-none tabular-nums text-[var(--rf-on-cite)]">
-                {activeCitationNumber}
-              </span>
-            ) : (
-              <FileCode2
-                className="h-3.5 w-3.5 shrink-0 text-[var(--rf-cite)]"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            )}
-            <span className="shrink-0 font-semibold text-[var(--rf-cite)]">
-              Viewing
-            </span>
-            <span
-              className="truncate font-mono font-medium text-[var(--rf-text)]"
-              title={activeChunk.file_path}
-            >
-              {activeChunk.file_path}
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="tabular-nums font-semibold text-[var(--rf-cite)]">
-              L{activeChunk.start_line}–L{activeChunk.end_line}
-            </span>
-            {onToggleCodePanel && !codePanelOpen && (
-              <button
-                type="button"
-                onClick={onToggleCodePanel}
-                className="min-h-11 rounded border border-[var(--rf-cite-border-strong)] bg-[var(--rf-surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--rf-cite)] cursor-pointer hover:bg-[var(--rf-cite)] hover:text-[var(--rf-on-cite)] lg:min-h-0 lg:px-1.5"
-              >
-                Show
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Backend Connection / Wake-up Retry Banner */}
+      {/* Connection Retry Banner */}
       {connectionError && (
         <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-2 font-mono text-xs text-[var(--rf-danger-text)] lg:px-5"
+          className="mx-auto mb-2 flex w-full max-w-[720px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-[13px] text-[var(--rf-danger-text)]"
           role="alert"
         >
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 rounded-[8px] bg-[var(--rf-danger-bg)] px-3 py-2">
             <AlertCircle className="h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
             <span>{connectionError}</span>
           </span>
@@ -885,111 +648,87 @@ export default function ChatPanel({
         </div>
       )}
 
-      {/* Conversation Thread */}
+      {/* Quiet centered conversation thread */}
       <div
         ref={scrollContainerRef}
-        onScroll={handleThreadScroll}
-        className="rf-scroll @container flex-1 overflow-y-auto px-4 py-5 lg:px-6"
+        onScroll={(e) => {
+          const repoId = selectedRepo?.repo_id;
+          if (repoId && scrollPositionsRef) scrollPositionsRef.current[repoId] = e.currentTarget.scrollTop;
+        }}
+        className="rf-scroll flex-1 overflow-y-auto px-5 py-6"
         aria-live="polite"
       >
         {!selectedRepo ? (
-          <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center py-6 text-center">
-            <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-[20px] bg-[var(--rf-selected)] text-[var(--rf-on-selected)]">
-              <Terminal className="h-6 w-6" strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <h3 className="text-[22px] font-bold tracking-tight text-[var(--rf-text)]">
-              {hasRepos ? "Start a new chat" : "Welcome to RepoFetch"}
-            </h3>
-            <p className="mt-2 max-w-md text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
+          <div className="mx-auto flex min-h-full max-w-[520px] flex-col items-center justify-center py-8 text-center">
+            <h2 className="text-[24px] font-semibold tracking-tight text-[var(--rf-text)]">
+              {hasRepos ? "Select a repository" : "Add a public GitHub repo"}
+            </h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-[var(--rf-text-muted)]">
               {hasRepos
-                ? "Select a repository from the sidebar to continue, or paste a public GitHub URL to index a new one."
-                : "Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations."}
+                ? "Pick a repository from the sidebar to ask questions with line-level citations."
+                : "Paste a public GitHub URL below to index code, configs, and notebooks."}
             </p>
-            <div className="mt-6 grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-3">
-              {[
-                { step: "01", title: "Paste a URL", desc: "Public GitHub repo in any language" },
-                { step: "02", title: "Ask anything", desc: "Structured answers from indexed code" },
-                { step: "03", title: "Inspect lines", desc: "Click citation chips to open the source" },
-              ].map((item) => (
-                <div
-                  key={item.step}
-                  data-index-card-anchor={item.step === "01" ? "true" : undefined}
-                  className={cn(
-                    "rounded-[20px] p-4 transition-colors",
-                    item.step === "01"
-                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
-                      : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "inline-flex h-6 items-center rounded-full px-2 font-mono text-xs font-semibold",
-                      item.step === "01"
-                        ? "bg-[var(--rf-primary)] text-[var(--rf-on-primary)]"
-                        : "bg-[var(--rf-surface)] text-[var(--rf-primary)]"
-                    )}
-                  >
-                    {item.step}
-                  </div>
-                  <div className="mt-2.5 text-[14px] font-bold">
-                    {item.title}
-                  </div>
-                  <div
-                    className={cn(
-                      "mt-1 text-xs leading-relaxed",
-                      item.step === "01" ? "text-[var(--rf-on-selected)]" : "text-[var(--rf-text-muted)]"
-                    )}
-                  >
-                    {item.desc}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {onOpenSidebar && (
-              <Button className="mt-6 lg:hidden" onClick={onOpenSidebar}>
-                Add your first repo
-              </Button>
+
+            {!hasRepos && onIngestAndEmbed && (
+              <form onSubmit={handleEmptyAdd} className="mt-6 flex w-full gap-2">
+                <label htmlFor={emptyUrlId} className="sr-only">
+                  Public GitHub repository URL
+                </label>
+                <Input
+                  id={emptyUrlId}
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="github.com/owner/repo"
+                  value={emptyUrl}
+                  onChange={(e) => setEmptyUrl(e.target.value)}
+                  disabled={ingesting}
+                  required
+                  className="h-11 rounded-[12px] font-mono text-[13px] shadow-[var(--rf-shadow-composer)] lg:h-11"
+                />
+                <Button type="submit" disabled={ingesting || !emptyUrl.trim()} className="h-11 rounded-[12px] px-5 lg:h-11">
+                  {ingesting ? "Indexing..." : "Index"}
+                </Button>
+              </form>
             )}
           </div>
         ) : messagesLoading ? (
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 py-4" role="status" aria-label="Loading chat history">
-            <Skeleton className="ml-auto h-9 w-56" />
-            <Skeleton className="h-3.5 w-[88%]" />
-            <Skeleton className="h-3.5 w-[72%]" />
-            <Skeleton className="h-3.5 w-[60%]" />
+          <div className="mx-auto flex max-w-[720px] flex-col gap-4 py-4" role="status" aria-label="Loading chat history">
+            <Skeleton className="ml-auto h-10 w-56 rounded-[16px]" />
+            <Skeleton className="h-4 w-[88%]" />
+            <Skeleton className="h-4 w-[72%]" />
+            <Skeleton className="h-4 w-[58%]" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">
-            <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
-              <span className="text-[var(--rf-primary)]">$</span> query {selectedRepo.name}
-            </h3>
-            <p className="mt-2 max-w-md text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-              Answers are structured with clear bullets and cite exact lines from indexed code.
+          <div className="mx-auto flex min-h-full max-w-[600px] flex-col items-center justify-center py-8 text-center">
+            <h2 className="text-[22px] font-semibold tracking-tight text-[var(--rf-text)]">
+              Ask about {selectedRepo.name}
+            </h2>
+            <p className="mt-2 text-[15px] text-[var(--rf-text-muted)]">
+              Answers cite exact lines from the indexed code.
             </p>
-
-            <div className="mt-6 grid w-full gap-2">
+            <div className="mt-6 flex flex-wrap justify-center gap-2">
               {getSampleQuestions(selectedRepo).map((sample) => (
                 <button
                   key={sample}
                   type="button"
                   onClick={() => onAsk(sample)}
                   disabled={asking}
-                  className="group flex min-h-11 items-center justify-between gap-3 rounded-[20px] bg-[var(--rf-surface-elevated)] px-4 py-3 text-left text-[13px] font-medium text-[var(--rf-text)] transition-[background-color,color,transform] duration-150 active:scale-[0.99] cursor-pointer hover:bg-[var(--rf-surface-hover)] disabled:opacity-50"
+                  className="min-h-11 cursor-pointer rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3.5 py-2 text-[13px] text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
                 >
-                  <span className="truncate sm:whitespace-normal">
-                    {sample}
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--rf-text-subtle)] transition-colors duration-100 group-hover:text-[var(--rf-primary)]" strokeWidth={1.8} />
+                  {sample}
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-2">
+          <div className="mx-auto flex max-w-[720px] flex-col gap-7 pb-4">
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-[20px] rounded-br-[6px] bg-[var(--rf-selected)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--rf-on-selected)] break-words">
+                  <div className="max-w-[82%] rounded-[16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -1005,66 +744,70 @@ export default function ChatPanel({
             )}
 
             {asking && (
-              <div
-                className="space-y-2.5 py-1"
-                role="status"
-                aria-label="Generating answer"
-              >
-                <p className="font-mono text-xs text-[var(--rf-primary)]">
-                  &gt; searching indexed chunks...
-                </p>
-                <div className="space-y-2">
-                  <Skeleton className="h-3 w-[90%]" />
-                  <Skeleton className="h-3 w-[76%]" />
-                  <Skeleton className="h-3 w-[58%]" />
-                </div>
+              <div className="space-y-2.5 py-1" role="status" aria-label="Generating answer">
+                <Skeleton className="h-4 w-[86%]" />
+                <Skeleton className="h-4 w-[70%]" />
+                <Skeleton className="h-4 w-[52%]" />
               </div>
             )}
-
             <div ref={endRef} />
           </div>
         )}
       </div>
 
-      {/* Bottom Composer */}
-      <form
-        onSubmit={handleSubmit}
-        className="shrink-0 bg-[var(--rf-surface)] px-4 pt-2 pb-4"
-      >
-        <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
-          <label htmlFor={inputId} className="sr-only">
-            Ask a question about the selected repository
-          </label>
-          <textarea
-            id={inputId}
-            rows={1}
-            maxLength={1000}
-            placeholder={
-              selectedRepo ? "Ask about this repo..." : "Select a repository first"
-            }
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={!selectedRepo || asking}
-            required
-            className="rf-scroll max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[14px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-9 lg:py-2"
-          />
-          {question.length >= 800 && (
-            <span className="shrink-0 self-center text-xs tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
-              {question.length}/1000
-            </span>
-          )}
-          <Button
-            type="submit"
-            size="sm"
-            disabled={!selectedRepo || asking || !question.trim()}
-            aria-label="Send question"
-            className="mb-0.5 shrink-0"
-          >
-            Send
-          </Button>
-        </div>
-      </form>
+      {/* Single rounded composer with circular accent send button */}
+      {selectedRepo && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitQuestion();
+          }}
+          className="shrink-0 px-4 pt-2 pb-5"
+        >
+          <div className="mx-auto flex max-w-[720px] items-end gap-2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+            <label htmlFor={inputId} className="sr-only">
+              Ask a question about the selected repository
+            </label>
+            <textarea
+              id={inputId}
+              rows={1}
+              maxLength={1000}
+              placeholder={`Ask about ${selectedRepo.name}...`}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={handleKeyDown}
+              disabled={!selectedRepo || asking}
+              required
+              className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
+            />
+            {question.length >= 800 && (
+              <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
+                {question.length}/1000
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={!selectedRepo || asking || !question.trim()}
+              aria-label="Send question"
+              title="Send"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] transition-[background-color,opacity] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
+            </button>
+          </div>
+        </form>
+      )}
+
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Clear chat history?"
+        description="This permanently removes all messages in this repository chat."
+        confirmLabel="Clear chat"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={() => onClearChat?.()}
+      />
     </main>
   );
 }

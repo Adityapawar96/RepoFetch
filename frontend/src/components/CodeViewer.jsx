@@ -246,20 +246,20 @@ export default function CodeViewer({
 
   return (
     <aside
-      className="anim-snap-3 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
+      className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-code)] text-[var(--rf-text)]"
       aria-label="Cited source code"
     >
       {/* Code Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-4">
+        <div className="flex min-w-0 items-center gap-2">
           {chunk && citationNumber != null ? (
-            <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-2 font-mono text-xs font-semibold tabular-nums text-[var(--rf-on-cite)]">
+            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
               {citationNumber}
             </span>
           ) : (
             <FileCode2
-              className="h-4.5 w-4.5 shrink-0 text-[var(--rf-text-muted)]"
-              strokeWidth={1.8}
+              className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]"
+              strokeWidth={1.7}
               aria-hidden="true"
             />
           )}
@@ -272,7 +272,7 @@ export default function CodeViewer({
               {chunk.file_path}
             </span>
           ) : (
-            <span className="text-[14px] font-bold text-[var(--rf-text)]">
+            <span className="text-[14px] font-medium text-[var(--rf-text)]">
               Code viewer
             </span>
           )}
@@ -370,15 +370,14 @@ export default function CodeViewer({
         >
           {/* Symbol Strip */}
           {(chunk.symbol_name || chunk.chunk_type) && (
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface-elevated)] px-4 py-2 font-mono text-xs">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] px-4 py-1.5 font-mono text-[12px]">
               <div className="flex min-w-0 items-center gap-2 text-[var(--rf-text-muted)]">
-                <span className="shrink-0 text-[var(--rf-primary)]">λ</span>
                 <span className="truncate font-medium text-[var(--rf-text)]">
                   {chunk.chunk_type ? `${chunk.chunk_type}: ` : ""}
                   {chunk.symbol_name}
                 </span>
               </div>
-              <span className="shrink-0 rounded-full bg-[var(--rf-cite-bg)] px-2.5 py-0.5 font-semibold tabular-nums text-[var(--rf-cite)]">
+              <span className="shrink-0 rounded-[6px] bg-[var(--rf-cite-bg)] px-2 py-0.5 font-medium tabular-nums text-[var(--rf-text)]">
                 L{chunk.start_line}–L{chunk.end_line}
               </span>
             </div>

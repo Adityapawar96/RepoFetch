@@ -1,15 +1,47 @@
-import { useState } from "react";
-import { ChevronUp, LogOut } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { LogOut, Moon, MoreHorizontal, Sun } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 /**
- * Compact user menu shown inside mobile sidebar sheets (desktop uses TopBar account popover).
+ * Quiet user menu pinned to the bottom of the sidebar (both desktop and mobile).
+ * Holds theme toggle, daily usage quota, and confirmed sign-out.
  */
-export default function UserMenu({ user, usage, onSignOut }) {
+export default function UserMenu({
+  user,
+  usage,
+  onSignOut,
+  isDark = false,
+  onToggleTheme,
+  collapsed = false,
+}) {
   const [open, setOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
 
   if (!user) return null;
 
@@ -21,25 +53,37 @@ export default function UserMenu({ user, usage, onSignOut }) {
   const qLimit = usage?.questions_limit ?? 30;
 
   return (
-    <div className="relative shrink-0 border-t border-[var(--rf-hairline)]/60 p-2.5 lg:hidden">
+    <div
+      ref={rootRef}
+      className={cn(
+        "relative shrink-0 border-t border-[var(--rf-hairline)] p-2",
+        collapsed && "flex justify-center"
+      )}
+    >
       {open && (
-        <div className="rf-dialog-pop absolute right-2.5 bottom-full left-2.5 z-30 mb-2 space-y-3 rounded-[28px] bg-[var(--rf-surface-elevated)] p-5 shadow-[var(--rf-shadow-float)]">
+        <div
+          role="menu"
+          className={cn(
+            "rf-dialog-pop absolute bottom-full z-50 mb-2 w-64 space-y-3 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-4 text-[var(--rf-text)] shadow-[var(--rf-shadow-float)]",
+            collapsed ? "left-0" : "right-2 left-2 w-auto min-w-[232px]"
+          )}
+        >
           <div className="border-b border-[var(--rf-hairline)] pb-2.5">
-            <div className="truncate text-[14px] font-bold text-[var(--rf-text)]">
+            <div className="truncate text-[14px] font-semibold text-[var(--rf-text)]">
               {displayName}
             </div>
             {user.email && (
-              <div className="truncate text-xs text-[var(--rf-text-muted)]">
+              <div className="mt-0.5 truncate text-[12px] text-[var(--rf-text-muted)]">
                 {user.email}
               </div>
             )}
           </div>
 
-          <div className="space-y-2.5 text-xs">
+          <div className="space-y-2.5 text-[12px]">
             <div>
               <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
                 <span>Repos today</span>
-                <span className="font-semibold tabular-nums text-[var(--rf-text)]">
+                <span className="font-medium tabular-nums text-[var(--rf-text)]">
                   {reposUsed}/{reposLimit}
                 </span>
               </div>
@@ -48,7 +92,7 @@ export default function UserMenu({ user, usage, onSignOut }) {
             <div>
               <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
                 <span>Questions today</span>
-                <span className="font-semibold tabular-nums text-[var(--rf-text)]">
+                <span className="font-medium tabular-nums text-[var(--rf-text)]">
                   {qUsed}/{qLimit}
                 </span>
               </div>
@@ -56,46 +100,70 @@ export default function UserMenu({ user, usage, onSignOut }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              setConfirmSignOut(true);
-            }}
-            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--rf-danger-bg)] text-[13px] font-semibold text-[var(--rf-danger-text)] transition-opacity hover:opacity-90"
-          >
-            <LogOut className="h-4 w-4" strokeWidth={1.9} />
-            <span>Sign out</span>
-          </button>
+          <div className="space-y-1 border-t border-[var(--rf-hairline)] pt-2">
+            {onToggleTheme && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => onToggleTheme()}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] lg:min-h-9"
+              >
+                <span className="flex items-center gap-2">
+                  {isDark ? (
+                    <Sun className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+                  ) : (
+                    <Moon className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+                  )}
+                  <span>{isDark ? "Light theme" : "Dark theme"}</span>
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setConfirmSignOut(true);
+              }}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] transition-colors hover:bg-[var(--rf-danger-bg)] lg:min-h-9"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.8} />
+              <span>Sign out</span>
+            </button>
+          </div>
         </div>
       )}
 
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
+        title={`${displayName} menu`}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2.5 rounded-full px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--rf-surface-hover)]"
+        className={cn(
+          "flex cursor-pointer items-center rounded-[8px] text-left transition-colors hover:bg-[var(--rf-surface-hover)]",
+          collapsed
+            ? "h-10 w-10 justify-center"
+            : "min-h-11 w-full justify-between gap-2.5 px-2 py-1.5 lg:min-h-10"
+        )}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--rf-primary)] text-xs font-bold text-[var(--rf-on-primary)]">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--rf-selected)] text-[12px] font-semibold text-[var(--rf-text)]"
+          >
             {initial}
           </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold text-[var(--rf-text)]">
+          {!collapsed && (
+            <span className="truncate text-[14px] font-medium text-[var(--rf-text)]">
               {displayName}
             </span>
-            <span className="block truncate text-xs tabular-nums text-[var(--rf-text-muted)]">
-              {qUsed}/{qLimit} Q · {reposUsed}/{reposLimit} repos
-            </span>
-          </span>
-        </span>
-        <ChevronUp
-          className={cn(
-            "h-4 w-4 shrink-0 text-[var(--rf-text-muted)] transition-transform duration-150",
-            !open && "rotate-180"
           )}
-          strokeWidth={1.9}
-        />
+        </span>
+        {!collapsed && (
+          <MoreHorizontal className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.8} aria-hidden="true" />
+        )}
       </button>
 
       <ConfirmDialog

@@ -195,21 +195,21 @@ export default function DocumentViewer({
 
   return (
     <aside
-      className="anim-snap-3 @container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
+      className="@container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)] text-[var(--rf-text)]"
       aria-label="Document page viewer"
     >
       {/* Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-4">
+        <div className="flex min-w-0 items-center gap-2">
           {page && citationNumber != null ? (
-            <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-2 font-mono text-xs font-semibold tabular-nums text-[var(--rf-on-cite)]">
+            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
               {citationNumber}
             </span>
           ) : (
-            <FileText className="h-4.5 w-4.5 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+            <FileText className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.7} />
           )}
           <span
-            className="truncate text-[14px] font-bold text-[var(--rf-text)]"
+            className="truncate text-[14px] font-medium text-[var(--rf-text)]"
             title={page ? `${page.filename} — Page ${page.page_number}` : "Document viewer"}
           >
             {page ? page.filename : "Document viewer"}
@@ -259,14 +259,14 @@ export default function DocumentViewer({
 
       {/* Sub-toolbar: Method badge, View mode switcher, Zoom */}
       {page && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface-elevated)]/70 px-3 py-2 text-xs">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-3 py-2 text-[12px]">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[var(--rf-cite-bg)] px-2.5 py-0.5 font-semibold text-[var(--rf-cite)]">
+            <span className="rounded-[6px] bg-[var(--rf-cite-bg)] px-2 py-0.5 font-medium text-[var(--rf-cite)]">
               Page {page.page_number}
             </span>
             <span
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-semibold",
+                "rounded-[6px] px-2 py-0.5 font-medium",
                 page.method === "ocr"
                   ? "bg-[var(--rf-warning-bg)] text-[var(--rf-warning-text)]"
                   : "bg-[var(--rf-success-bg)] text-[var(--rf-success-text)]"
@@ -287,9 +287,9 @@ export default function DocumentViewer({
                 type="button"
                 onClick={() => setViewMode(m.id)}
                 className={cn(
-                  "min-h-11 cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0",
+                  "min-h-11 cursor-pointer rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors lg:min-h-7",
                   viewMode === m.id
-                    ? "bg-[var(--rf-selected)] font-semibold text-[var(--rf-on-selected)]"
+                    ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
                     : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
                 )}
               >

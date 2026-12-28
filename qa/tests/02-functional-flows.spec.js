@@ -56,14 +56,14 @@ test.describe("Functional flows (all 8 areas)", () => {
     await page.locator('input[type="email"]').fill("qa-tester@example.com");
     await page.locator('input[type="password"]').fill("good-password-123");
     await page.locator('button[type="submit"]').click();
-    await expect(page.getByText("Start a new chat")).toBeVisible();
+    await expect(page.getByText(/Select a repository|Add a public GitHub repo/i)).toBeVisible();
 
     // Sign out cancel then confirm
     await page.getByRole("button", { name: "QA Tester" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByRole("dialog", { name: /Sign out of RepoFetch\?/i })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByText("Start a new chat")).toBeVisible();
+    await expect(page.getByText(/Select a repository|Add a public GitHub repo/i)).toBeVisible();
 
     // Confirm sign out
     await page.getByRole("button", { name: "QA Tester" }).click();
@@ -82,10 +82,12 @@ test.describe("Functional flows (all 8 areas)", () => {
       handlers: {
         custom: async (route, method, pathname, req, st, cors) => {
           if (expire && pathname === "/repos") {
-            return route.fulfill({ status: 401, headers: cors, json: { detail: "Session expired." } });
+            await route.fulfill({ status: 401, headers: cors, json: { detail: "Session expired." } });
+            return true;
           }
           if (expire && pathname.endsWith("/token")) {
-            return route.fulfill({ status: 401, headers: cors, json: { error: "expired" } });
+            await route.fulfill({ status: 401, headers: cors, json: { error: "expired" } });
+            return true;
           }
           return false;
         },
@@ -93,7 +95,7 @@ test.describe("Functional flows (all 8 areas)", () => {
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await expect(page.getByText("Start a new chat")).toBeVisible();
+    await expect(page.locator('button[title="qa-org/demo-python-app"]')).toBeVisible();
     expire = true;
     state.signedIn = false;
     await page.locator('button[title="qa-org/demo-python-app"]').click();
@@ -200,8 +202,10 @@ test.describe("Functional flows (all 8 areas)", () => {
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
+    // Open inline URL field via "New repo" button
+    await page.locator('button[data-index-repo-btn="true"]').click();
     const urlInput = page.getByLabel("Public GitHub repository URL");
-    const submitBtn = page.locator('button[data-index-repo-btn="true"]');
+    const submitBtn = page.getByRole("button", { name: "Add", exact: true });
 
     // Fixed M-6: bare github.com/owner/repo is accepted & normalized to https://
     await urlInput.fill("github.com/owner/repo");
@@ -234,22 +238,25 @@ test.describe("Functional flows (all 8 areas)", () => {
     await submitBtn.click();
     await expect(page.getByText(/shared cache/i)).toBeVisible();
     await page.waitForTimeout(300);
-    // Fixed B-1: duplicate repo resets ingesting -> input stays enabled!
-    const stuckIndexingAfterReuse = await urlInput.isDisabled();
+    // Fixed B-1: duplicate repo resets ingesting -> New repo button stays enabled!
+    const stuckIndexingAfterReuse = await page.locator('button[data-index-repo-btn="true"]').isDisabled();
     expect(stuckIndexingAfterReuse).toBe(false);
-    await page.screenshot({ path: saveShotPath("bug-blocker-reused-repo-stuck-indexing") });
+    await page.screenshot({ path: saveShotPath("minimal-reused-repo-ok") });
     logCase({ flow: "add-repo-reused-stuck-bug", browser, stuckIndexingAfterReuse });
 
     // Double-click submit on slow valid repo -> only 1 ingest call
     ingestCount = 0;
+    await page.locator('button[data-index-repo-btn="true"]').click();
     await urlInput.fill("https://github.com/qa-org/slow-valid");
-    await Promise.all([submitBtn.click(), submitBtn.click({ force: true })]);
+    await submitBtn.click();
+    await submitBtn.click({ force: true, timeout: 500 }).catch(() => {});
     await expect(page.getByText(/Ready: slow-valid/i)).toBeVisible();
     logCase({ flow: "add-repo-double-click", browser, ingestCount });
     expect(ingestCount).toBe(1);
 
     // 5-repo limit -> 429
     state.usage.repos_added = 5;
+    await page.locator('button[data-index-repo-btn="true"]').click();
     await urlInput.fill("https://github.com/qa-org/sixth-repo");
     await submitBtn.click();
     await expect(page.getByRole("alert").first()).toContainText(/Daily repo limit reached/i);
@@ -310,14 +317,14 @@ test.describe("Functional flows (all 8 areas)", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
-    // Resumes polling automatically on refresh mid-job!
+    // Resumes polling automatically on refresh mid-job (progress shown as %!)
     await expect(page.getByText(/Cooling down \(2[0-5]s\)/)).toBeVisible();
-    await expect(page.getByText("120/400").first()).toBeVisible();
+    await expect(page.getByText("30%").first()).toBeVisible();
     await page.screenshot({ path: saveShotPath("flow-indexing-cooldown-chromium") });
 
     // Stop button
     await page.getByRole("button", { name: "Stop indexing" }).first().click();
-    await expect(page.getByText(/Stopped at 120\/400/i)).toBeVisible();
+    await expect(page.getByText(/Stopped/i).first()).toBeVisible();
 
     // Daily limit state via reload
     phase = "daily_limit";
@@ -333,14 +340,16 @@ test.describe("Functional flows (all 8 areas)", () => {
     await page.reload();
     await expect(page.getByRole("alert").first()).toContainText(/Network timeout during embedding/i);
 
-    // Re-index confirmation dialog (cancel then confirm)
+    // Re-index confirmation dialog (via "..." row menu!)
     phase = "ready";
     state.repos[0].index_status = "stopped";
     await page.reload();
-    await page.getByRole("button", { name: /Re-index indexing-job-repo/i }).click();
+    await page.getByRole("button", { name: /More actions for indexing-job-repo/i }).click();
+    await page.getByRole("menuitem", { name: "Re-index" }).click();
     await expect(page.getByRole("dialog", { name: /Re-index indexing-job-repo\?/i })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
-    await page.getByRole("button", { name: /Re-index indexing-job-repo/i }).click();
+    await page.getByRole("button", { name: /More actions for indexing-job-repo/i }).click();
+    await page.getByRole("menuitem", { name: "Re-index" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Re-index" }).click();
     await expect(page.getByText(/Re-indexed indexing-job-repo/i)).toBeVisible();
     logCase({ flow: "indexing-lifecycle", browser, status: "Pass" });
@@ -406,14 +415,16 @@ test.describe("Functional flows (all 8 areas)", () => {
       await page.screenshot({ path: saveShotPath("flow-repo-chat-limit-chromium") });
     }
 
-    // Clear history cancel then confirm
-    await page.getByRole("button", { name: "Clear chat history" }).click();
-    await expect(page.getByRole("alertdialog")).toBeVisible();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+    // Clear history cancel then confirm (via "..." Chat options menu -> ConfirmDialog!)
+    await page.getByRole("button", { name: "Chat options" }).click();
+    await page.getByRole("menuitem", { name: "Clear chat" }).click();
+    await expect(page.getByRole("dialog", { name: /Clear chat history\?/i })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByText(/Requests are authenticated/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear chat history" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Clear chat" }).click();
-    await expect(page.getByText(/query demo-python-app/i)).toBeVisible();
+    await page.getByRole("button", { name: "Chat options" }).click();
+    await page.getByRole("menuitem", { name: "Clear chat" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Clear chat" }).click();
+    await expect(page.getByText(/Ask about demo-python-app/i)).toBeVisible();
     logCase({ flow: "repo-chat", browser, status: "Pass" });
   });
 
@@ -472,16 +483,16 @@ test.describe("Functional flows (all 8 areas)", () => {
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await page.getByRole("navigation", { name: /Workspace sections/i }).getByRole("button", { name: /Documents/i }).click();
+    await page.getByRole("tab", { name: "Documents" }).click();
     await expect(page.getByText("Typed_Guide.pdf").first()).toBeVisible();
 
     // Select one, all, none
     await page.getByLabel("Select Typed_Guide.pdf for questions").check();
-    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(page.getByText("1 selected").first()).toBeVisible();
     await page.getByRole("button", { name: "All", exact: true }).click();
-    await expect(page.getByText("2 selected")).toBeVisible();
+    await expect(page.getByText("2 selected").first()).toBeVisible();
     await page.getByRole("button", { name: "None", exact: true }).click();
-    await expect(page.getByText("All 2 docs")).toBeVisible();
+    await expect(page.getByText("All 2").first()).toBeVisible();
 
     // Upload fake/oversize/over-page warning handling
     await page.locator('input[type="file"]').setInputFiles({
@@ -493,8 +504,8 @@ test.describe("Functional flows (all 8 areas)", () => {
     await expect(page.getByText(/Exceeds 10 MB limit/i)).toBeVisible();
     await expect(page.getByText(/Exceeds 100 page limit/i)).toBeVisible();
 
-    // Retry failed doc
-    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    // Retry failed doc (icon button with aria-label)
+    await page.getByRole("button", { name: /Retry Failed_Scan\.pdf/i }).click();
     await expect(page.getByText("Failed_Scan.pdf").first()).toBeVisible();
 
     // Viewer: open Marathi citation [1] -> verify [unclear], OCR badge, Devanagari text

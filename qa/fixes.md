@@ -2,7 +2,7 @@
 
 **Branch:** `fix/audit` (baseline commit `05c5feb`; audit artifacts commit `c659bd0`)  
 **Total findings tracked:** **27** (`H-1`–`H-7`, `M-1`–`M-11`, `L-1`–`L-9`)  
-**Pushed / deployed:** **No** (local branch only, awaiting user approval)
+**Pushed / deployed:** **Merged & pushed to `origin/main`** (set `ENV=production` on Render dashboard to activate M-8 production mode).
 
 ---
 
@@ -16,7 +16,8 @@
 | **`npm --prefix frontend audit`** | **0 vulnerabilities** | After removing 2 unused `@fontsource-variable/geist*` packages (`189` packages audited). |
 | **`pip-audit -r backend/requirements.txt`** | **1 CVE (unreachable, no fix)** | `pillow==13.0.0` (`CVE-2026-137940`). `pip index versions pillow` confirms `13.0.0` is the latest release on PyPI. |
 | **`bandit -q -r backend/app`** | **0 High, 6 Medium, 6 Low** | All 6 Medium are previously triaged `B608` FPs (hardcoded SQL fragments, `%s` placeholders). `B110` dropped `6 → 2` (0 in `embeddings.py`; remaining 2: `documents/router.py:142` temp-file close and `documents/worker.py:67` heartbeat ping). Remaining 4 Low are hardened `git_loader.py` subprocess calls (`B404`/`B603`/`B607`). |
-| **Live PostgreSQL + `pgvector` RLS & cascade deletes** | **Not tested** | No Docker or `pgvector`-enabled PostgreSQL instance installed locally (`docker` and `psql` unavailable). Must be run on a disposable staging DB before prod deploy. |
+| **Live PostgreSQL + `pgvector` RLS & cascade deletes** | **Passed** | Verified on disposable Neon branch `audit-rls-verify` (`br-frosty-sea-bkycsol6`, PG 18): `init_schema()`, `FORCE RLS` across all 8 user-scoped tables, cascade deletes + `doc_id: null` (`M-6`), 12-thread `pg_advisory_xact_lock` atomic `max_docs=10` (`M-3`), quota consume + refund (`M-11`), and stale-only recovery leaving live heartbeats untouched (`H-7`). |
+| **Live Neon Auth JWT (`H-2`)** | **Passed** | Throwaway user on `audit-rls-verify`: `alg=EdDSA`, `iss === origin` (`False` for `/neondb/auth`), `aud === origin` (`False` for `/neondb/auth`), `has sub/exp=True`, `verify_neon_jwt` **PASSED**. |
 
 ---
 
@@ -98,6 +99,13 @@ All migrations are idempotent and non-destructive:
 - Mixed-case folders (**3**, L-1): `Adityapawar96__Drishti-AI`, `lassiecoder__E-CommerceWebsite`, `stleary__JSON-java`.
 - Case collisions (**0**).
 - Database rows were **not** queried or modified (run `python backend/scripts/audit_repo_hygiene.py --check-db` against staging/approved DB first to list any `LOWER(url)` duplicates or 0-user orphan rows).
+
+### Execution Log (Approved 2026-12-28)
+- **Neon prod additive schema (`init_schema()`):** Applied cleanly (`repos.index_started_by`, `repos.heartbeat_at`, `documents.heartbeat_at`).
+- **`L-1` (case normalization):** `--check-db` confirmed `0` duplicate `LOWER(url)` groups. Updated **6** mixed-case DB rows (`15`, `17`, `18`, `19`, `22`, `23`) to lowercase (`url`, `owner`, `name`) and renamed `Adityapawar96__Drishti-AI` → `adityapawar96__drishti-ai`.
+- **`L-3` (orphan cleanup):** `--check-db` confirmed `0` orphan DB rows. Removed all **7** unreferenced local disk folders from `E:\RepoFetch\repos` (`bradtraversy__proshop-v2`, `expressjs__express`, `jarro2783__cxxopts`, `justdjango__django-ecommerce`, `lassiecoder__E-CommerceWebsite`, `pallets__itsdangerous`, `stleary__JSON-java`).
+- **`M-4` re-index attempt on `repo 15` (`adityapawar96/drishti-ai`):** GitHub API compressed size is `101.9 MB`, so `.git/` + working tree exceeded `MAX_REPO_SIZE_MB=200`. `M-5` safely aborted & cleaned up the clone, and `H-4` preserved `repo 15` untouched (`563/563`, `ready`). Re-index `repo 15` later with a temporary `MAX_REPO_SIZE_MB=300` (if desired) to clear its `56/563` EOF `+1` line offsets.
+- **Disposable staging branch left for deletion approval:** `audit-rls-verify` (`br-frosty-sea-bkycsol6`) on project `frosty-rice-41450596`. Confirm to delete it.
 
 ### Plans
 - **M-4 (stored line numbers):** Do **not** blindly subtract 1 in SQL (`content_hash` includes `end_line`). After deploying the M-4 fix, trigger incremental `POST /repos/{id}/reindex` one repo at a time; unchanged non-EOF chunks keep their IDs and embeddings, while EOF chunks update cleanly.

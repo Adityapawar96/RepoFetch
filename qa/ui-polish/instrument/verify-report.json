@@ -1,0 +1,23 @@
+{
+  "consoleErrors": [],
+  "cspErrors": [],
+  "gutterTrackOnNewFile": true,
+  "gutterTrackOnSameFile": true,
+  "overflow390LongPath": {
+    "chatOverflow": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "viewerOverflow": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    }
+  },
+  "reducedMotionVerified": true,
+  "metrics": {
+    "cls": 0.013750582990397804,
+    "maxEvent": 40,
+    "loafCount": 1,
+    "maxLoaf": 52
+  }
+}

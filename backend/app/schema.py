@@ -612,6 +612,75 @@ def unlink_user_repo(user_id: str, repo_id: int) -> bool:
             return cur.fetchone() is not None
 
 
+def cleanup_orphan_repos(*, dry_run: bool = True) -> dict:
+    """Inspect (or, only with `dry_run=False`, remove) repos with zero `user_repos` links.
+
+    Always defaults to `dry_run=True` so no shared repo row, chunk, or clone folder is
+    deleted without explicit operator approval.
+    """
+    import shutil
+
+    with get_direct_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT r.id, r.url, r.owner, r.name, r.chunk_count
+                FROM repos r
+                LEFT JOIN user_repos ur ON ur.repo_id = r.id
+                WHERE ur.repo_id IS NULL
+                ORDER BY r.id;
+                """
+            )
+            orphan_rows = cur.fetchall()
+
+            orphans = [
+                {
+                    "repo_id": r[0],
+                    "url": r[1],
+                    "owner": r[2],
+                    "name": r[3],
+                    "chunk_count": r[4],
+                }
+                for r in orphan_rows
+            ]
+
+            disk_candidates: list[str] = []
+            resolved_root = REPOS_DIR.resolve()
+            for item in orphans:
+                candidate = (REPOS_DIR / f"{item['owner']}__{item['name']}").resolve()
+                if candidate != resolved_root and candidate.is_relative_to(resolved_root) and candidate.exists():
+                    disk_candidates.append(str(candidate))
+
+            deleted_ids: list[int] = []
+            deleted_dirs: list[str] = []
+            if not dry_run and orphans:
+                orphan_ids = [item["repo_id"] for item in orphans]
+                cur.execute(
+                    """
+                    DELETE FROM repos r
+                    WHERE r.id = ANY(%s)
+                      AND NOT EXISTS (SELECT 1 FROM user_repos ur WHERE ur.repo_id = r.id)
+                    RETURNING r.id;
+                    """,
+                    (orphan_ids,),
+                )
+                deleted_ids = [row[0] for row in cur.fetchall()]
+                conn.commit()
+                for dir_path in disk_candidates:
+                    target = Path(dir_path).resolve()
+                    if target != resolved_root and target.is_relative_to(resolved_root) and target.exists():
+                        shutil.rmtree(target)
+                        deleted_dirs.append(dir_path)
+
+    return {
+        "dry_run": dry_run,
+        "orphan_repos": orphans,
+        "disk_candidates": disk_candidates,
+        "deleted_repo_ids": deleted_ids,
+        "deleted_dirs": deleted_dirs,
+    }
+
+
 def list_user_repos(user_id: str) -> list[dict]:
     """Return ONLY repositories linked to the authenticated user (RLS-enforced)."""
     with get_user_connection(user_id) as conn:

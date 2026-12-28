@@ -284,3 +284,30 @@ def test_user_a_quota_isolated_from_user_b(api):
     assert client.post("/repos/ingest", json={"url": "https://github.com/alice/r5"}, headers=ha).status_code == 429
     # User B still has full quota
     assert client.post("/repos/ingest", json={"url": "https://github.com/bob/r0"}, headers=hb).status_code == 200
+
+
+def test_orphan_repo_cleanup_defaults_to_dry_run(tmp_path):
+    """L-3: cleanup helper defaults to dry_run=True and only deletes orphans when explicitly approved."""
+    from unittest.mock import MagicMock, patch
+    from app import schema as repo_schema
+
+    orphan_dir = tmp_path / "ghost__repo"
+    orphan_dir.mkdir()
+    (orphan_dir / "README.md").write_text("hi", encoding="utf-8")
+
+    cur = MagicMock()
+    cur.fetchall.return_value = [(99, "https://github.com/ghost/repo", "ghost", "repo", 5)]
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.cursor.return_value.__enter__.return_value = cur
+
+    with (
+        patch.object(repo_schema, "REPOS_DIR", tmp_path),
+        patch.object(repo_schema, "get_direct_connection", return_value=conn),
+    ):
+        plan = repo_schema.cleanup_orphan_repos()
+
+    assert plan["dry_run"] is True
+    assert len(plan["orphan_repos"]) == 1
+    assert orphan_dir.exists()  # Untouched on dry run!
+    assert all("DELETE FROM repos" not in str(c.args[0]) for c in cur.execute.call_args_list)

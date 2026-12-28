@@ -230,6 +230,8 @@ def get_me(user: AuthUser = Depends(get_current_user)) -> dict:
             "repos_limit": get_max_repos_per_day(),
             "questions_asked": usage["questions_asked"],
             "questions_limit": get_max_questions_per_day(),
+            "embeds_run": usage.get("embeds_run", 0),
+            "embeds_limit": get_max_embeds_per_day(),
         },
     }
 

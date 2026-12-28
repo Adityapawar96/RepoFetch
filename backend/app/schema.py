@@ -703,12 +703,12 @@ def list_user_repos(user_id: str) -> list[dict]:
 
 
 def get_daily_usage(user_id: str) -> dict:
-    """Return today's repo and question counts for a user (RLS-scoped)."""
+    """Return today's repo, question, and embed counts for a user (RLS-scoped)."""
     with get_user_connection(user_id) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT repos_added, questions_asked
+                SELECT repos_added, questions_asked, embeds_run
                 FROM daily_usage
                 WHERE user_id = %s AND usage_date = CURRENT_DATE;
                 """,
@@ -718,6 +718,7 @@ def get_daily_usage(user_id: str) -> dict:
     return {
         "repos_added": row[0] if row else 0,
         "questions_asked": row[1] if row else 0,
+        "embeds_run": row[2] if row and len(row) > 2 else 0,
     }
 
 

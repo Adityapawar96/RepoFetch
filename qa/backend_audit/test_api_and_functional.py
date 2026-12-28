@@ -25,10 +25,11 @@ def test_full_repo_lifecycle_and_validation(api):
     client, store, _keys, headers = api
     ha = headers(USER_A)
 
-    # /me
+    # /me (L-4: includes embeds_run and embeds_limit)
     me = client.get("/me", headers=ha)
     assert me.status_code == 200
-    assert "embeds_run" not in me.json()["usage"]  # Minor gap: embeds_run not exposed
+    assert me.json()["usage"]["embeds_run"] == 0
+    assert me.json()["usage"]["embeds_limit"] >= 1
 
     # Ingest invalid URL -> 400
     assert client.post("/repos/ingest", json={"url": "https://gitlab.com/a/b"}, headers=ha).status_code == 400

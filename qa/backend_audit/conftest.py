@@ -486,7 +486,7 @@ def api(keys: KeyBundle, store: MemoryStore):
         patch.object(main_mod, "recover_stale_repo_jobs", return_value=0),
         patch.object(main_mod, "recover_stale_document_jobs", return_value=0),
         patch.object(main_mod, "check_database", lambda: (store._maybe_fail(), {"status": "ok", "postgres_version": "PostgreSQL 17.2", "pgvector_version": "0.8.0"})[1]),
-        patch.object(main_mod, "get_daily_usage", lambda uid: (store._maybe_fail(), {"repos_added": _u(uid)["repos_added"], "questions_asked": _u(uid)["questions_asked"]})[1]),
+        patch.object(main_mod, "get_daily_usage", lambda uid: (store._maybe_fail(), {"repos_added": _u(uid)["repos_added"], "questions_asked": _u(uid)["questions_asked"], "embeds_run": _u(uid)["embeds_run"]})[1]),
         patch.object(main_mod, "list_user_repos", lambda uid: (store._maybe_fail(), [copy.deepcopy(store.repos[r]) for r in store.user_repos.get(uid, set()) if r in store.repos])[1]),
         patch.object(main_mod, "get_repo_by_url", lambda url: (store._maybe_fail(), copy.deepcopy(store.repos[store.repo_by_url[url]]) if url in store.repo_by_url else None)[1]),
         patch.object(main_mod, "get_repo_by_id", lambda rid: (store._maybe_fail(), copy.deepcopy(store.repos.get(rid)))[1]),

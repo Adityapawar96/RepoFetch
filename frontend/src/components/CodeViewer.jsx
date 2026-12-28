@@ -10,6 +10,7 @@ import GitHubMark from "@/components/GitHubMark";
 import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeGitHubUrl } from "@/lib/safeUrl";
 import { cn } from "@/lib/utils";
 
 const LANG_LOADERS = {
@@ -239,9 +240,10 @@ export default function CodeViewer({
   }
 
   const rawLines = displayContent ? displayContent.split("\n") : [];
+  const safeBaseRepoUrl = safeGitHubUrl(repoUrl);
   const githubLineUrl =
-    chunk && repoUrl
-      ? `${repoUrl}/blob/HEAD/${chunk.file_path}#L${chunk.start_line}-L${chunk.end_line}`
+    chunk && safeBaseRepoUrl
+      ? safeGitHubUrl(`${safeBaseRepoUrl.replace(/\/+$/, "")}/blob/HEAD/${chunk.file_path}#L${chunk.start_line}-L${chunk.end_line}`)
       : null;
 
   return (
@@ -283,7 +285,7 @@ export default function CodeViewer({
             <a
               href={githubLineUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               title="View on GitHub"
               aria-label="Open cited lines on GitHub"
               className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"

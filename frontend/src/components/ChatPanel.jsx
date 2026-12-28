@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCitationTokens } from "@/lib/citations";
+import { safeGitHubUrl } from "@/lib/safeUrl";
 import { useBackToClose } from "@/lib/useBackToClose";
 import { cn } from "@/lib/utils";
 
@@ -574,11 +575,11 @@ export default function ChatPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {selectedRepo && (
+          {selectedRepo && safeGitHubUrl(selectedRepo.url) && (
             <a
-              href={selectedRepo.url}
+              href={safeGitHubUrl(selectedRepo.url)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               aria-label="Open repository on GitHub"
               title={`Open ${selectedRepo.owner}/${selectedRepo.name} on GitHub`}
               className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"

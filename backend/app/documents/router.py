@@ -22,6 +22,7 @@ from app.config import (
     get_max_embeds_per_day,
     get_max_questions_per_day,
     get_stale_job_minutes,
+    public_error_detail,
 )
 from app.documents.extractor import render_single_pdf_page_png, render_text_preview_png
 from app.documents.rag import answer_document_question
@@ -309,7 +310,10 @@ def ask_documents(
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, consumed_units)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(str(exc), "Document answer failed due to a server error."),
+        ) from exc
     except Exception as exc:
         if not refunded:
             refunded = True
@@ -317,13 +321,19 @@ def ask_documents(
         save_document_chat_message(
             user.user_id,
             role="assistant",
-            text=f"Document answer failed ({type(exc).__name__}).",
+            text=public_error_detail(
+                f"Document answer failed ({type(exc).__name__}).",
+                "Document answer failed. Please retry.",
+            ),
             doc_ids=target_ids,
             is_error=True,
         )
         raise HTTPException(
             status_code=502,
-            detail=f"Document answer failed ({type(exc).__name__}).",
+            detail=public_error_detail(
+                f"Document answer failed ({type(exc).__name__}).",
+                "Document answer failed. Please retry.",
+            ),
         ) from exc
 
 

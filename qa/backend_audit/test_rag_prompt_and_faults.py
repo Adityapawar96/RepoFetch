@@ -284,19 +284,34 @@ def test_cors_rejects_unlisted_origin(api):
     assert r.headers.get("access-control-allow-origin") is None
 
 
-def test_health_db_runtime_error_and_ask_runtime_error_leak_detail(api):
-    """Documents finding: main.py returns str(exc) directly on RuntimeError."""
+def test_prod_hides_runtime_error_details_and_disables_docs(api, monkeypatch):
+    """M-8: In ENV=prod, RuntimeError handlers return generic messages and /docs, /redoc, /openapi.json are off."""
+    from fastapi.testclient import TestClient
+
     client, store, _keys, headers = api
     repo, _ = store.seed_repo(USER_A["sub"], "https://github.com/acme/leak", owner="acme", name="leak")
+    monkeypatch.setenv("ENV", "production")
+
     with patch.object(main_mod, "check_database", side_effect=RuntimeError("DATABASE_URL is missing. Add it to .env.local")):
         r = client.get("/health/db")
         assert r.status_code == 500
-        assert "DATABASE_URL" in r.json()["detail"]
+        assert "DATABASE_URL" not in r.json()["detail"]
 
     with patch.object(main_mod, "answer_question", side_effect=RuntimeError("GEMINI_API_KEY is missing.")):
         r2 = client.post(f"/repos/{repo['repo_id']}/ask", json={"question": "hi"}, headers=headers(USER_A))
         assert r2.status_code == 500
-        assert "GEMINI_API_KEY" in r2.json()["detail"]
+        assert "GEMINI_API_KEY" not in r2.json()["detail"]
+
+    prod_app = main_mod.create_app()
+    with (
+        patch.object(main_mod, "init_schema"),
+        patch.object(main_mod, "recover_stale_repo_jobs", return_value=0),
+        patch.object(main_mod, "recover_stale_document_jobs", return_value=0),
+    ):
+        with TestClient(prod_app) as prod_client:
+            assert prod_client.get("/docs").status_code == 404
+            assert prod_client.get("/redoc").status_code == 404
+            assert prod_client.get("/openapi.json").status_code == 404
 
 
 def test_citation_extractor_regex_timing_no_catastrophic_redos():

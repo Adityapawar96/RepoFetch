@@ -15,9 +15,10 @@ def test_health_and_db_endpoints(api):
 
     r2 = client.get("/health/db")
     assert r2.status_code == 200
-    # Finding: public endpoint discloses PostgreSQL & pgvector versions
-    assert "postgres_version" in r2.json()
-    assert "pgvector_version" in r2.json()
+    # M-8: public /health/db must not disclose PostgreSQL or pgvector versions
+    assert r2.json() == {"status": "ok"}
+    assert "postgres_version" not in r2.json()
+    assert "pgvector_version" not in r2.json()
 
 
 def test_full_repo_lifecycle_and_validation(api):

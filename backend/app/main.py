@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,8 @@ from app.config import (
     get_max_questions_per_day,
     get_max_repos_per_day,
     get_stale_job_minutes,
+    is_production,
+    public_error_detail,
 )
 from app.db import check_database
 from app.documents.router import router as documents_router
@@ -66,44 +68,53 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(
-    title="RepoFetch API",
-    description="Multi-user grounded Q&A over GitHub repositories with exact file and line citations.",
-    version="1.0.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=get_allowed_origins(),
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
-)
+api_router = APIRouter()
 
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    """Attach baseline HTTP security headers to every API response (CSP in Report-Only trial)."""
-    response = await call_next(request)
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.headers.setdefault(
-        "Content-Security-Policy-Report-Only",
-        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+def create_app() -> FastAPI:
+    """Create the FastAPI app (disabling OpenAPI/docs routes in production)."""
+    prod = is_production()
+    application = FastAPI(
+        title="RepoFetch API",
+        description="Multi-user grounded Q&A over GitHub repositories with exact file and line citations.",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None if prod else "/docs",
+        redoc_url=None if prod else "/redoc",
+        openapi_url=None if prod else "/openapi.json",
     )
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    if proto == "https":
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_allowed_origins(),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
+
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        """Attach baseline HTTP security headers to every API response (CSP in Report-Only trial)."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         response.headers.setdefault(
-            "Strict-Transport-Security",
-            "max-age=31536000; includeSubDomains",
+            "Content-Security-Policy-Report-Only",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
         )
-    return response
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        if proto == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
 
-
-app.include_router(documents_router)
+    application.include_router(api_router)
+    application.include_router(documents_router)
+    return application
 
 
 class _SlidingWindowRateLimiter:
@@ -179,27 +190,34 @@ def _require_user_repo(user: AuthUser, repo_id: int) -> dict:
     return repo
 
 
-@app.get("/health")
+@api_router.get("/health")
 def health() -> dict[str, str]:
     """Simple public liveness check."""
     return {"status": "ok", "auth": "neon_auth_jwt"}
 
 
-@app.get("/health/db")
+@api_router.get("/health/db")
 def health_db() -> dict[str, str]:
-    """Verify Neon PostgreSQL connectivity and pgvector."""
+    """Verify Neon PostgreSQL connectivity without disclosing database/extension versions."""
     try:
-        return check_database()
+        check_database()
+        return {"status": "ok"}
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(str(exc), "Database configuration error."),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Database check failed ({type(exc).__name__}). Check your terminal logs and .env.local.",
+            detail=public_error_detail(
+                f"Database check failed ({type(exc).__name__}). Check your terminal logs and .env.local.",
+                "Database check failed.",
+            ),
         ) from exc
 
 
-@app.get("/me")
+@api_router.get("/me")
 def get_me(user: AuthUser = Depends(get_current_user)) -> dict:
     """Return the authenticated user's profile and today's Gemini quota usage."""
     usage = get_daily_usage(user.user_id)
@@ -216,7 +234,7 @@ def get_me(user: AuthUser = Depends(get_current_user)) -> dict:
     }
 
 
-@app.get("/repos")
+@api_router.get("/repos")
 def get_repos(user: AuthUser = Depends(get_current_user)) -> list[dict]:
     """List only repositories belonging to the logged-in user."""
     try:
@@ -224,11 +242,11 @@ def get_repos(user: AuthUser = Depends(get_current_user)) -> list[dict]:
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Could not list repos ({type(exc).__name__}).",
+            detail=public_error_detail(f"Could not list repos ({type(exc).__name__}).", "Could not list repositories."),
         ) from exc
 
 
-@app.post("/repos/ingest")
+@api_router.post("/repos/ingest")
 def ingest_repo(
     payload: IngestRequest,
     user: AuthUser = Depends(get_current_user),
@@ -274,15 +292,21 @@ def ingest_repo(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=502,
+            detail=public_error_detail(str(exc), "Could not clone repository. Please verify it is public and retry."),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Ingestion failed ({type(exc).__name__}). Check your terminal logs.",
+            detail=public_error_detail(
+                f"Ingestion failed ({type(exc).__name__}). Check your terminal logs.",
+                "Repository ingestion failed.",
+            ),
         ) from exc
 
 
-@app.delete("/repos/{repo_id}")
+@api_router.delete("/repos/{repo_id}")
 def remove_repo(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
@@ -297,7 +321,7 @@ def remove_repo(
     return {"removed": True, "repo_id": repo_id}
 
 
-@app.post("/repos/{repo_id}/reindex")
+@api_router.post("/repos/{repo_id}/reindex")
 def reindex_repo(
     repo_id: int,
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -332,7 +356,10 @@ def reindex_repo(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=502,
+            detail=public_error_detail(str(exc), "Re-index failed. Please try again later."),
+        ) from exc
     except Exception as exc:
         msg = str(exc)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
@@ -342,11 +369,14 @@ def reindex_repo(
             ) from exc
         raise HTTPException(
             status_code=502,
-            detail=f"Re-index failed ({type(exc).__name__}). Check your terminal logs.",
+            detail=public_error_detail(
+                f"Re-index failed ({type(exc).__name__}). Check your terminal logs.",
+                "Re-index failed. Please try again later.",
+            ),
         ) from exc
 
 
-@app.get("/repos/{repo_id}/status")
+@api_router.get("/repos/{repo_id}/status")
 def repo_status(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
@@ -366,7 +396,7 @@ def repo_status(
     return st
 
 
-@app.get("/repos/{repo_id}/chunks")
+@api_router.get("/repos/{repo_id}/chunks")
 def list_chunks(
     repo_id: int,
     file_path: str | None = Query(default=None),
@@ -390,7 +420,7 @@ def list_chunks(
         ) from exc
 
 
-@app.get("/repos/{repo_id}/chunks/{chunk_id}")
+@api_router.get("/repos/{repo_id}/chunks/{chunk_id}")
 def get_single_chunk(
     repo_id: int,
     chunk_id: int,
@@ -415,7 +445,7 @@ def get_single_chunk(
     return chunk
 
 
-@app.post("/repos/{repo_id}/embed", status_code=status.HTTP_202_ACCEPTED)
+@api_router.post("/repos/{repo_id}/embed", status_code=status.HTTP_202_ACCEPTED)
 def embed_repo(
     repo_id: int,
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -434,15 +464,21 @@ def embed_repo(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(str(exc), "Could not start embedding job."),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Could not start embedding job ({type(exc).__name__}).",
+            detail=public_error_detail(
+                f"Could not start embedding job ({type(exc).__name__}).",
+                "Could not start embedding job.",
+            ),
         ) from exc
 
 
-@app.post("/repos/{repo_id}/embed/stop")
+@api_router.post("/repos/{repo_id}/embed/stop")
 def stop_embed_repo(
     repo_id: int,
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -467,7 +503,7 @@ def stop_embed_repo(
         ) from exc
 
 
-@app.post("/repos/{repo_id}/search")
+@api_router.post("/repos/{repo_id}/search")
 def search_repo(
     repo_id: int,
     payload: SearchRequest,
@@ -508,18 +544,21 @@ def search_repo(
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, 1)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(str(exc), "Search failed due to a server error."),
+        ) from exc
     except Exception as exc:
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, 1)
         raise HTTPException(
             status_code=502,
-            detail=f"Search failed ({type(exc).__name__}).",
+            detail=public_error_detail(f"Search failed ({type(exc).__name__}).", "Search failed. Please retry."),
         ) from exc
 
 
-@app.get("/repos/{repo_id}/messages")
+@api_router.get("/repos/{repo_id}/messages")
 def get_messages(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
@@ -529,7 +568,7 @@ def get_messages(
     return list_chat_messages(user.user_id, repo_id)
 
 
-@app.delete("/repos/{repo_id}/messages")
+@api_router.delete("/repos/{repo_id}/messages")
 def delete_messages(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
@@ -540,7 +579,7 @@ def delete_messages(
     return {"cleared": True, "deleted_count": deleted}
 
 
-@app.post("/repos/{repo_id}/ask")
+@api_router.post("/repos/{repo_id}/ask")
 def ask_repo(
     repo_id: int,
     payload: AskRequest,
@@ -587,7 +626,10 @@ def ask_repo(
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, 1)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(str(exc), "Answer generation failed due to a server error."),
+        ) from exc
     except Exception as exc:
         if not refunded:
             refunded = True
@@ -596,10 +638,19 @@ def ask_repo(
             user.user_id,
             repo_id,
             role="assistant",
-            text=f"Answer generation failed ({type(exc).__name__}).",
+            text=public_error_detail(
+                f"Answer generation failed ({type(exc).__name__}).",
+                "Answer generation failed. Please retry.",
+            ),
             is_error=True,
         )
         raise HTTPException(
             status_code=502,
-            detail=f"Answer generation failed ({type(exc).__name__}). Check GEMINI_API_KEY and terminal logs.",
+            detail=public_error_detail(
+                f"Answer generation failed ({type(exc).__name__}). Check GEMINI_API_KEY and terminal logs.",
+                "Answer generation failed. Please retry.",
+            ),
         ) from exc
+
+
+app = create_app()

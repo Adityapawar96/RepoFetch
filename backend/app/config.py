@@ -178,3 +178,13 @@ def get_max_summary_batches() -> int:
 def get_stale_job_minutes() -> int:
     """Minutes without a heartbeat before an in-progress job is treated as stalled (default 15)."""
     return _get_int_env("STALE_JOB_MINUTES", 15, minimum=1)
+
+
+def is_production() -> bool:
+    """Return True when running in production (`ENV=prod` or `ENV=production`)."""
+    return os.getenv("ENV", "").strip().lower() in {"prod", "production"}
+
+
+def public_error_detail(dev_detail: str, prod_detail: str) -> str:
+    """Return a generic error message in production while keeping helpful details in local dev."""
+    return prod_detail if is_production() else dev_detail

@@ -115,8 +115,8 @@ def test_full_documents_lifecycle_and_validation(api):
     r_file = client.get(f"/documents/{did}/file", headers=ha)
     assert r_file.status_code == 200
     assert r_file.headers.get("x-content-type-options") == "nosniff"
-    # Finding: serves untrusted upload with `inline` instead of `attachment`
-    assert r_file.headers.get("content-disposition", "").startswith("inline;")
+    # M-7: serve untrusted original downloads as attachment (never inline)
+    assert r_file.headers.get("content-disposition", "").startswith("attachment;")
 
     # Ask validation
     assert client.post("/documents/ask", json={"question": "  "}, headers=ha).status_code == 400

@@ -474,7 +474,7 @@ def download_doc_original(
         content=data,
         media_type=content_type,
         headers={
-            "Content-Disposition": f'inline; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
+            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
             "Cache-Control": "private, max-age=3600",
             "X-Content-Type-Options": "nosniff",
         },

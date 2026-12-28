@@ -19,9 +19,11 @@ function runListTransition(updateFn) {
     updateFn();
     return;
   }
-  document.startViewTransition(() => {
+  const vt = document.startViewTransition(() => {
     flushSync(updateFn);
   });
+  vt.finished.catch(() => {});
+  vt.ready.catch(() => {});
 }
 
 function runBadgeTransition(sourceEl, targetSelector, applyState) {
@@ -46,11 +48,14 @@ function runBadgeTransition(sourceEl, targetSelector, applyState) {
     const target = document.querySelector(targetSelector);
     if (target) target.style.viewTransitionName = "rf-active-cite-badge";
   });
-  vt.finished.finally(() => {
-    sourceEl.style.viewTransitionName = "";
-    const target = document.querySelector(targetSelector);
-    if (target) target.style.viewTransitionName = "";
-  });
+  vt.ready.catch(() => {});
+  vt.finished
+    .catch(() => {})
+    .finally(() => {
+      sourceEl.style.viewTransitionName = "";
+      const target = document.querySelector(targetSelector);
+      if (target) target.style.viewTransitionName = "";
+    });
 }
 import {
   askDocuments,
@@ -488,14 +493,18 @@ export default function App() {
     const docId = docOrCitation?.doc_id;
     if (!docId) return;
     const reqId = ++docPageReqRef.current;
+    let fetchSettled = false;
     const openUI = () => {
       setShow((v) => ({ ...v, code: true }));
       setActiveDocCitationNum(citationNum);
       if (window.matchMedia("(max-width: 1023px)").matches) {
         setMobileCodeOpen(true);
       }
-      setDocPageLoading(true);
-      setDocPageError("");
+      // WebKit may invoke the startViewTransition callback after a fast fetch already settled.
+      if (!fetchSettled) {
+        setDocPageLoading(true);
+        setDocPageError("");
+      }
     };
     runBadgeTransition(sourceEl, "[data-rf-doc-badge]", openUI);
     try {
@@ -507,6 +516,7 @@ export default function App() {
       setActiveDocPage(null);
       setDocPageError(err.message);
     } finally {
+      fetchSettled = true;
       if (reqId === docPageReqRef.current) {
         setDocPageLoading(false);
       }
@@ -890,6 +900,7 @@ export default function App() {
     const sameFile = Boolean(
       viewerOpenNow && activeChunk && activeChunk.file_path === citation.file_path
     );
+    let fetchSettled = false;
     const openUI = () => {
       setIsSameFileCitation(sameFile);
       setShow((v) => ({ ...v, code: true }));
@@ -897,8 +908,11 @@ export default function App() {
       if (window.matchMedia("(max-width: 1023px)").matches) {
         setMobileCodeOpen(true);
       }
-      setChunkLoading(!sameFile);
-      setChunkError("");
+      // WebKit may invoke the startViewTransition callback after a fast fetch already settled.
+      if (!fetchSettled) {
+        setChunkLoading(!sameFile);
+        setChunkError("");
+      }
     };
     runBadgeTransition(sourceEl, "[data-rf-code-badge]", openUI);
     try {
@@ -914,6 +928,7 @@ export default function App() {
           : err.message
       );
     } finally {
+      fetchSettled = true;
       if (reqId === chunkReqRef.current) {
         setChunkLoading(false);
       }

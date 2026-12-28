@@ -261,8 +261,13 @@ def _pdf_page_to_png(page, dpi: int) -> bytes:
 def render_single_pdf_page_png(data: bytes, page_number: int) -> bytes:
     """Render one PDF page to PNG on demand (exact same DPI and quality as upfront OCR rendering)."""
     dpi = get_doc_ocr_dpi()
-    doc = fitz.open(stream=data, filetype="pdf")
     try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("This PDF appears corrupted or unreadable.") from exc
+    try:
+        if getattr(doc, "needs_pass", False) or getattr(doc, "is_encrypted", False):
+            raise ValueError("Password-protected PDFs are not supported. Please remove the password and upload again.")
         idx = page_number - 1
         if idx < 0 or idx >= doc.page_count:
             raise ValueError(f"Page {page_number} is out of range (1..{doc.page_count}).")
@@ -420,8 +425,13 @@ def _page_has_non_text_content(page) -> bool:
 
 def _extract_pdf_pages(data: bytes, max_pages: int) -> list[ExtractedPageInput]:
     dpi = get_doc_ocr_dpi()
-    doc = fitz.open(stream=data, filetype="pdf")
     try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("This PDF appears corrupted or unreadable. Please re-export it and try again.") from exc
+    try:
+        if getattr(doc, "needs_pass", False) or getattr(doc, "is_encrypted", False):
+            raise ValueError("Password-protected PDFs are not supported. Please remove the password and upload again.")
         if doc.page_count > max_pages:
             raise ValueError(f"PDF has {doc.page_count} pages, exceeding the {max_pages}-page limit.")
 

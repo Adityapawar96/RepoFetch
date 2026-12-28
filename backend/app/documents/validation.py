@@ -75,6 +75,32 @@ def _validate_docx_archive(data: bytes) -> bool:
         return False
 
 
+def _validate_pdf_structure(data: bytes) -> None:
+    """Verify PDF parses cleanly, has at least one page, and is not encrypted/password-protected."""
+    try:
+        import pymupdf as fitz
+    except ImportError:  # pragma: no cover
+        import fitz  # type: ignore
+
+    doc = None
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("This PDF appears corrupted or unreadable. Please re-export it and try again.") from exc
+    try:
+        if getattr(doc, "needs_pass", False) or getattr(doc, "is_encrypted", False):
+            raise ValueError("Password-protected PDFs are not supported. Please remove the password and upload again.")
+        if doc.page_count <= 0:
+            raise ValueError("This PDF contains no pages.")
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("This PDF appears corrupted or unreadable. Please re-export it and try again.") from exc
+    finally:
+        if doc is not None:
+            doc.close()
+
+
 def _validate_image_dimensions(data: bytes) -> None:
     """Inspect image header without decoding full pixels and reject bombs over MAX_IMAGE_PIXELS."""
     try:
@@ -116,6 +142,7 @@ def _is_valid_text(data: bytes) -> bool:
 def detect_real_file_type(data: bytes) -> tuple[str, str]:
     """Inspect magic bytes / structure to determine real file type. Never trusts client MIME."""
     if data.startswith(b"%PDF-"):
+        _validate_pdf_structure(data)
         return "pdf", ALLOWED_TYPES["pdf"]
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         _validate_image_dimensions(data)

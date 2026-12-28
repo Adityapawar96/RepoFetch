@@ -36,14 +36,20 @@ def _make_tiny_docx() -> bytes:
 
 class TestDocumentValidation(unittest.TestCase):
     def test_detects_real_signatures_not_extensions(self):
+        import pymupdf
         from PIL import Image
+
+        pdf_doc = pymupdf.open()
+        pdf_doc.new_page()
+        pdf_bytes = pdf_doc.tobytes()
+        pdf_doc.close()
 
         png_buf = io.BytesIO()
         Image.new("RGB", (1, 1), (255, 255, 255)).save(png_buf, format="PNG")
         jpg_buf = io.BytesIO()
         Image.new("RGB", (1, 1), (255, 255, 255)).save(jpg_buf, format="JPEG")
 
-        self.assertEqual(detect_real_file_type(b"%PDF-1.7\nhello"), ("pdf", "application/pdf"))
+        self.assertEqual(detect_real_file_type(pdf_bytes), ("pdf", "application/pdf"))
         self.assertEqual(detect_real_file_type(png_buf.getvalue()), ("png", "image/png"))
         self.assertEqual(detect_real_file_type(jpg_buf.getvalue()), ("jpg", "image/jpeg"))
         self.assertEqual(detect_real_file_type(_make_tiny_docx())[0], "docx")

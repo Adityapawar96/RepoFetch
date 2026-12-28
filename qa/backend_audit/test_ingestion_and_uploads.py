@@ -156,8 +156,14 @@ def test_upload_polyglots_and_html_as_txt_accepted_behavior():
     assert v_html.filename.endswith(".txt")
     assert v_html.mime_type == "text/plain"
 
-    # PDF magic + trailing HTML payload passes magic-byte-only check
-    v_pdf = validate_upload("poly.pdf", b"%PDF-1.4\n<html><script>alert(1)</script></html>")
+    # Real PDF + trailing HTML payload passes structure check (mitigated by attachment + nosniff)
+    import pymupdf
+
+    pdf_doc = pymupdf.open()
+    pdf_doc.new_page()
+    pdf_bytes = pdf_doc.tobytes()
+    pdf_doc.close()
+    v_pdf = validate_upload("poly.pdf", pdf_bytes + b"\n<html><script>alert(1)</script></html>")
     assert v_pdf.file_ext == "pdf"
 
     # Real PNG + appended ZIP payload passes magic-byte/header check (mitigated by attachment + nosniff)
@@ -201,26 +207,24 @@ def test_oversized_image_pixel_bomb_rejected():
         doc_ext._normalize_image_bytes(bomb_png)
 
 
-def test_encrypted_and_corrupt_pdfs_pass_upload_and_fail_late():
+def test_encrypted_and_corrupt_pdfs_rejected_at_upload():
+    """M-2: Reject corrupt, empty-page, and password-protected PDFs at upload time with clear messages."""
     import pymupdf
 
-    # 1. Corrupt PDF passes upload magic-byte check, then fails during extraction
-    v_bad = validate_upload("corrupt.pdf", b"%PDF-1.4\ngarbage-not-a-real-pdf")
-    assert v_bad.file_ext == "pdf"
-    with pytest.raises(Exception):
-        doc_ext.inspect_and_extract_pages(b"%PDF-1.4\ngarbage-not-a-real-pdf", "pdf", max_pages=100)
+    # 1. Corrupt PDF rejected at upload
+    with pytest.raises(ValueError, match="corrupted|unreadable"):
+        validate_upload("corrupt.pdf", b"%PDF-1.4\ngarbage-not-a-real-pdf")
 
-    # 2. Encrypted PDF
+    # 2. Encrypted PDF rejected at upload AND in extractor
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), "Top secret encrypted text that should require password.")
     enc_bytes = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret123", owner_pw="owner123")
     doc.close()
 
-    v_enc = validate_upload("locked.pdf", enc_bytes)
-    assert v_enc.file_ext == "pdf"
-    # _extract_pdf_pages does NOT check doc.is_encrypted -> raises ValueError("document closed or encrypted")
-    with pytest.raises(ValueError, match="encrypted"):
+    with pytest.raises(ValueError, match="password|Password"):
+        validate_upload("locked.pdf", enc_bytes)
+    with pytest.raises(ValueError, match="password|Password"):
         doc_ext.inspect_and_extract_pages(enc_bytes, "pdf", max_pages=100)
 
 

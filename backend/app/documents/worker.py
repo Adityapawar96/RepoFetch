@@ -404,9 +404,17 @@ def process_document(user_id: str, doc_id: int) -> dict:
         elif "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             friendly = "Gemini rate limit hit. Progress is saved — click Retry in a minute to resume."
         else:
+            safe_prefixes = (
+                "Password-protected PDFs",
+                "This PDF ",
+                "PDF has ",
+                "Image resolution",
+                "DOCX ",
+                "Page ",
+            )
             friendly = (
                 msg[:260]
-                if isinstance(exc, ValueError)
+                if isinstance(exc, ValueError) and msg.startswith(safe_prefixes)
                 else f"Processing failed ({type(exc).__name__}). Click Retry to resume."
             )
         update_document_state(

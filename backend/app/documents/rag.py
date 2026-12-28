@@ -121,10 +121,22 @@ def _call_structured(client: genai.Client, model: str, system_instruction: str, 
     raise RuntimeError("Generation failed after retries.")
 
 
+_MARATHI_MARKERS_RE = re.compile(
+    r"ळ|आहे|नाही|किती|कोणता|कोणती|कोणते|दस्तऐवज|थोडक्यात|सांगा|मधील|मध्ये|यांचे|केलेल्या"
+)
+_HINDI_MARKERS_RE = re.compile(
+    r"है|हैं|क्या|नहीं|में|दस्तावेज़|दस्तावेज|बताएं|बताइए|कितना|कितनी|कौन|इस |यह "
+)
+
+
 def _default_not_found_message(question: str) -> str:
-    # Quick Devanagari check for friendlier fallback in Marathi/Hindi when vector score is below threshold.
+    # Distinguish Marathi vs Hindi for Devanagari queries before falling back to English.
     if re.search(r"[\u0900-\u097F]", question):
-        return "अपलोड केलेल्या दस्तऐवजांमध्ये (documents) या प्रश्नाचे उत्तर सापडले नाही."
+        if _MARATHI_MARKERS_RE.search(question) and not (
+            _HINDI_MARKERS_RE.search(question) and "ळ" not in question and "आहे" not in question and "नाही" not in question
+        ):
+            return "अपलोड केलेल्या दस्तऐवजांमध्ये या प्रश्नाचे उत्तर सापडले नाही."
+        return "चुने हुए दस्तावेज़ों में इस प्रश्न का उत्तर नहीं मिला।"
     return "I couldn't find this in the selected documents."
 
 
@@ -283,11 +295,13 @@ def _summarize_all_pages(
         )
         answer_text = notice + answer_text
 
-    # Cap displayed citation chips cleanly while preserving full coverage in the answer.
+    # Cap displayed citation chips cleanly while exposing exact totals so truncation is never silent.
     return {
         "found": True,
         "answer": answer_text,
         "citations": citations_out[:30],
+        "citations_total": len(citations_out),
+        "citations_truncated": max(0, len(citations_out) - 30),
         "model": model,
         "retrieval_mode": "full_summary",
         "retrieved_count": pages_covered,

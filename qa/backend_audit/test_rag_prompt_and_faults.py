@@ -370,3 +370,24 @@ def test_eval_script_checks_unanswerable_and_line_bounds(tmp_path):
     assert report["summary"]["refusal_accuracy"] == 1.0
     assert report["summary"]["out_of_bounds_citations"] == 1
     assert report["summary"]["line_bounds_ok"] is False
+
+
+def test_hindi_vs_marathi_fallback_and_summary_citation_metadata():
+    """L-8: Hindi queries get a Hindi fallback (not Marathi), and summaries expose citations_truncated."""
+    hi = doc_rag._default_not_found_message("इस दस्तावेज़ में कुल आय क्या है?")
+    mr = doc_rag._default_not_found_message("या दस्तऐवजात एकूण उत्पन्न किती आहे?")
+    en = doc_rag._default_not_found_message("What is total revenue?")
+    assert "दस्तावेज़ों" in hi and "दस्तऐवजांमध्ये" not in hi
+    assert "दस्तऐवजांमध्ये" in mr
+    assert "selected documents" in en
+
+    pages = [{"page_number": p, "method": "text", "extracted_text": "short"} for p in range(1, 36)]
+    with (
+        patch.object(doc_rag, "get_user_document", return_value={"doc_id": 1, "filename": "many.pdf"}),
+        patch.object(doc_rag, "list_document_pages", return_value=pages),
+        patch.object(doc_rag, "_call_structured", return_value=doc_rag.SummarySchema(answer="Summary.")),
+    ):
+        res = doc_rag._summarize_all_pages("u1", [1], "Summarize all pages", None)
+    assert len(res["citations"]) == 30
+    assert res["citations_total"] == 35
+    assert res["citations_truncated"] == 5

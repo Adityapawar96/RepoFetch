@@ -188,17 +188,38 @@ def test_parallel_document_upload_single_worker_serializes_blocking_sync_io(api)
     assert codes.count(400) == 2
 
 
-def test_document_retry_has_no_rate_limit_and_reruns_ready_docs(api):
-    """Documents real abuse gap: /documents/{id}/retry has no quota and triggers threads on READY docs."""
+def test_document_retry_rejects_ready_docs_and_rate_limits(api):
+    """H-5: /documents/{id}/retry allows only failed or stalled docs and enforces per-user rate limit."""
     client, store, _keys, headers = api
-    doc = store.seed_doc(USER_A["sub"], filename="ready.pdf", status="ready")
+    ready_doc = store.seed_doc(USER_A["sub"], filename="ready.pdf", status="ready")
     ha = headers(USER_A)
 
-    for _ in range(12):
-        r = client.post(f"/documents/{doc['doc_id']}/retry", headers=ha)
-        assert r.status_code == 200
+    # Ready documents must be rejected with 409 Conflict and start zero jobs.
+    r_ready = client.post(f"/documents/{ready_doc['doc_id']}/retry", headers=ha)
+    assert r_ready.status_code == 409
+    assert len(store.started_doc_jobs) == 0
 
-    assert len(store.started_doc_jobs) == 12
+    # Active non-stalled document must also be rejected with 409 Conflict.
+    active_doc = store.seed_doc(USER_A["sub"], filename="active.pdf", status="ocr")
+    r_active = client.post(f"/documents/{active_doc['doc_id']}/retry", headers=ha)
+    assert r_active.status_code == 409
+    assert len(store.started_doc_jobs) == 0
+
+    # Stalled document (>15 min old) IS allowed to retry.
+    stalled_doc = store.seed_doc(USER_A["sub"], filename="stalled.pdf", status="indexing")
+    store.documents[stalled_doc["doc_id"]]["updated_at"] = "2020-01-01T00:00:00+00:00"
+    r_stalled = client.post(f"/documents/{stalled_doc['doc_id']}/retry", headers=ha)
+    assert r_stalled.status_code == 200
+    assert len(store.started_doc_jobs) == 1
+
+    # Repeated retries on a failed document hit per-user rate limit -> 429.
+    failed_doc = store.seed_doc(USER_A["sub"], filename="failed.pdf", status="failed")
+    codes = []
+    for _ in range(8):
+        store.documents[failed_doc["doc_id"]]["status"] = "failed"
+        codes.append(client.post(f"/documents/{failed_doc['doc_id']}/retry", headers=ha).status_code)
+    assert codes[:4] == [200, 200, 200, 200]
+    assert 429 in codes
 
 
 def test_delete_document_with_null_doc_id_citation_raises_typeerror(api):

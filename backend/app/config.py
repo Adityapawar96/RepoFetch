@@ -163,3 +163,13 @@ def get_embed_max_batch_texts() -> int:
 def get_embed_max_batch_tokens() -> int:
     """Token budget per embed_content call so batches never spike past TPM."""
     return _get_int_env("EMBED_MAX_BATCH_TOKENS", 12000, minimum=500)
+
+
+def get_max_summary_batches() -> int:
+    """Max map batches allowed per full-document summary request (default 3)."""
+    return min(10, _get_int_env("MAX_SUMMARY_BATCHES", 3, minimum=1))
+
+
+def get_stale_job_minutes() -> int:
+    """Minutes without a heartbeat before an in-progress job is treated as stalled (default 15)."""
+    return _get_int_env("STALE_JOB_MINUTES", 15, minimum=1)

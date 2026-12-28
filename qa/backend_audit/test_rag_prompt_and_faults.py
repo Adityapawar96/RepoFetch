@@ -125,29 +125,64 @@ def test_doc_rag_forces_fixed_refusal_and_strips_unverified_inline_citations():
     assert "[fake.pdf, p. 9]" not in res2["answer"]
 
 
-def test_doc_summary_truncates_citations_at_30_and_amplifies_calls():
-    """Documents cost amplification & truncation: 100-page summary calls LLM multiple times on 1 quota unit and drops citations >30."""
+def test_doc_summary_caps_batches_meters_calls_and_reports_partial():
+    """H-5: Long summaries cap LLM batch calls, meter every extra call, and report partial coverage."""
     pages = [
         {"page_number": p, "method": "text", "extracted_text": "A" * 1000}
-        for p in range(1, 51)  # 50,000 chars -> > MAX_SUMMARY_DIRECT_CHARS (24,000)
+        for p in range(1, 101)  # 100,000 chars -> 5 batches of 24,000 chars
     ]
     call_count = 0
+    extra_consumed = 0
 
     def fake_call(*_args, **_kwargs):
         nonlocal call_count
         call_count += 1
         return doc_rag.SummarySchema(answer="Summary chunk.")
 
+    def consume_extra():
+        nonlocal extra_consumed
+        extra_consumed += 1
+        return True
+
     with (
         patch.object(doc_rag, "get_user_document", return_value={"doc_id": 1, "filename": "big.pdf"}),
         patch.object(doc_rag, "list_document_pages", return_value=pages),
         patch.object(doc_rag, "_call_structured", side_effect=fake_call),
     ):
-        res = doc_rag._summarize_all_pages("u1", [1], "Summarize entire document", None)
+        res = doc_rag._summarize_all_pages(
+            "u1",
+            [1],
+            "Summarize entire document",
+            None,
+            consume_extra_call=consume_extra,
+        )
 
-    assert call_count >= 3, f"Expected map-reduce >=3 LLM calls for 1 question, got {call_count}"
-    assert len(res["citations"]) == 30  # Pages 31-50 silently dropped from citations list
-    assert all(c["chunk_id"] is None for c in res["citations"])
+    assert call_count <= 4, f"Expected summary capped at <=3 map + 1 reduce calls, got {call_count}"
+    assert res["llm_calls"] == call_count
+    assert extra_consumed == call_count - 1
+    assert res["partial"] is True
+    assert res["pages_covered"] < 100
+    assert res["total_pages"] == 100
+    assert "partial" in res["answer"].lower()
+
+    # Quota exhaustion mid-summary stops early instead of issuing un-metered calls.
+    call_count = 0
+    with (
+        patch.object(doc_rag, "get_user_document", return_value={"doc_id": 1, "filename": "big.pdf"}),
+        patch.object(doc_rag, "list_document_pages", return_value=pages),
+        patch.object(doc_rag, "_call_structured", side_effect=fake_call),
+    ):
+        res_q = doc_rag._summarize_all_pages(
+            "u1",
+            [1],
+            "Summarize entire document",
+            None,
+            consume_extra_call=lambda: False,
+        )
+    assert call_count == 1
+    assert res_q["partial"] is True
+    assert res_q["llm_calls"] == 1
+    assert "partial" in res_q["answer"].lower()
 
 
 def test_multilingual_search_tokenization_english_hindi_marathi():

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from collections import deque
+from datetime import datetime, timedelta, timezone
+import threading
+import time
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
@@ -12,7 +17,9 @@ from app.config import (
     get_max_doc_bytes,
     get_max_doc_pages,
     get_max_docs_per_user,
+    get_max_embeds_per_day,
     get_max_questions_per_day,
+    get_stale_job_minutes,
 )
 from app.documents.extractor import render_single_pdf_page_png, render_text_preview_png
 from app.documents.rag import answer_document_question
@@ -32,9 +39,56 @@ from app.documents.schema import (
 from app.documents.storage import get_blob_storage
 from app.documents.validation import validate_upload
 from app.documents.worker import start_document_processing_thread
-from app.schema import consume_question_quota
+from app.schema import consume_embed_quota, consume_question_quota
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+_ACTIVE_DOC_STATUSES = {"uploading", "reading", "ocr", "indexing"}
+
+
+class _RetryRateLimiter:
+    """Thread-safe per-user rolling-window limiter for document retries."""
+
+    def __init__(self, max_requests: int, window_seconds: float) -> None:
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self._window_seconds
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= self._max_requests:
+                return False
+            bucket.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+_DOC_RETRY_LIMITER = _RetryRateLimiter(max_requests=5, window_seconds=60.0)
+
+
+def _is_doc_stalled(doc: dict) -> bool:
+    if doc.get("status") not in _ACTIVE_DOC_STATUSES:
+        return False
+    raw_ts = doc.get("heartbeat_at") or doc.get("updated_at")
+    if not raw_ts:
+        return False
+    try:
+        ts = datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=get_stale_job_minutes())
+    return ts < cutoff
 
 
 class DocumentAskRequest(BaseModel):
@@ -188,6 +242,14 @@ def ask_documents(
 
     history = list_document_chat_messages(user.user_id, limit=12)
     user_msg = save_document_chat_message(user.user_id, role="user", text=cleaned, doc_ids=target_ids)
+    used_now = used
+
+    def _consume_extra_summary_call() -> bool:
+        nonlocal used_now
+        ok, new_used = consume_question_quota(user.user_id, limit)
+        if ok:
+            used_now = new_used
+        return ok
 
     try:
         data = answer_document_question(
@@ -197,6 +259,7 @@ def ask_documents(
             history=history,
             top_k=payload.top_k,
             mode=payload.mode,
+            consume_extra_call=_consume_extra_summary_call,
         )
         bot_msg = save_document_chat_message(
             user.user_id,
@@ -212,7 +275,7 @@ def ask_documents(
             "doc_ids": target_ids,
             "user_message": user_msg,
             "assistant_message": bot_msg,
-            "questions_used_today": used,
+            "questions_used_today": used_now,
             "questions_limit": limit,
         }
     except ValueError as exc:
@@ -248,12 +311,29 @@ def get_document_detail(
 @router.post("/{doc_id}/retry")
 def retry_document(
     doc_id: int,
-    user: AuthUser = Depends(get_current_user),
+    user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
-    """Resume processing a failed/incomplete document from its last saved page or embedding batch."""
+    """Resume processing ONLY a failed or stalled document, subject to per-user rate and daily limits."""
     doc = get_user_document(user.user_id, doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found in your account.")
+    if doc["status"] != "failed" and not _is_doc_stalled(doc):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only failed or stalled documents can be retried.",
+        )
+    if not _DOC_RETRY_LIMITER.allow(user.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many retry requests. Please wait a minute before trying again.",
+        )
+    limit = get_max_embeds_per_day()
+    allowed, _used = consume_embed_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily embedding/retry limit reached ({limit}/day). Try again tomorrow.",
+        )
 
     update_document_state(
         user.user_id,

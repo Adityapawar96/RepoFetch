@@ -460,6 +460,7 @@ def api(keys: KeyBundle, store: MemoryStore):
         patch.object(main_mod, "consume_embed_quota", lambda uid, lim: consume_quota(uid, "embeds_run", lim)),
         patch.object(main_mod, "consume_question_quota", lambda uid, lim: consume_quota(uid, "questions_asked", lim)),
         patch.object(doc_router_mod, "consume_question_quota", lambda uid, lim: consume_quota(uid, "questions_asked", lim)),
+        patch.object(doc_router_mod, "consume_embed_quota", lambda uid, lim: consume_quota(uid, "embeds_run", lim)),
         patch.object(main_mod, "ingest_repository", fake_ingest_repo),
         patch.object(main_mod, "start_repo_embed_job", fake_start_embed),
         patch.object(main_mod, "stop_repo_embed_job", fake_stop_embed),
@@ -524,11 +525,12 @@ def api(keys: KeyBundle, store: MemoryStore):
             copy.deepcopy(msg),
         )[-1]),
         patch.object(doc_router_mod, "start_document_processing_thread", lambda uid, did: store.started_doc_jobs.append((uid, did))),
-        patch.object(doc_router_mod, "answer_document_question", lambda uid, doc_ids, q, history=None, top_k=6, mode="hybrid_rerank": {"found": True, "answer": f"Doc answer for {q}", "citations": [], "model": "gemini-3.5-flash-lite", "retrieval_mode": mode, "retrieved_count": len(doc_ids)}),
+        patch.object(doc_router_mod, "answer_document_question", lambda uid, doc_ids, q, history=None, top_k=6, mode="hybrid_rerank", consume_extra_call=None: {"found": True, "answer": f"Doc answer for {q}", "citations": [], "model": "gemini-3.5-flash-lite", "retrieval_mode": mode, "retrieved_count": len(doc_ids)}),
     ]
 
     main_mod._STOP_LIMITER.reset()
     main_mod._REINDEX_LIMITER.reset()
+    doc_router_mod._DOC_RETRY_LIMITER.reset()
     for p in patches:
         p.start()
     try:
@@ -542,3 +544,4 @@ def api(keys: KeyBundle, store: MemoryStore):
             p.stop()
         main_mod._STOP_LIMITER.reset()
         main_mod._REINDEX_LIMITER.reset()
+        doc_router_mod._DOC_RETRY_LIMITER.reset()

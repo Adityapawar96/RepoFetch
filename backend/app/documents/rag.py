@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import re
 import time
 
@@ -9,7 +10,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model
+from app.config import get_gemini_api_key, get_gemini_model, get_max_summary_batches
 from app.documents.schema import get_user_document, list_document_pages
 from app.documents.search import doc_hybrid_search, doc_rerank_chunks, doc_vector_search
 from app.prompt_safety import (
@@ -132,8 +133,10 @@ def _summarize_all_pages(
     doc_ids: list[int],
     question: str,
     history: list[dict] | None,
+    *,
+    consume_extra_call: Callable[[], bool] | None = None,
 ) -> dict:
-    """Summarize ALL pages across selected documents (map-reduce batching if text exceeds direct budget)."""
+    """Summarize pages across selected documents with capped, metered map-reduce batching."""
     client = genai.Client(api_key=get_gemini_api_key())
     model = get_gemini_model()
 
@@ -175,6 +178,10 @@ def _summarize_all_pages(
             "model": model,
             "retrieval_mode": "full_summary",
             "retrieved_count": 0,
+            "partial": False,
+            "pages_covered": 0,
+            "total_pages": 0,
+            "llm_calls": 0,
         }
 
     def render_pages(items: list[dict]) -> tuple[str, str]:
@@ -190,9 +197,13 @@ def _summarize_all_pages(
         )
         return f"<{pages_tag}>\n{inner}\n</{pages_tag}>", pages_tag
 
+    total_pages = len(all_pages_meta)
     total_chars = sum(len(p["text"]) for p in all_pages_meta)
     hist_str = _format_history(history)
     hist_block = f"<chat_history>\n{hist_str}\n</chat_history>\n\n" if hist_str else ""
+    llm_calls = 0
+    pages_covered = 0
+    partial_reasons: list[str] = []
 
     if total_chars <= MAX_SUMMARY_DIRECT_CHARS:
         pages_block, pages_tag = render_pages(all_pages_meta)
@@ -201,9 +212,11 @@ def _summarize_all_pages(
             f"{pages_block}\n\nRequest: {question}"
         )
         parsed = _call_structured(client, model, DOC_SUMMARY_INSTRUCTION, prompt, SummarySchema)
+        llm_calls = 1
+        pages_covered = total_pages
         answer_text = parsed.answer.strip()
     else:
-        # Map-reduce across batches so long PDFs (up to 100 pages) cover every page.
+        # Capped, metered map-reduce so long PDFs cannot amplify LLM calls unboundedly.
         batches: list[list[dict]] = []
         cur_batch: list[dict] = []
         cur_len = 0
@@ -218,8 +231,16 @@ def _summarize_all_pages(
         if cur_batch:
             batches.append(cur_batch)
 
+        max_batches = get_max_summary_batches()
+        if len(batches) > max_batches:
+            batches = batches[:max_batches]
+            partial_reasons.append(f"summary batch limit of {max_batches} reached")
+
         partials: list[str] = []
         for idx, batch in enumerate(batches, start=1):
+            if idx > 1 and consume_extra_call is not None and not consume_extra_call():
+                partial_reasons.append("daily question quota reached")
+                break
             p_start = batch[0]["page_number"]
             p_end = batch[-1]["page_number"]
             pages_block, pages_tag = render_pages(batch)
@@ -229,16 +250,38 @@ def _summarize_all_pages(
                 f"{pages_block}"
             )
             map_res = _call_structured(client, model, DOC_SUMMARY_INSTRUCTION, map_prompt, SummarySchema)
+            llm_calls += 1
+            pages_covered += len(batch)
             partials.append(map_res.answer.strip())
 
-        reduce_prompt = (
-            f"{hist_block}Combine these section summaries covering ALL pages into one clear final summary "
-            f"keeping `[filename, p. N]` citations:\n\n"
-            + "\n\n---\n\n".join(partials)
-            + f"\n\nUser request: {question}"
+        if len(partials) >= 2:
+            can_reduce = consume_extra_call is None or consume_extra_call()
+            if can_reduce:
+                reduce_prompt = (
+                    f"{hist_block}Combine these section summaries covering pages 1-{pages_covered} of {total_pages} "
+                    f"into one clear summary keeping `[filename, p. N]` citations:\n\n"
+                    + "\n\n---\n\n".join(partials)
+                    + f"\n\nUser request: {question}"
+                )
+                final_res = _call_structured(client, model, DOC_SUMMARY_INSTRUCTION, reduce_prompt, SummarySchema)
+                llm_calls += 1
+                answer_text = final_res.answer.strip()
+            else:
+                partial_reasons.append("daily question quota reached before combining sections")
+                answer_text = "\n\n---\n\n".join(partials)
+        elif partials:
+            answer_text = partials[0]
+        else:
+            answer_text = _default_not_found_message(question)
+
+    partial = pages_covered < total_pages or bool(partial_reasons)
+    if partial:
+        reason_text = "; ".join(partial_reasons) if partial_reasons else "page limit reached"
+        notice = (
+            f"> **Partial summary:** Covered {pages_covered} of {total_pages} pages "
+            f"({reason_text}). Ask about the remaining pages for the rest.\n\n"
         )
-        final_res = _call_structured(client, model, DOC_SUMMARY_INSTRUCTION, reduce_prompt, SummarySchema)
-        answer_text = final_res.answer.strip()
+        answer_text = notice + answer_text
 
     # Cap displayed citation chips cleanly while preserving full coverage in the answer.
     return {
@@ -247,7 +290,11 @@ def _summarize_all_pages(
         "citations": citations_out[:30],
         "model": model,
         "retrieval_mode": "full_summary",
-        "retrieved_count": len(all_pages_meta),
+        "retrieved_count": pages_covered,
+        "partial": partial,
+        "pages_covered": pages_covered,
+        "total_pages": total_pages,
+        "llm_calls": llm_calls,
     }
 
 
@@ -259,6 +306,7 @@ def answer_document_question(
     history: list[dict] | None = None,
     top_k: int = 6,
     mode: str = "hybrid_rerank",
+    consume_extra_call: Callable[[], bool] | None = None,
 ) -> dict:
     """Answer a question strictly from the user's selected documents with verified page citations."""
     cleaned = question.strip()
@@ -268,7 +316,13 @@ def answer_document_question(
         raise ValueError("Select at least one ready document.")
 
     if is_summary_request(cleaned):
-        return _summarize_all_pages(user_id, doc_ids, cleaned, history)
+        return _summarize_all_pages(
+            user_id,
+            doc_ids,
+            cleaned,
+            history,
+            consume_extra_call=consume_extra_call,
+        )
 
     if mode == "vector":
         chunks = doc_vector_search(user_id, doc_ids, cleaned, top_k=top_k)

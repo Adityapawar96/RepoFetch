@@ -18,7 +18,7 @@ export function ConfirmDialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] dark:bg-black/55" />
-        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-6 text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
+        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 w-[min(calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)),400px)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] p-6 text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
           <DialogPrimitive.Title className="text-[16px] font-semibold text-[var(--rf-text)]">
             {title}
           </DialogPrimitive.Title>

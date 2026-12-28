@@ -21,8 +21,8 @@ const SheetOverlay = forwardRef(({ className, ...props }, ref) => (
 SheetOverlay.displayName = "SheetOverlay";
 
 const sideClasses = {
-  left: "inset-y-0 left-0 h-dvh w-[min(86vw,300px)] border-r border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] shadow-[var(--rf-shadow-float)] overflow-hidden",
-  right: "inset-y-0 right-0 h-dvh w-[min(94vw,544px)] border-l border-[var(--rf-hairline)] bg-[var(--rf-ground)] shadow-[var(--rf-shadow-float)] overflow-hidden",
+  left: "inset-y-0 left-0 h-dvh w-[min(86vw,300px)] border-r border-[var(--rf-hairline-strong)] bg-[var(--rf-sidebar)] shadow-[var(--rf-shadow-float)] overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]",
+  right: "inset-y-0 right-0 h-dvh w-[min(94vw,544px)] border-l border-[var(--rf-hairline-strong)] bg-[var(--rf-ground)] shadow-[var(--rf-shadow-float)] overflow-hidden pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]",
 };
 
 const SheetContent = forwardRef(
@@ -42,7 +42,7 @@ const SheetContent = forwardRef(
         {children}
         {!hideClose && (
           <DialogPrimitive.Close
-            className="absolute top-3 right-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+            className="rf-pressable absolute top-3 right-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             aria-label="Close panel"
           >
             <X className="h-4 w-4" strokeWidth={1.8} />

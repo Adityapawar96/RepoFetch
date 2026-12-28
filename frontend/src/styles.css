@@ -811,8 +811,7 @@ progress.rf-progress:indeterminate {
 /* Native <progress> ring spinner (Modern Web Guidance conic-gradient + Firefox mask fallback) */
 progress.rf-spinner:indeterminate::-webkit-progress-bar,
 progress.rf-spinner:indeterminate::-webkit-progress-value,
-progress.rf-spinner:indeterminate::-moz-progress-bar,
-progress.rf-spinner:indeterminate::slider-fill {
+progress.rf-spinner:indeterminate::-moz-progress-bar {
   display: none;
   background: none;
 }

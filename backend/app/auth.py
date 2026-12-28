@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Annotated
 from urllib.parse import urlsplit
 
 import jwt
@@ -36,14 +37,15 @@ def _get_jwk_client(jwks_url: str) -> PyJWKClient:
     return PyJWKClient(jwks_url, cache_jwk_set=True, lifespan=300)
 
 
-def _expected_issuer() -> str:
+def _expected_origin() -> str:
+    """Return the scheme://netloc origin of NEON_AUTH_BASE_URL (used for both iss and aud)."""
     base = get_neon_auth_base_url()
     parts = urlsplit(base)
     return f"{parts.scheme}://{parts.netloc}"
 
 
 def verify_neon_jwt(token: str) -> AuthUser:
-    """Verify a Neon Auth JWT and return the authenticated user identity."""
+    """Verify a Neon Auth EdDSA JWT and return the authenticated user identity."""
     if not token or not token.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -52,7 +54,7 @@ def verify_neon_jwt(token: str) -> AuthUser:
         )
 
     jwks_url = get_neon_auth_jwks_url()
-    expected_iss = _expected_issuer()
+    expected_origin = _expected_origin()
 
     try:
         jwk_client = _get_jwk_client(jwks_url)
@@ -60,9 +62,10 @@ def verify_neon_jwt(token: str) -> AuthUser:
         claims = jwt.decode(
             token,
             signing_key.key,
-            algorithms=["EdDSA", "ES256", "RS256"],
-            issuer=expected_iss,
-            options={"verify_aud": False, "require": ["sub", "exp", "iss"]},
+            algorithms=["EdDSA"],
+            issuer=expected_origin,
+            audience=expected_origin,
+            options={"require": ["sub", "exp", "iss", "aud"]},
         )
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
@@ -93,7 +96,7 @@ def verify_neon_jwt(token: str) -> AuthUser:
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
 ) -> AuthUser:
     """FastAPI dependency enforcing authentication on every protected endpoint."""
     if credentials is None or credentials.scheme.lower() != "bearer":

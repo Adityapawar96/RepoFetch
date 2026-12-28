@@ -75,7 +75,7 @@ class KeyBundle:
         alg: str = "EdDSA",
         key: Any = None,
         iss: str = TEST_ISSUER,
-        aud: str | None = "https://other-app.example",
+        aud: str | None = TEST_ISSUER,
         exp_offset: int = 3600,
         extra: dict[str, Any] | None = None,
         drop_claims: tuple[str, ...] = (),

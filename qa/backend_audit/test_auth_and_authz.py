@@ -66,21 +66,28 @@ def test_jwt_attacks_rejected(api):
         assert r.status_code == 401, f"JWT attack '{label}' should return 401, got {r.status_code}"
 
 
-def test_jwt_missing_audience_verification_is_accepted_finding(api):
-    """Documents confirmed security gap: auth.py sets options={'verify_aud': False}."""
+def test_jwt_missing_or_wrong_audience_rejected(api):
+    """H-2: Neon Auth JWTs must carry aud matching NEON_AUTH_BASE_URL origin."""
     client, _store, keys, _headers = api
-    token = keys.make_token(USER_A, aud="https://completely-different-service.example")
-    r = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+    wrong_aud = keys.make_token(USER_A, aud="https://completely-different-service.example")
+    assert client.get("/me", headers={"Authorization": f"Bearer {wrong_aud}"}).status_code == 401
+    missing_aud = keys.make_token(USER_A, aud=None)
+    assert client.get("/me", headers={"Authorization": f"Bearer {missing_aud}"}).status_code == 401
+    valid_aud = keys.make_token(USER_A, aud=TEST_ISSUER)
+    r = client.get("/me", headers={"Authorization": f"Bearer {valid_aud}"})
     assert r.status_code == 200
     assert r.json()["user_id"] == USER_A["sub"]
 
 
-def test_jwt_multi_algorithm_es256_and_rs256_accepted(api):
-    """Documents finding: auth.py allows ES256 and RS256 even though Neon Auth uses EdDSA."""
+def test_jwt_only_eddsa_algorithm_accepted(api):
+    """H-2: Pin algorithm strictly to EdDSA (Neon Auth Ed25519)."""
     client, _store, keys, _headers = api
-    for alg in ("EdDSA", "ES256", "RS256"):
-        tok = keys.make_token(USER_A, alg=alg, iss=TEST_ISSUER)
-        assert client.get("/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+    assert client.get("/me", headers={"Authorization": f"Bearer {keys.make_token(USER_A, alg='EdDSA', iss=TEST_ISSUER)}"}).status_code == 200
+    for disallowed_alg in ("ES256", "RS256"):
+        tok = keys.make_token(USER_A, alg=disallowed_alg, iss=TEST_ISSUER)
+        assert client.get("/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 401, (
+            f"Expected {disallowed_alg} to be rejected"
+        )
 
 
 def test_idor_user_a_cannot_access_user_b_repos(api):

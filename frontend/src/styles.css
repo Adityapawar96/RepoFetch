@@ -3,7 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "IBM Plex Sans", "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
+  /* UI uses system sans; code stays monospace */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-ground: var(--rf-ground);
@@ -17,6 +18,8 @@
   --color-primary-hover: var(--rf-primary-hover);
   --color-primary-muted: var(--rf-primary-muted);
   --color-on-primary: var(--rf-on-primary);
+  --color-selected: var(--rf-selected);
+  --color-on-selected: var(--rf-on-selected);
   --color-cite: var(--rf-cite);
   --color-cite-gold: var(--rf-warning);
   --color-cite-bg: var(--rf-cite-bg);
@@ -32,97 +35,131 @@
   --color-danger: var(--rf-danger);
 }
 
-/* DEFAULT: Light Theme (crisp technical paper & studio palette) */
+/* Shared M3 Expressive shape, spacing, and motion tokens */
+:root {
+  --rf-radius-pane: 16px;
+  --rf-radius-card: 20px;
+  --rf-radius-composer: 24px;
+  --rf-radius-dialog: 28px;
+  --rf-radius-sheet: 32px;
+  --rf-radius-thumb: 12px;
+  --rf-radius-thumb-sm: 8px;
+  --rf-radius-pill: 9999px;
+
+  --rf-space-1: 4px;
+  --rf-space-2: 8px;
+  --rf-space-3: 16px;
+  --rf-space-4: 24px;
+  --rf-space-5: 32px;
+  --rf-space-6: 48px;
+
+  --rf-ease-spring: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --rf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --rf-dur-fast: 150ms;
+  --rf-dur-mid: 200ms;
+  --rf-dur-slow: 250ms;
+}
+
+/* DEFAULT: Light Theme (M3 Expressive tonal palette, seed #6750A4) */
 :root,
 html.light {
   color-scheme: light;
-  --rf-ground: #F8F9FB;
-  --rf-sidebar: #F1F3F6;
-  --rf-surface: #FFFFFF;
-  --rf-surface-elevated: #EAECEF;
-  --rf-surface-hover: #E2E6EC;
-  --rf-code: #F6F8FA;
-  --rf-code-gutter: #EEF1F5;
-  --rf-primary: #059669;
-  --rf-primary-hover: #047857;
-  --rf-primary-muted: rgba(5, 150, 105, 0.10);
-  --rf-primary-border: rgba(5, 150, 105, 0.30);
+  --rf-ground: #F2ECF4;
+  --rf-sidebar: #F2ECF4;
+  --rf-surface: #FDF7FF;
+  --rf-surface-elevated: #ECE6EE;
+  --rf-surface-hover: #E6E0E9;
+  --rf-code: #FDF7FF;
+  --rf-code-gutter: #F2ECF4;
+  --rf-primary: #65558F;
+  --rf-primary-hover: color-mix(in srgb, var(--rf-primary) 90%, #000000);
+  --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 12%, transparent);
+  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 34%, transparent);
   --rf-on-primary: #FFFFFF;
-  --rf-cite: #0E7490;
+  --rf-selected: #E8DEF8;
+  --rf-on-selected: #4A4458;
+  --rf-cite: #7E5261;
   --rf-on-cite: #FFFFFF;
-  --rf-cite-bg: rgba(14, 116, 144, 0.09);
-  --rf-cite-bg-active: rgba(14, 116, 144, 0.13);
-  --rf-cite-border: rgba(14, 116, 144, 0.42);
-  --rf-cite-border-strong: #0E7490;
-  --rf-cite-line: rgba(8, 145, 178, 0.13);
-  --rf-cite-bar: #0891B2;
-  --rf-cite-sweep: rgba(8, 145, 178, 0.18);
-  --rf-text: #111827;
-  --rf-text-muted: #4B5563;
-  --rf-text-subtle: #6B7280;
-  --rf-hairline: #DCE1E8;
-  --rf-hairline-strong: #C5CDD8;
-  --rf-success: #059669;
-  --rf-success-bg: rgba(5, 150, 105, 0.09);
-  --rf-success-text: #065F46;
-  --rf-warning: #B45309;
-  --rf-warning-bg: rgba(217, 119, 6, 0.10);
-  --rf-warning-text: #92400E;
-  --rf-danger: #DC2626;
-  --rf-danger-bg: rgba(220, 38, 38, 0.08);
-  --rf-danger-text: #991B1B;
-  --rf-line-num: #8C95A6;
-  --rf-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
-  --rf-shadow-btn: 0 1px 2px rgba(5, 150, 105, 0.22);
-  --scrollbar-thumb: #C5CDD8;
+  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 11%, transparent);
+  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 16%, transparent);
+  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 42%, transparent);
+  --rf-cite-border-strong: var(--rf-cite);
+  --rf-cite-line: color-mix(in srgb, var(--rf-cite) 12%, transparent);
+  --rf-cite-bar: var(--rf-cite);
+  --rf-cite-sweep: color-mix(in srgb, var(--rf-cite) 20%, transparent);
+  --rf-text: #1D1B20;
+  --rf-text-muted: #49454E;
+  --rf-text-subtle: color-mix(in srgb, var(--rf-text-muted) 88%, var(--rf-surface));
+  --rf-hairline: #CAC4CF;
+  --rf-hairline-strong: color-mix(in srgb, var(--rf-hairline) 75%, var(--rf-text-muted));
+  --rf-success: #2E6B4E;
+  --rf-success-bg: color-mix(in srgb, var(--rf-success) 11%, transparent);
+  --rf-success-text: #1B4D36;
+  --rf-warning: #9A5B00;
+  --rf-warning-bg: color-mix(in srgb, var(--rf-warning) 12%, transparent);
+  --rf-warning-text: #6E4100;
+  --rf-danger: #BA1A1A;
+  --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 10%, transparent);
+  --rf-danger-text: #8C1111;
+  --rf-line-num: color-mix(in srgb, var(--rf-text-muted) 68%, var(--rf-surface));
+  /* Elevation shadows reserved for floating layers (menus, dialogs, overlays, sheets) */
+  --rf-shadow-float: 0 4px 16px -4px rgba(29, 27, 32, 0.14), 0 12px 32px -8px rgba(29, 27, 32, 0.16);
+  --rf-shadow-card: none;
+  --rf-shadow-btn: none;
+  --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 34%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 70%, transparent);
   --scrollbar-track: transparent;
   accent-color: var(--rf-primary);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-/* Dark Theme: Obsidian Terminal */
+/* Dark Theme: M3 Expressive dark tonal palette (seed #6750A4) */
 html.dark {
   color-scheme: dark;
-  --rf-ground: #0B0C0E;
-  --rf-sidebar: #101215;
-  --rf-surface: #15181C;
-  --rf-surface-elevated: #1C2026;
-  --rf-surface-hover: #22272E;
-  --rf-code: #08090B;
-  --rf-code-gutter: #0C0D10;
-  --rf-primary: #10B981;
-  --rf-primary-hover: #059669;
-  --rf-primary-muted: rgba(16, 185, 129, 0.12);
-  --rf-primary-border: rgba(16, 185, 129, 0.35);
-  --rf-on-primary: #03120C;
-  --rf-cite: #22D3EE;
-  --rf-on-cite: #04161B;
-  --rf-cite-bg: rgba(34, 211, 238, 0.10);
-  --rf-cite-bg-active: rgba(34, 211, 238, 0.16);
-  --rf-cite-border: rgba(34, 211, 238, 0.45);
-  --rf-cite-border-strong: #22D3EE;
-  --rf-cite-line: rgba(34, 211, 238, 0.11);
-  --rf-cite-bar: #22D3EE;
-  --rf-cite-sweep: rgba(34, 211, 238, 0.16);
-  --rf-text: #ECEFF4;
-  --rf-text-muted: #A4ACB9;
-  --rf-text-subtle: #8B94A3;
-  --rf-hairline: #23272F;
-  --rf-hairline-strong: #333944;
-  --rf-success: #10B981;
-  --rf-success-bg: rgba(16, 185, 129, 0.10);
-  --rf-success-text: #D1FAE5;
-  --rf-warning: #F59E0B;
-  --rf-warning-bg: rgba(245, 158, 11, 0.10);
-  --rf-warning-text: #FDE68A;
-  --rf-danger: #EF4444;
-  --rf-danger-bg: rgba(239, 68, 68, 0.10);
-  --rf-danger-text: #FCA5A5;
-  --rf-line-num: #6B7280;
-  --rf-shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.03), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
-  --rf-shadow-btn: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 2px 8px -2px rgba(16, 185, 129, 0.25);
-  --scrollbar-thumb: #23272F;
-  --scrollbar-track: #08090B;
+  --rf-ground: #211F24;
+  --rf-sidebar: #211F24;
+  --rf-surface: #141218;
+  --rf-surface-elevated: #2B292F;
+  --rf-surface-hover: #36343A;
+  --rf-code: #141218;
+  --rf-code-gutter: #211F24;
+  --rf-primary: #CFBDFE;
+  --rf-primary-hover: color-mix(in srgb, var(--rf-primary) 90%, #FFFFFF);
+  --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 14%, transparent);
+  --rf-primary-border: color-mix(in srgb, var(--rf-primary) 36%, transparent);
+  --rf-on-primary: #36275D;
+  --rf-selected: #4A4458;
+  --rf-on-selected: #E8DEF8;
+  --rf-cite: #EEB8C8;
+  --rf-on-cite: #4A2532;
+  --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 13%, transparent);
+  --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 20%, transparent);
+  --rf-cite-border: color-mix(in srgb, var(--rf-cite) 42%, transparent);
+  --rf-cite-border-strong: var(--rf-cite);
+  --rf-cite-line: color-mix(in srgb, var(--rf-cite) 12%, transparent);
+  --rf-cite-bar: var(--rf-cite);
+  --rf-cite-sweep: color-mix(in srgb, var(--rf-cite) 18%, transparent);
+  --rf-text: #E6E0E9;
+  --rf-text-muted: #CAC4CF;
+  --rf-text-subtle: color-mix(in srgb, var(--rf-text-muted) 80%, var(--rf-surface));
+  --rf-hairline: #49454E;
+  --rf-hairline-strong: color-mix(in srgb, var(--rf-hairline) 75%, var(--rf-text-muted));
+  --rf-success: #86D9A6;
+  --rf-success-bg: color-mix(in srgb, var(--rf-success) 13%, transparent);
+  --rf-success-text: #D1F5DE;
+  --rf-warning: #F5C36A;
+  --rf-warning-bg: color-mix(in srgb, var(--rf-warning) 13%, transparent);
+  --rf-warning-text: #FDE7B8;
+  --rf-danger: #FFB4AB;
+  --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 13%, transparent);
+  --rf-danger-text: #FFDAD6;
+  --rf-line-num: color-mix(in srgb, var(--rf-text-muted) 62%, var(--rf-surface));
+  --rf-shadow-float: 0 6px 20px -4px rgba(0, 0, 0, 0.45), 0 16px 40px -8px rgba(0, 0, 0, 0.55);
+  --rf-shadow-card: none;
+  --rf-shadow-btn: none;
+  --scrollbar-thumb: color-mix(in srgb, var(--rf-text-muted) 34%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--rf-text-muted) 70%, transparent);
+  --scrollbar-track: transparent;
 }
 
 @layer base {
@@ -137,12 +174,19 @@ html.dark {
   }
 
   body ::selection {
-    background-color: var(--rf-primary-muted);
-    color: var(--rf-text);
+    background-color: var(--rf-selected);
+    color: var(--rf-on-selected);
   }
 
   * {
     border-color: var(--rf-hairline);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+    letter-spacing: -0.015em;
   }
 
   :where(button, input, textarea, a):focus-visible {
@@ -151,59 +195,54 @@ html.dark {
   }
 }
 
-/* Sharp scrollbars with legacy WebKit fallback */
+/* M3 desktop pill scrollbars: 6px thumb, onSurfaceVariant 34% / 70% hover */
 .rf-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   overscroll-behavior: contain;
 }
 
-@supports not (scrollbar-color: auto) {
-  .rf-scroll {
-    scrollbar-width: auto;
-  }
-
-  .rf-scroll::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  .rf-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--scrollbar-thumb);
-  }
-
-  .rf-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: var(--rf-hairline-strong);
-  }
-
-  .rf-scroll::-webkit-scrollbar-track {
-    background-color: var(--scrollbar-track);
-  }
+.rf-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-/* Snappy keyboard-driven entrance animations */
+.rf-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  min-height: 28px;
+}
+
+.rf-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.rf-scroll::-webkit-scrollbar-track {
+  background-color: var(--scrollbar-track);
+}
+
+/* Expressive entrance animations (springy, not bouncy, 150-250ms) */
 @keyframes rf-snap-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 .anim-snap-1 {
-  animation: rf-snap-in 0.18s cubic-bezier(0.2, 0, 0, 1) both;
+  animation: rf-snap-in var(--rf-dur-fast) var(--rf-ease-spring) both;
 }
 .anim-snap-2 {
-  animation: rf-snap-in 0.22s cubic-bezier(0.2, 0, 0, 1) 0.04s both;
+  animation: rf-snap-in var(--rf-dur-mid) var(--rf-ease-spring) 0.03s both;
 }
 .anim-snap-3 {
-  animation: rf-snap-in 0.26s cubic-bezier(0.2, 0, 0, 1) 0.08s both;
+  animation: rf-snap-in var(--rf-dur-slow) var(--rf-ease-spring) 0.06s both;
 }
 
-/* Citation sweep */
 @keyframes rf-terminal-sweep {
   0% {
     background-position: -100% 0;
@@ -239,13 +278,7 @@ html.dark {
   animation: rf-arrow-flow 1.8s linear infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rf-dotted-arrow {
-    animation: none;
-  }
-}
-
-/* Shiki code panel layout & cited line highlighting */
+/* Shiki code panel layout & cited line highlighting (code stays monospace) */
 .shiki-container pre.shiki {
   margin: 0;
   padding: 0.75rem 0;
@@ -269,7 +302,7 @@ html.dark {
   padding-right: 1.25rem;
   border-left: 3px solid transparent;
   min-height: 1.65em;
-  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1);
+  transition: background-color var(--rf-dur-fast) var(--rf-ease-standard);
 }
 
 .shiki-container .code-line-context {
@@ -294,7 +327,7 @@ html.dark {
   );
   background-size: 50% 100%;
   background-repeat: no-repeat;
-  animation: rf-terminal-sweep 1.05s cubic-bezier(0.2, 0, 0, 1) 0.12s 1 forwards;
+  animation: rf-terminal-sweep 1.05s var(--rf-ease-spring) 0.1s 1 forwards;
 }
 
 .shiki-container .code-line-number {
@@ -318,13 +351,13 @@ html.dark {
   flex: 1;
 }
 
-/* Styled native <progress> bar */
+/* M3 pill progress track */
 progress.rf-progress {
   appearance: none;
   border: 0 solid;
   overflow: clip;
-  border-radius: 3px;
-  background: var(--rf-hairline);
+  border-radius: 9999px;
+  background: var(--rf-surface-highest, var(--rf-surface-hover));
   container-type: inline-size;
   --progress-bar-indeterminate-size: 35%;
   --progress-bar-indeterminate-duration: 1.3s;
@@ -336,15 +369,15 @@ progress.rf-progress::-webkit-progress-bar {
 
 progress.rf-progress::-webkit-progress-value {
   background: var(--rf-primary);
-  border-radius: 3px;
-  transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
+  border-radius: 9999px;
+  transition: inline-size var(--rf-dur-slow) var(--rf-ease-spring);
   animation: var(--progress-bar-animation, none);
 }
 
 progress.rf-progress::-moz-progress-bar {
   background: var(--rf-primary);
-  border-radius: 3px;
-  transition: inline-size 0.25s cubic-bezier(0.2, 0, 0, 1);
+  border-radius: 9999px;
+  transition: inline-size var(--rf-dur-slow) var(--rf-ease-spring);
   animation: var(--progress-bar-animation, none);
 }
 
@@ -366,7 +399,7 @@ progress.rf-progress:indeterminate {
   }
 }
 
-/* Sheet slide-in/out keyframes */
+/* Expressive dialog/overlay/sheet keyframes (150-250ms) */
 @keyframes rf-fade-in {
   from {
     opacity: 0;
@@ -382,6 +415,17 @@ progress.rf-progress:indeterminate {
   }
   to {
     opacity: 0;
+  }
+}
+
+@keyframes rf-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -422,24 +466,59 @@ progress.rf-progress:indeterminate {
 }
 
 .rf-sheet-overlay[data-state="open"] {
-  animation: rf-fade-in 150ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-fade-in var(--rf-dur-fast) var(--rf-ease-standard);
 }
 .rf-sheet-overlay[data-state="closed"] {
-  animation: rf-fade-out 120ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-fade-out var(--rf-dur-fast) var(--rf-ease-standard);
+}
+
+.rf-dialog-pop[data-state="open"] {
+  animation: rf-pop-in var(--rf-dur-mid) var(--rf-ease-spring);
 }
 
 .rf-sheet-content[data-side="left"][data-state="open"] {
-  animation: rf-slide-in-left 220ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-slide-in-left var(--rf-dur-slow) var(--rf-ease-spring);
 }
 .rf-sheet-content[data-side="left"][data-state="closed"] {
-  animation: rf-slide-out-left 160ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-slide-out-left var(--rf-dur-fast) var(--rf-ease-standard);
 }
 
 .rf-sheet-content[data-side="right"][data-state="open"] {
-  animation: rf-slide-in-right 220ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-slide-in-right var(--rf-dur-slow) var(--rf-ease-spring);
 }
 .rf-sheet-content[data-side="right"][data-state="closed"] {
-  animation: rf-slide-out-right 160ms cubic-bezier(0.2, 0, 0, 1);
+  animation: rf-slide-out-right var(--rf-dur-fast) var(--rf-ease-standard);
+}
+
+/* M3 Expressive resizable separator pill handle */
+.rf-separator {
+  position: relative;
+  display: flex;
+  width: 12px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  cursor: col-resize;
+  outline: none;
+}
+
+.rf-separator::after {
+  content: "";
+  width: 4px;
+  height: 36px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--rf-text-muted) 28%, transparent);
+  transition: height var(--rf-dur-fast) var(--rf-ease-spring),
+    width var(--rf-dur-fast) var(--rf-ease-spring),
+    background-color var(--rf-dur-fast) var(--rf-ease-standard);
+}
+
+.rf-separator:hover::after,
+.rf-separator:focus-visible::after,
+.rf-separator[data-separator="active"]::after {
+  width: 5px;
+  height: 64px;
+  background-color: var(--rf-primary);
 }
 
 /* Reduced motion support */
@@ -451,7 +530,9 @@ progress.rf-progress:indeterminate {
   .spin-snap,
   .rf-skeleton,
   .rf-sheet-overlay,
-  .rf-sheet-content {
+  .rf-dialog-pop,
+  .rf-sheet-content,
+  .rf-dotted-arrow {
     animation: none !important;
   }
   progress.rf-progress {

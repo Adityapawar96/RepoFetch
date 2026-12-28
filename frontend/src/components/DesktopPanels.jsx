@@ -10,7 +10,6 @@ import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panel
 export default function DesktopPanels({
   sidebarCollapsed = false,
   showViewer = false,
-  section = "repos",
   sidebar,
   chat,
   viewer,
@@ -23,7 +22,7 @@ export default function DesktopPanels({
   }, [sidebarCollapsed, showViewer]);
 
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({
-    id: `rf-minimal-${section}-${layoutIds.join("-")}`,
+    id: `rf-minimal-${layoutIds.join("-")}`,
     panelIds: layoutIds,
     storage: localStorage,
   });
@@ -35,7 +34,7 @@ export default function DesktopPanels({
           {sidebar}
         </div>
         <Group
-          key={`collapsed-${section}-${showViewer}`}
+          key={`collapsed-${showViewer}`}
           className="min-h-0 min-w-0 flex-1"
           defaultLayout={defaultLayout}
           onLayoutChanged={onLayoutChanged}
@@ -58,7 +57,7 @@ export default function DesktopPanels({
 
   return (
     <Group
-      key={`expanded-${section}-${showViewer}`}
+      key={`expanded-${showViewer}`}
       className="h-full min-h-0 w-full bg-[var(--rf-ground)]"
       defaultLayout={defaultLayout}
       onLayoutChanged={onLayoutChanged}

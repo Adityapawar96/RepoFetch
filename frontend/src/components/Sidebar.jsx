@@ -362,7 +362,7 @@ export default function Sidebar({
             className={cn(
               "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
               section === "repos"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
                 : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
             )}
           >
@@ -378,7 +378,7 @@ export default function Sidebar({
             className={cn(
               "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
               section === "documents"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
                 : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
             )}
           >
@@ -485,7 +485,7 @@ export default function Sidebar({
           <div
             role="tablist"
             aria-label="Workspace"
-            className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--rf-selected)]/60 p-0.5"
+            className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline)]"
           >
             <button
               type="button"
@@ -495,7 +495,7 @@ export default function Sidebar({
               className={cn(
                 "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
                 section === "repos"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -509,7 +509,7 @@ export default function Sidebar({
               className={cn(
                 "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
                 section === "documents"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >

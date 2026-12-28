@@ -1058,7 +1058,6 @@ export default function App() {
         <DesktopPanels
           sidebarCollapsed={sidebarCollapsed}
           showViewer={show.code}
-          section={section}
           sidebar={activeSidebar}
           chat={activeChat}
           viewer={activeViewer}

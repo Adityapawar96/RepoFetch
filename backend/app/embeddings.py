@@ -14,6 +14,7 @@ Key design choices (accuracy strictly preserved):
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import threading
@@ -39,6 +40,7 @@ from app.embedding_limiter import (
 from app.schema import EMBEDDING_DIM, touch_repo_heartbeat, update_repo_index_state
 
 HEARTBEAT_INTERVAL_SECONDS = 60.0
+_logger = logging.getLogger(__name__)
 
 
 class _HeartbeatThread:
@@ -58,8 +60,8 @@ class _HeartbeatThread:
         while not self._stop.wait(self._interval):
             try:
                 touch_repo_heartbeat(self._repo_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("Repo %s heartbeat failed (%s).", self._repo_id, type(exc).__name__)
 
     def __enter__(self) -> _HeartbeatThread:
         self._thread.start()
@@ -217,8 +219,8 @@ class _ReusableConnection:
         if self._conn is not None:
             try:
                 self._conn.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("Failed to close reusable DB connection (%s).", type(exc).__name__)
             self._conn = None
 
     def __enter__(self) -> _ReusableConnection:
@@ -425,8 +427,8 @@ def embed_repo_chunks(
                     conn.commit()
 
                 db.run(_push_cooldown)
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("Repo %s cooldown status update failed (%s).", repo_id, type(exc).__name__)
             timing["db_ms"] += (time.perf_counter() - t_db_w) * 1000.0
 
         def _is_cancelled() -> bool:
@@ -519,8 +521,8 @@ def embed_repo_chunks(
                         conn=conn,
                     )
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("Repo %s stopped status persist failed (%s).", repo_id, type(exc).__name__)
             return {
                 "repo_id": repo_id,
                 "model": EMBEDDING_MODEL,
@@ -549,8 +551,8 @@ def embed_repo_chunks(
                         conn=conn,
                     )
                 )
-            except Exception:
-                pass
+            except Exception as exc_db:
+                _logger.warning("Repo %s daily_limit status persist failed (%s).", repo_id, type(exc_db).__name__)
             timing["db_ms"] += (time.perf_counter() - t_db_e) * 1000.0
             raise
         except Exception as exc:
@@ -569,8 +571,8 @@ def embed_repo_chunks(
                         conn=conn,
                     )
                 )
-            except Exception:
-                pass
+            except Exception as exc_db:
+                _logger.warning("Repo %s failed status persist failed (%s).", repo_id, type(exc_db).__name__)
             timing["db_ms"] += (time.perf_counter() - t_db_e) * 1000.0
             raise
 
@@ -713,9 +715,9 @@ def start_repo_embed_job(repo_id: int, *, started_by_user_id: str | None = None)
         try:
             with _HeartbeatThread(repo_id):
                 embed_repo_chunks(repo_id, force=False, stop_event=cancel_event)
-        except Exception:
+        except Exception as exc:
             # Failure status + user-friendly message are already persisted by embed_repo_chunks.
-            pass
+            _logger.warning("Background embedding job stopped for repo %s (%s).", repo_id, type(exc).__name__)
         finally:
             with _JOB_LOCK:
                 _ACTIVE_REPO_JOBS.discard(repo_id)

@@ -10,6 +10,7 @@ import psycopg
 from app import embeddings, main
 from app.auth import AuthUser
 from app.embedding_limiter import (
+    EmbeddingCancelledError,
     EmbeddingDailyLimitError,
     SharedEmbeddingRateLimiter,
     split_into_token_batches,
@@ -117,7 +118,7 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
         gate = threading.Event()
         entered = threading.Event()
 
-        def fake_embed_repo_chunks(repo_id, force=False):
+        def fake_embed_repo_chunks(repo_id, force=False, stop_event=None):
             entered.set()
             gate.wait(timeout=3.0)
             return {}
@@ -182,6 +183,48 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
     def test_agents_dir_is_skipped(self):
         self.assertTrue(is_skipped_dir(".agents"))
         self.assertTrue(is_skipped_dir(".AGENTS"))
+
+    def test_stop_repo_embed_job_signals_cancel_event_and_persists_stopped(self):
+        ev = threading.Event()
+        fake_conn = MagicMock()
+        cur = MagicMock()
+        cur.fetchone.return_value = (42, 500, 120)
+        fake_conn.__enter__.return_value = fake_conn
+        fake_conn.cursor.return_value.__enter__.return_value = cur
+
+        with embeddings._JOB_LOCK:
+            embeddings._CANCEL_EVENTS[42] = ev
+        try:
+            with (
+                patch.object(embeddings, "get_connection", return_value=fake_conn),
+                patch.object(embeddings, "update_repo_index_state") as mock_update,
+            ):
+                res = embeddings.stop_repo_embed_job(42)
+            self.assertTrue(ev.is_set())
+            self.assertTrue(res["stopped"])
+            self.assertEqual(res["index_status"], "stopped")
+            self.assertEqual(res["embed_done"], 120)
+            self.assertEqual(res["embed_total"], 500)
+            mock_update.assert_called_once()
+            self.assertEqual(mock_update.call_args.kwargs["status"], "stopped")
+        finally:
+            with embeddings._JOB_LOCK:
+                embeddings._CANCEL_EVENTS.pop(42, None)
+
+    def test_limiter_acquire_cancels_immediately_on_stop_event(self):
+        limiter = SharedEmbeddingRateLimiter(
+            rpm_limit=10,
+            tpm_limit=100,
+            rpd_limit=100,
+            reserve_rpm=0,
+            reserve_tpm=0,
+            reserve_rpd=0,
+        )
+        limiter.acquire(["x" * 350], priority="background")
+        stop_ev = threading.Event()
+        stop_ev.set()
+        with self.assertRaises(EmbeddingCancelledError):
+            limiter.acquire(["y" * 100], priority="background", stop_event=stop_ev)
 
 
 if __name__ == "__main__":

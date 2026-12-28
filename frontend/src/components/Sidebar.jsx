@@ -7,6 +7,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Square,
   Terminal,
   Trash2,
   X,
@@ -157,9 +158,11 @@ export default function Sidebar({
   onNewChat,
   onIngestAndEmbed,
   onReindexRepo,
+  onStopEmbed = null,
   onRemoveRepo,
   ingesting,
   reindexingRepoId = null,
+  stoppingRepoId = null,
   ingestStatus,
   ingestError,
   onRetryLoad = null,
@@ -305,6 +308,19 @@ export default function Sidebar({
           <p className="font-mono text-xs leading-relaxed text-[var(--rf-text-muted)]">
             {embedProgress?.message || ingestStatus}
           </p>
+          {onStopEmbed && embedProgress?.repoId && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={stoppingRepoId === embedProgress.repoId}
+              onClick={() => onStopEmbed(embedProgress.repoId)}
+              className="w-full border-[var(--rf-danger)]/40 text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)]"
+            >
+              <Square className="h-3 w-3 fill-current" strokeWidth={2} aria-hidden="true" />
+              <span>{stoppingRepoId === embedProgress.repoId ? "Stopping..." : "Stop indexing"}</span>
+            </Button>
+          )}
         </div>
       )}
 
@@ -450,7 +466,7 @@ export default function Sidebar({
                       <span
                         className={cn(
                           "block font-mono text-xs tabular-nums",
-                          repo.index_status === "daily_limit" || repo.index_status === "cooling_down"
+                          repo.index_status === "daily_limit" || repo.index_status === "cooling_down" || repo.index_status === "stopped"
                             ? "text-[var(--rf-warning-text)]"
                             : repo.index_status === "failed"
                             ? "text-[var(--rf-danger-text)]"
@@ -465,6 +481,8 @@ export default function Sidebar({
                           ? `Cooling down ${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count}`
                           : repo.index_status === "daily_limit"
                           ? `Daily limit (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
+                          : repo.index_status === "stopped"
+                          ? `Stopped (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
                           : repo.index_status === "failed"
                           ? `Paused (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
                           : `${repo.file_count} files, ${repo.chunk_count} chunks`}
@@ -475,11 +493,26 @@ export default function Sidebar({
                   <div
                     className={cn(
                       "absolute right-1 flex items-center gap-0.5 transition-opacity duration-100 lg:right-1.5",
-                      isSelected || isReindexingThis
+                      isSelected || isReindexingThis || ["embedding", "cooling_down", "parsing"].includes(repo.index_status)
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                     )}
                   >
+                    {onStopEmbed && ["embedding", "cooling_down", "parsing"].includes(repo.index_status) && (
+                      <button
+                        type="button"
+                        disabled={stoppingRepoId === repo.repo_id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onStopEmbed(repo.repo_id);
+                        }}
+                        title={`Stop indexing ${repo.name}`}
+                        aria-label={`Stop indexing ${repo.name}`}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-danger-text)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-danger-bg)] disabled:pointer-events-none disabled:opacity-40 lg:h-6 lg:w-6"
+                      >
+                        <Square className="h-3 w-3 fill-current" strokeWidth={2} />
+                      </button>
+                    )}
                     {onReindexRepo && (
                       <button
                         type="button"

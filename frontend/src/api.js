@@ -79,6 +79,12 @@ export function embedRepo(repoId) {
   });
 }
 
+export function stopEmbedRepo(repoId) {
+  return request(`/repos/${repoId}/embed/stop`, {
+    method: "POST",
+  });
+}
+
 export function reindexRepo(repoId) {
   return request(`/repos/${repoId}/reindex`, {
     method: "POST",

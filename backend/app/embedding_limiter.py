@@ -109,6 +109,10 @@ class EmbeddingDailyLimitError(RuntimeError):
         self.reset_at = reset_at
 
 
+class EmbeddingCancelledError(RuntimeError):
+    """Raised when a user cancels an active background embedding job."""
+
+
 class SharedEmbeddingRateLimiter:
     """Thread-safe shared sliding-window limiter with reserved interactive query capacity."""
 
@@ -223,6 +227,7 @@ class SharedEmbeddingRateLimiter:
         *,
         priority: str = "background",
         on_wait: Callable[[int, str], None] | None = None,
+        stop_event: threading.Event | None = None,
     ) -> float:
         """Reserve quota for `texts` (each text counts as 1 request). Returns total seconds waited."""
         if not texts:
@@ -238,6 +243,8 @@ class SharedEmbeddingRateLimiter:
 
         try:
             while True:
+                if stop_event is not None and stop_event.is_set():
+                    raise EmbeddingCancelledError("Embedding stopped by user.")
                 wait_s = 0.0
                 reason = "rate_limit"
                 with self._lock:
@@ -285,9 +292,13 @@ class SharedEmbeddingRateLimiter:
 
                 if on_wait and reason == "rate_limit":
                     on_wait(max(1, math.ceil(wait_s)), reason)
-                # Sleep in short chunks so UI countdown stays fresh and queries aren't stuck behind stale sleeps.
+                # Sleep in short chunks so UI countdown stays fresh and Stop cancels immediately.
                 step = min(wait_s, 1.0 if is_query else 5.0)
-                self._sleep(step)
+                if stop_event is not None:
+                    if stop_event.wait(step):
+                        raise EmbeddingCancelledError("Embedding stopped by user.")
+                else:
+                    self._sleep(step)
                 waited_total += step
         finally:
             if is_query:

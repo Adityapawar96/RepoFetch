@@ -20,6 +20,7 @@ import {
   reindexRepo,
   retryDocument,
   setUnauthorizedHandler,
+  stopEmbedRepo,
   uploadDocuments,
 } from "./api.js";
 import AuthScreen from "./components/AuthScreen.jsx";
@@ -55,6 +56,7 @@ export default function App() {
 
   const [ingesting, setIngesting] = useState(false);
   const [reindexingRepoId, setReindexingRepoId] = useState(null);
+  const [stoppingRepoId, setStoppingRepoId] = useState(null);
   const [ingestStatus, setIngestStatus] = useState("");
   const [ingestError, setIngestError] = useState("");
   const [embedProgress, setEmbedProgress] = useState(null);
@@ -173,6 +175,18 @@ export default function App() {
           setIngesting(false);
           setReindexingRepoId(null);
           setIngestStatus("");
+          await refreshProfileAndUsage();
+        } else if (status === "stopped") {
+          stopStatusPolling();
+          const updated = await listRepos();
+          setRepos(updated);
+          setIngesting(false);
+          setReindexingRepoId(null);
+          setStoppingRepoId(null);
+          setEmbedProgress(null);
+          setIngestStatus(
+            st.index_message || `Stopped at ${done}/${total} chunks. Click re-index to resume.`
+          );
           await refreshProfileAndUsage();
         } else if (status === "failed") {
           stopStatusPolling();
@@ -668,6 +682,28 @@ export default function App() {
     }
   }
 
+  async function handleStopEmbed(repoId) {
+    if (!repoId || stoppingRepoId) return;
+    setStoppingRepoId(repoId);
+    setIngestError("");
+    try {
+      const res = await stopEmbedRepo(repoId);
+      stopStatusPolling();
+      const updated = await listRepos();
+      setRepos(updated);
+      setIngesting(false);
+      setReindexingRepoId(null);
+      setEmbedProgress(null);
+      setIngestStatus(
+        res.index_message || `Stopped at ${res.embed_done ?? 0}/${res.embed_total ?? 0} chunks.`
+      );
+    } catch (err) {
+      setIngestError(err.message);
+    } finally {
+      setStoppingRepoId(null);
+    }
+  }
+
   async function handleRemoveRepo(repoId) {
     try {
       await deleteRepo(repoId);
@@ -860,9 +896,11 @@ export default function App() {
     onNewChat: handleNewChat,
     onIngestAndEmbed: handleIngestAndEmbed,
     onReindexRepo: handleReindexRepo,
+    onStopEmbed: handleStopEmbed,
     onRemoveRepo: handleRemoveRepo,
     ingesting,
     reindexingRepoId,
+    stoppingRepoId,
     ingestStatus,
     ingestError,
     onRetryLoad: apiUnavailable ? loadWorkspace : null,

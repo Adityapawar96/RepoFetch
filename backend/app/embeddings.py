@@ -31,6 +31,7 @@ from app.config import (
 )
 from app.db import get_connection
 from app.embedding_limiter import (
+    EmbeddingCancelledError,
     EmbeddingDailyLimitError,
     get_embedding_limiter,
     split_into_token_batches,
@@ -46,6 +47,7 @@ DAILY_RETRY_RE = re.compile(r"retry in\s+\d+h", re.IGNORECASE)
 
 _JOB_LOCK = threading.Lock()
 _ACTIVE_REPO_JOBS: set[int] = set()
+_CANCEL_EVENTS: dict[int, threading.Event] = {}
 _REPO_LIVE_META: dict[int, dict] = {}
 
 
@@ -196,6 +198,7 @@ def _embed_with_retry(
     priority: str = "background",
     on_wait: Callable[[int, str], None] | None = None,
     timing: dict[str, float] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> list[list[float]]:
     """Call Gemini embed_content through the shared rate limiter, respecting 429 cooldowns."""
     limiter = get_embedding_limiter()
@@ -205,7 +208,14 @@ def _embed_with_retry(
     )
 
     for attempt in range(MAX_RETRIES + 1):
-        waited_s = limiter.acquire(contents, priority=priority, on_wait=on_wait)
+        if stop_event is not None and stop_event.is_set():
+            raise EmbeddingCancelledError("Embedding stopped by user.")
+        waited_s = limiter.acquire(
+            contents,
+            priority=priority,
+            on_wait=on_wait,
+            stop_event=stop_event,
+        )
         if timing is not None:
             timing["wait_ms"] = timing.get("wait_ms", 0.0) + waited_s * 1000.0
 
@@ -244,7 +254,11 @@ def _embed_with_retry(
                 f"{attempt + 1}/{MAX_RETRIES}..."
             )
             t_wait = time.perf_counter()
-            time.sleep(wait_seconds)
+            if stop_event is not None:
+                if stop_event.wait(wait_seconds):
+                    raise EmbeddingCancelledError("Embedding stopped by user.")
+            else:
+                time.sleep(wait_seconds)
             if timing is not None:
                 timing["wait_ms"] = timing.get("wait_ms", 0.0) + (time.perf_counter() - t_wait) * 1000.0
 
@@ -272,6 +286,7 @@ def embed_repo_chunks(
     *,
     force: bool = False,
     on_progress: Callable[[int, int, str], None] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> dict:
     """Embed unembedded chunks (resumable after failure) using 1 reused DB connection and shared limiter."""
     t_start = time.perf_counter()
@@ -339,7 +354,7 @@ def embed_repo_chunks(
 
         def _on_wait(wait_seconds: int, reason: str) -> None:
             nonlocal last_cooldown_push
-            if reason != "rate_limit":
+            if reason != "rate_limit" or (stop_event is not None and stop_event.is_set()):
                 return
             _set_repo_live_meta(repo_id, cooldown_until=time.time() + wait_seconds)
             now = time.perf_counter()
@@ -349,22 +364,50 @@ def embed_repo_chunks(
             done_now = min(total_chunks, base_done + embedded_count)
             t_db_w = time.perf_counter()
             try:
-                db.run(
-                    lambda conn: update_repo_index_state(
-                        repo_id,
-                        status="cooling_down",
-                        message=f"Cooling down ({wait_seconds}s) before next batch ({done_now}/{total_chunks})...",
-                        embed_done=done_now,
-                        embed_total=total_chunks,
-                        conn=conn,
-                    )
-                )
+                def _push_cooldown(conn: psycopg.Connection):
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            UPDATE repos
+                            SET index_status = %s,
+                                index_message = %s,
+                                embed_done = %s,
+                                embed_total = %s
+                            WHERE id = %s AND index_status <> 'stopped';
+                            """,
+                            (
+                                "cooling_down",
+                                f"Cooling down ({wait_seconds}s) before next batch ({done_now}/{total_chunks})...",
+                                done_now,
+                                total_chunks,
+                                repo_id,
+                            ),
+                        )
+                    conn.commit()
+
+                db.run(_push_cooldown)
             except Exception:
                 pass
             timing["db_ms"] += (time.perf_counter() - t_db_w) * 1000.0
 
+        def _is_cancelled() -> bool:
+            if stop_event is not None and stop_event.is_set():
+                return True
+            try:
+                def _check_status(conn: psycopg.Connection):
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT index_status FROM repos WHERE id = %s;", (repo_id,))
+                        r = cur.fetchone()
+                        return r[0] if r else "stopped"
+                return db.run(_check_status) == "stopped"
+            except Exception:
+                return False
+
         try:
             for idx_group in batch_index_groups:
+                if _is_cancelled():
+                    raise EmbeddingCancelledError("Embedding stopped by user.")
+
                 batch_rows = [rows[i] for i in idx_group]
                 batch_texts = [all_texts[i] for i in idx_group]
 
@@ -375,6 +418,7 @@ def embed_repo_chunks(
                     priority="background",
                     on_wait=_on_wait,
                     timing=timing,
+                    stop_event=stop_event,
                 )
                 _set_repo_live_meta(repo_id, cooldown_until=0.0)
 
@@ -406,7 +450,7 @@ def embed_repo_chunks(
                                 index_message = %s,
                                 embed_done = %s,
                                 embed_total = %s
-                            WHERE id = %s;
+                            WHERE id = %s AND index_status <> 'stopped';
                             """,
                             ("embedding", _msg, _done, total_chunks, repo_id),
                         )
@@ -419,6 +463,35 @@ def embed_repo_chunks(
                     on_progress(done_so_far, total_chunks, msg)
                 print(f"[embeddings] Saved {done_so_far}/{total_chunks} chunks")
 
+        except EmbeddingCancelledError:
+            done_now = min(total_chunks, base_done + embedded_count)
+            _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=None)
+            msg = f"Stopped at {done_now}/{total_chunks} chunks. Completed batches are saved — click Re-index to resume."
+            try:
+                db.run(
+                    lambda conn: update_repo_index_state(
+                        repo_id,
+                        status="stopped",
+                        message=msg,
+                        embed_done=done_now,
+                        embed_total=total_chunks,
+                        conn=conn,
+                    )
+                )
+            except Exception:
+                pass
+            return {
+                "repo_id": repo_id,
+                "model": EMBEDDING_MODEL,
+                "dimensions": EMBEDDING_DIM,
+                "stopped": True,
+                "index_status": "stopped",
+                "index_message": msg,
+                "embedded_now": embedded_count,
+                "total_embedded": done_now,
+                "total_chunks": total_chunks,
+                "remaining_unembedded": max(0, total_chunks - done_now),
+            }
         except EmbeddingDailyLimitError as exc:
             done_now = base_done + embedded_count
             _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=exc.reset_at)
@@ -576,6 +649,8 @@ def start_repo_embed_job(repo_id: int) -> dict:
                 "reset_at": meta.get("reset_at"),
             }
         _ACTIVE_REPO_JOBS.add(repo_id)
+        cancel_event = threading.Event()
+        _CANCEL_EVENTS[repo_id] = cancel_event
 
     update_repo_index_state(
         repo_id,
@@ -587,13 +662,15 @@ def start_repo_embed_job(repo_id: int) -> dict:
 
     def _runner() -> None:
         try:
-            embed_repo_chunks(repo_id, force=False)
+            embed_repo_chunks(repo_id, force=False, stop_event=cancel_event)
         except Exception:
             # Failure status + user-friendly message are already persisted by embed_repo_chunks.
             pass
         finally:
             with _JOB_LOCK:
                 _ACTIVE_REPO_JOBS.discard(repo_id)
+                if _CANCEL_EVENTS.get(repo_id) is cancel_event:
+                    _CANCEL_EVENTS.pop(repo_id, None)
 
     t = threading.Thread(
         target=_runner,
@@ -612,6 +689,57 @@ def start_repo_embed_job(repo_id: int) -> dict:
         "total_embedded": total_embedded,
         "total_chunks": total_chunks,
         "remaining_unembedded": remaining,
+        "cooldown_seconds": 0,
+        "reset_at": None,
+    }
+
+
+def stop_repo_embed_job(repo_id: int) -> dict:
+    """Signal any running embedding job for `repo_id` to stop and persist `stopped` status."""
+    with _JOB_LOCK:
+        ev = _CANCEL_EVENTS.get(repo_id)
+        if ev is not None:
+            ev.set()
+        entry = _REPO_LIVE_META.get(repo_id)
+        if entry is not None:
+            entry["cooldown_until"] = 0.0
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT r.id, COUNT(c.id), COUNT(c.embedding)
+                FROM repos r
+                LEFT JOIN code_chunks c ON c.repo_id = r.id
+                WHERE r.id = %s
+                GROUP BY r.id;
+                """,
+                (repo_id,),
+            )
+            row = cur.fetchone()
+    if row is None:
+        raise ValueError(f"Repository with id {repo_id} not found.")
+
+    total_chunks = int(row[1] or 0)
+    total_embedded = int(row[2] or 0)
+    msg = f"Stopped at {total_embedded}/{total_chunks} chunks. Completed batches are saved — click Re-index to resume."
+    update_repo_index_state(
+        repo_id,
+        status="stopped",
+        message=msg,
+        embed_done=total_embedded,
+        embed_total=total_chunks,
+    )
+    return {
+        "repo_id": repo_id,
+        "stopped": True,
+        "index_status": "stopped",
+        "index_message": msg,
+        "embed_done": total_embedded,
+        "embed_total": total_chunks,
+        "total_embedded": total_embedded,
+        "total_chunks": total_chunks,
+        "remaining_unembedded": max(0, total_chunks - total_embedded),
         "cooldown_seconds": 0,
         "reset_at": None,
     }

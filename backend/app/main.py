@@ -15,7 +15,12 @@ from app.config import (
 )
 from app.db import check_database
 from app.documents.router import router as documents_router
-from app.embeddings import embed_repo_chunks, get_repo_live_meta, start_repo_embed_job
+from app.embeddings import (
+    embed_repo_chunks,
+    get_repo_live_meta,
+    start_repo_embed_job,
+    stop_repo_embed_job,
+)
 from app.ingestion.git_loader import parse_github_url
 from app.ingestion.pipeline import ingest_repository
 from app.rag import answer_question
@@ -344,6 +349,24 @@ def embed_repo(
         raise HTTPException(
             status_code=502,
             detail=f"Could not start embedding job ({type(exc).__name__}).",
+        ) from exc
+
+
+@app.post("/repos/{repo_id}/embed/stop")
+def stop_embed_repo(
+    repo_id: int,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Stop an active background embedding job for a repo in the user's account (keeps saved batches)."""
+    _require_user_repo(user, repo_id)
+    try:
+        return stop_repo_embed_job(repo_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not stop embedding job ({type(exc).__name__}).",
         ) from exc
 
 

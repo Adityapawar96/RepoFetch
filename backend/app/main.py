@@ -1,6 +1,10 @@
 """FastAPI entrypoint for RepoFetch (multi-user, Neon Auth JWT + RLS + quotas)."""
 
+from collections import deque
 from contextlib import asynccontextmanager
+import threading
+import time
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +39,7 @@ from app.schema import (
     get_repo_by_id,
     get_repo_by_url,
     get_repo_chunks,
+    get_repo_index_started_by,
     get_repo_status,
     init_schema,
     link_user_repo,
@@ -69,6 +74,37 @@ app.add_middleware(
 )
 
 app.include_router(documents_router)
+
+
+class _SlidingWindowRateLimiter:
+    """Thread-safe per-user rolling-window rate limiter for job control endpoints."""
+
+    def __init__(self, max_requests: int, window_seconds: float) -> None:
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self._window_seconds
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= self._max_requests:
+                return False
+            bucket.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+_STOP_LIMITER = _SlidingWindowRateLimiter(max_requests=6, window_seconds=60.0)
+_REINDEX_LIMITER = _SlidingWindowRateLimiter(max_requests=3, window_seconds=60.0)
+_ACTIVE_INDEX_STATUSES = {"embedding", "cooling_down", "cloning", "parsing"}
 
 
 class IngestRequest(BaseModel):
@@ -224,10 +260,24 @@ def remove_repo(
 @app.post("/repos/{repo_id}/reindex")
 def reindex_repo(
     repo_id: int,
-    user: AuthUser = Depends(get_current_user),
+    user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
     """Re-clone and incrementally re-index a repo belonging to the logged-in user."""
     repo = _require_user_repo(user, repo_id)
+    meta = get_repo_live_meta(repo_id)
+    active = bool(meta.get("job_active")) or repo.get("index_status") in _ACTIVE_INDEX_STATUSES
+    if active:
+        job_owner = meta.get("started_by") or get_repo_index_started_by(repo_id)
+        if job_owner and job_owner != user.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another user is currently indexing this repository. Please try again when it finishes.",
+            )
+    if not _REINDEX_LIMITER.allow(user.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many re-index requests. Please wait a minute before trying again.",
+        )
     limit = get_max_repos_per_day()
     allowed, _used = consume_repo_quota(user.user_id, limit)
     if not allowed:
@@ -237,7 +287,7 @@ def reindex_repo(
         )
     try:
         ingest_result = ingest_repository(repo["url"], repo_id_hint=repo_id)
-        job_result = start_repo_embed_job(repo_id)
+        job_result = start_repo_embed_job(repo_id, started_by_user_id=user.user_id)
         return {**ingest_result, **job_result}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -328,7 +378,7 @@ def get_single_chunk(
 @app.post("/repos/{repo_id}/embed", status_code=status.HTTP_202_ACCEPTED)
 def embed_repo(
     repo_id: int,
-    user: AuthUser = Depends(get_current_user),
+    user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
     """Start a resumable background embedding job for unembedded chunks in the user's repo."""
     _require_user_repo(user, repo_id)
@@ -340,7 +390,7 @@ def embed_repo(
             detail=f"Daily embedding limit reached ({limit}/day). Try again tomorrow.",
         )
     try:
-        return start_repo_embed_job(repo_id)
+        return start_repo_embed_job(repo_id, started_by_user_id=user.user_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -355,12 +405,19 @@ def embed_repo(
 @app.post("/repos/{repo_id}/embed/stop")
 def stop_embed_repo(
     repo_id: int,
-    user: AuthUser = Depends(get_current_user),
+    user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
-    """Stop an active background embedding job for a repo in the user's account (keeps saved batches)."""
+    """Stop an active background embedding job started by this user (keeps saved batches)."""
     _require_user_repo(user, repo_id)
+    if not _STOP_LIMITER.allow(user.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many stop requests. Please wait a minute before trying again.",
+        )
     try:
-        return stop_repo_embed_job(repo_id)
+        return stop_repo_embed_job(repo_id, requested_by_user_id=user.user_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:

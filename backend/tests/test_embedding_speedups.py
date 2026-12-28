@@ -188,18 +188,19 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
         ev = threading.Event()
         fake_conn = MagicMock()
         cur = MagicMock()
-        cur.fetchone.return_value = (42, 500, 120)
+        cur.fetchone.return_value = (42, "embedding", "u1", 500, 120)
         fake_conn.__enter__.return_value = fake_conn
         fake_conn.cursor.return_value.__enter__.return_value = cur
 
         with embeddings._JOB_LOCK:
             embeddings._CANCEL_EVENTS[42] = ev
+            embeddings._REPO_LIVE_META[42] = {"started_by": "u1"}
         try:
             with (
                 patch.object(embeddings, "get_connection", return_value=fake_conn),
                 patch.object(embeddings, "update_repo_index_state") as mock_update,
             ):
-                res = embeddings.stop_repo_embed_job(42)
+                res = embeddings.stop_repo_embed_job(42, requested_by_user_id="u1")
             self.assertTrue(ev.is_set())
             self.assertTrue(res["stopped"])
             self.assertEqual(res["index_status"], "stopped")
@@ -210,6 +211,7 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
         finally:
             with embeddings._JOB_LOCK:
                 embeddings._CANCEL_EVENTS.pop(42, None)
+                embeddings._REPO_LIVE_META.pop(42, None)
 
     def test_limiter_acquire_cancels_immediately_on_stop_event(self):
         limiter = SharedEmbeddingRateLimiter(

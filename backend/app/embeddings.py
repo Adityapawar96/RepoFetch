@@ -51,12 +51,16 @@ _CANCEL_EVENTS: dict[int, threading.Event] = {}
 _REPO_LIVE_META: dict[int, dict] = {}
 
 
+_UNSET = object()
+
+
 def _set_repo_live_meta(
     repo_id: int,
     *,
     cooldown_until: float = 0.0,
     reset_at: str | None = None,
     timings: dict | None = None,
+    started_by: str | None | object = _UNSET,
 ) -> None:
     with _JOB_LOCK:
         entry = _REPO_LIVE_META.get(repo_id, {})
@@ -67,11 +71,13 @@ def _set_repo_live_meta(
             entry["reset_at"] = None
         if timings is not None:
             entry["timings"] = timings
+        if started_by is not _UNSET:
+            entry["started_by"] = started_by
         _REPO_LIVE_META[repo_id] = entry
 
 
 def get_repo_live_meta(repo_id: int) -> dict:
-    """Return live in-memory cooldown countdown, daily reset time, and active job flag."""
+    """Return live in-memory cooldown countdown, daily reset time, active flag, and internal owner."""
     with _JOB_LOCK:
         entry = dict(_REPO_LIVE_META.get(repo_id, {}))
         active = repo_id in _ACTIVE_REPO_JOBS
@@ -82,6 +88,7 @@ def get_repo_live_meta(repo_id: int) -> dict:
         "cooldown_seconds": cooldown_s,
         "reset_at": entry.get("reset_at"),
         "timings": entry.get("timings"),
+        "started_by": entry.get("started_by"),
     }
 
 
@@ -465,7 +472,7 @@ def embed_repo_chunks(
 
         except EmbeddingCancelledError:
             done_now = min(total_chunks, base_done + embedded_count)
-            _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=None)
+            _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=None, started_by=None)
             msg = f"Stopped at {done_now}/{total_chunks} chunks. Completed batches are saved — click Re-index to resume."
             try:
                 db.run(
@@ -475,6 +482,7 @@ def embed_repo_chunks(
                         message=msg,
                         embed_done=done_now,
                         embed_total=total_chunks,
+                        started_by=None,
                         conn=conn,
                     )
                 )
@@ -494,7 +502,7 @@ def embed_repo_chunks(
             }
         except EmbeddingDailyLimitError as exc:
             done_now = base_done + embedded_count
-            _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=exc.reset_at)
+            _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=exc.reset_at, started_by=None)
             t_db_e = time.perf_counter()
             try:
                 db.run(
@@ -504,6 +512,7 @@ def embed_repo_chunks(
                         message=f"Daily limit reached at {done_now}/{total_chunks}. Resets at {exc.reset_at}.",
                         embed_done=done_now,
                         embed_total=total_chunks,
+                        started_by=None,
                         conn=conn,
                     )
                 )
@@ -513,7 +522,7 @@ def embed_repo_chunks(
             raise
         except Exception as exc:
             done_now = base_done + embedded_count
-            _set_repo_live_meta(repo_id, cooldown_until=0.0)
+            _set_repo_live_meta(repo_id, cooldown_until=0.0, started_by=None)
             t_db_e = time.perf_counter()
             try:
                 db.run(
@@ -523,6 +532,7 @@ def embed_repo_chunks(
                         message=f"Paused at {done_now}/{total_chunks} chunks: {type(exc).__name__}. Click re-index to resume.",
                         embed_done=done_now,
                         embed_total=total_chunks,
+                        started_by=None,
                         conn=conn,
                     )
                 )
@@ -549,6 +559,7 @@ def embed_repo_chunks(
                 message=f"Ready ({total_embedded}/{total_chunks} chunks embedded).",
                 embed_done=total_embedded,
                 embed_total=total_chunks,
+                started_by=None,
                 conn=conn,
             )
         )
@@ -563,7 +574,7 @@ def embed_repo_chunks(
         "batches": len(batch_index_groups),
         "chunks_embedded": embedded_count,
     }
-    _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=None, timings=summary_timings)
+    _set_repo_live_meta(repo_id, cooldown_until=0.0, reset_at=None, timings=summary_timings, started_by=None)
     print(
         f"[embeddings] repo={repo_id} done={total_embedded}/{total_chunks} "
         f"batches={len(batch_index_groups)} api={summary_timings['embed_api_ms']:.0f}ms "
@@ -583,7 +594,7 @@ def embed_repo_chunks(
     }
 
 
-def start_repo_embed_job(repo_id: int) -> dict:
+def start_repo_embed_job(repo_id: int, *, started_by_user_id: str | None = None) -> dict:
     """Start a resumable background embedding job for `repo_id`, never running two for the same repo."""
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -613,6 +624,7 @@ def start_repo_embed_job(repo_id: int) -> dict:
             message=f"Ready ({total_embedded}/{total_chunks} chunks embedded).",
             embed_done=total_embedded,
             embed_total=total_chunks,
+            started_by=None,
         )
         return {
             "repo_id": repo_id,
@@ -651,6 +663,9 @@ def start_repo_embed_job(repo_id: int) -> dict:
         _ACTIVE_REPO_JOBS.add(repo_id)
         cancel_event = threading.Event()
         _CANCEL_EVENTS[repo_id] = cancel_event
+        entry = _REPO_LIVE_META.get(repo_id, {})
+        entry["started_by"] = started_by_user_id
+        _REPO_LIVE_META[repo_id] = entry
 
     update_repo_index_state(
         repo_id,
@@ -658,6 +673,7 @@ def start_repo_embed_job(repo_id: int) -> dict:
         message=f"Queued embedding ({remaining} chunks remaining)...",
         embed_done=total_embedded,
         embed_total=total_chunks,
+        started_by=started_by_user_id,
     )
 
     def _runner() -> None:
@@ -671,6 +687,9 @@ def start_repo_embed_job(repo_id: int) -> dict:
                 _ACTIVE_REPO_JOBS.discard(repo_id)
                 if _CANCEL_EVENTS.get(repo_id) is cancel_event:
                     _CANCEL_EVENTS.pop(repo_id, None)
+                    meta = _REPO_LIVE_META.get(repo_id)
+                    if meta is not None:
+                        meta["started_by"] = None
 
     t = threading.Thread(
         target=_runner,
@@ -694,21 +713,17 @@ def start_repo_embed_job(repo_id: int) -> dict:
     }
 
 
-def stop_repo_embed_job(repo_id: int) -> dict:
-    """Signal any running embedding job for `repo_id` to stop and persist `stopped` status."""
-    with _JOB_LOCK:
-        ev = _CANCEL_EVENTS.get(repo_id)
-        if ev is not None:
-            ev.set()
-        entry = _REPO_LIVE_META.get(repo_id)
-        if entry is not None:
-            entry["cooldown_until"] = 0.0
+def stop_repo_embed_job(repo_id: int, *, requested_by_user_id: str | None = None) -> dict:
+    """Signal any running embedding job for `repo_id` to stop and persist `stopped` status.
 
+    Only the user who started an active job can stop it; non-owners receive `PermissionError`.
+    """
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT r.id, COUNT(c.id), COUNT(c.embedding)
+                SELECT r.id, r.index_status, r.index_started_by,
+                       COUNT(c.id), COUNT(c.embedding)
                 FROM repos r
                 LEFT JOIN code_chunks c ON c.repo_id = r.id
                 WHERE r.id = %s
@@ -720,8 +735,25 @@ def stop_repo_embed_job(repo_id: int) -> dict:
     if row is None:
         raise ValueError(f"Repository with id {repo_id} not found.")
 
-    total_chunks = int(row[1] or 0)
-    total_embedded = int(row[2] or 0)
+    db_status = row[1] or ""
+    db_owner = row[2]
+    total_chunks = int(row[3] or 0)
+    total_embedded = int(row[4] or 0)
+
+    with _JOB_LOCK:
+        entry = _REPO_LIVE_META.get(repo_id)
+        active = repo_id in _ACTIVE_REPO_JOBS
+        owner = (entry.get("started_by") if entry else None) or db_owner
+        if owner and requested_by_user_id is not None and owner != requested_by_user_id:
+            if active or db_status in {"embedding", "cooling_down", "cloning", "parsing"}:
+                raise PermissionError("Only the user who started this indexing job can stop it.")
+        ev = _CANCEL_EVENTS.get(repo_id)
+        if ev is not None:
+            ev.set()
+        if entry is not None:
+            entry["cooldown_until"] = 0.0
+            entry["started_by"] = None
+
     msg = f"Stopped at {total_embedded}/{total_chunks} chunks. Completed batches are saved — click Re-index to resume."
     update_repo_index_state(
         repo_id,
@@ -729,6 +761,7 @@ def stop_repo_embed_job(repo_id: int) -> dict:
         message=msg,
         embed_done=total_embedded,
         embed_total=total_chunks,
+        started_by=None,
     )
     return {
         "repo_id": repo_id,

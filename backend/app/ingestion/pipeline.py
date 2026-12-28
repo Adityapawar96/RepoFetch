@@ -16,24 +16,18 @@ def ingest_repository(
     repo_id_hint: int | None = None,
     on_progress: Callable[[str, str], None] | None = None,
 ) -> dict:
-    """Ingest a public GitHub repo (any language) into PostgreSQL without losing unchanged embeddings."""
-    if repo_id_hint is not None:
-        update_repo_index_state(
-            repo_id_hint,
-            status="cloning",
-            message="Cloning repository from GitHub...",
-        )
+    """Ingest a public GitHub repo (any language) into PostgreSQL without losing unchanged embeddings.
+
+    On re-index (`repo_id_hint` provided), existing repo status and chunks are left
+    untouched until `save_repo_chunks` commits atomically, so clone/parse failures
+    never disrupt users reading the previous index.
+    """
+    _ = repo_id_hint
     if on_progress:
         on_progress("cloning", "Cloning repository from GitHub...")
 
     repo = clone_repository(url)
 
-    if repo_id_hint is not None:
-        update_repo_index_state(
-            repo_id_hint,
-            status="parsing",
-            message="Scanning files and parsing code with Tree-sitter...",
-        )
     if on_progress:
         on_progress("parsing", "Scanning files and parsing code with Tree-sitter...")
 

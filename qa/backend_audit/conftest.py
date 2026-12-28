@@ -378,7 +378,7 @@ def api(keys: KeyBundle, store: MemoryStore):
                 "chunks_needing_embed": 3,
             }
 
-    def fake_start_embed(repo_id: int):
+    def fake_start_embed(repo_id: int, *, started_by_user_id: str | None = None):
         with store.lock:
             store._maybe_fail()
             if repo_id not in store.repos:
@@ -386,6 +386,7 @@ def api(keys: KeyBundle, store: MemoryStore):
             store.started_embed_jobs.append(repo_id)
             r = store.repos[repo_id]
             r["index_status"] = "embedding"
+            r["index_started_by"] = started_by_user_id
             return {
                 "repo_id": repo_id,
                 "started": True,
@@ -400,14 +401,20 @@ def api(keys: KeyBundle, store: MemoryStore):
                 "reset_at": None,
             }
 
-    def fake_stop_embed(repo_id: int):
+    def fake_stop_embed(repo_id: int, *, requested_by_user_id: str | None = None):
         with store.lock:
             store._maybe_fail()
             if repo_id not in store.repos:
                 raise ValueError(f"Repository with id {repo_id} not found.")
-            store.stopped_embed_jobs.append(repo_id)
             r = store.repos[repo_id]
+            owner = r.get("index_started_by")
+            if owner and requested_by_user_id and owner != requested_by_user_id:
+                raise PermissionError("Only the user who started this indexing job can stop it.")
+            store.stopped_embed_jobs.append(repo_id)
+            if repo_id in store.started_embed_jobs:
+                store.started_embed_jobs.remove(repo_id)
             r["index_status"] = "stopped"
+            r["index_started_by"] = None
             return {"repo_id": repo_id, "stopped": True, "index_status": "stopped", "index_message": "Stopped"}
 
     def fake_delete_doc_and_cits(uid: str, doc_id: int) -> bool:
@@ -437,6 +444,7 @@ def api(keys: KeyBundle, store: MemoryStore):
         patch.object(main_mod, "list_user_repos", lambda uid: (store._maybe_fail(), [copy.deepcopy(store.repos[r]) for r in store.user_repos.get(uid, set()) if r in store.repos])[1]),
         patch.object(main_mod, "get_repo_by_url", lambda url: (store._maybe_fail(), copy.deepcopy(store.repos[store.repo_by_url[url]]) if url in store.repo_by_url else None)[1]),
         patch.object(main_mod, "get_repo_by_id", lambda rid: (store._maybe_fail(), copy.deepcopy(store.repos.get(rid)))[1]),
+        patch.object(main_mod, "get_repo_index_started_by", lambda rid: store.repos[rid].get("index_started_by") if rid in store.repos else None),
         patch.object(main_mod, "user_has_repo", lambda uid, rid: (store._maybe_fail(), rid in store.user_repos.get(uid, set()))[1]),
         patch.object(main_mod, "link_user_repo", lambda uid, rid: (store._maybe_fail(), store.user_repos.setdefault(uid, set()).add(rid), True)[2]),
         patch.object(
@@ -466,7 +474,13 @@ def api(keys: KeyBundle, store: MemoryStore):
             "cooldown_seconds": 0,
             "reset_at": None,
         }),
-        patch.object(main_mod, "get_repo_live_meta", lambda rid: {"job_active": rid in store.started_embed_jobs, "cooldown_seconds": 0, "reset_at": None, "timings": None}),
+        patch.object(main_mod, "get_repo_live_meta", lambda rid: {
+            "job_active": rid in store.started_embed_jobs,
+            "cooldown_seconds": 0,
+            "reset_at": None,
+            "timings": None,
+            "started_by": store.repos[rid].get("index_started_by") if rid in store.repos else None,
+        }),
         patch.object(main_mod, "get_repo_chunks", lambda rid, file_path=None, limit=100, include_content=False: [
             {k: v for k, v in c.items() if k in ("id", "file_path", "language", "symbol_name", "chunk_type", "start_line", "end_line") or (include_content and k == "content")}
             for c in store.chunks.values()
@@ -513,6 +527,8 @@ def api(keys: KeyBundle, store: MemoryStore):
         patch.object(doc_router_mod, "answer_document_question", lambda uid, doc_ids, q, history=None, top_k=6, mode="hybrid_rerank": {"found": True, "answer": f"Doc answer for {q}", "citations": [], "model": "gemini-3.5-flash-lite", "retrieval_mode": mode, "retrieved_count": len(doc_ids)}),
     ]
 
+    main_mod._STOP_LIMITER.reset()
+    main_mod._REINDEX_LIMITER.reset()
     for p in patches:
         p.start()
     try:
@@ -524,3 +540,5 @@ def api(keys: KeyBundle, store: MemoryStore):
     finally:
         for p in reversed(patches):
             p.stop()
+        main_mod._STOP_LIMITER.reset()
+        main_mod._REINDEX_LIMITER.reset()

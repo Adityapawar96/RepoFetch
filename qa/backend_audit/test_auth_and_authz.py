@@ -165,19 +165,97 @@ def test_idor_user_a_cannot_access_user_b_documents(api):
     assert (USER_B["sub"], bid, "original", 0) in store.doc_blobs
 
 
-def test_shared_public_repo_allows_cross_user_stop_and_reindex_disruption(api):
-    """Documents confirmed design gap: once both A and B link public repo R, B can stop/reindex A's job."""
+def test_shared_public_repo_only_job_starter_can_stop_and_stop_is_rate_limited(api):
+    """H-4: Only the user who started a shared repo embed job can stop it, and stops/reindexes are rate-limited."""
     client, store, _keys, headers = api
-    repo_a, _ = store.seed_repo(USER_A["sub"], "https://github.com/oss/shared", owner="oss", name="shared", chunk_count=10, embed_done=3, index_status="embedding")
+    repo_a, _ = store.seed_repo(USER_A["sub"], "https://github.com/oss/shared", owner="oss", name="shared", chunk_count=10, embed_done=3, index_status="ready")
 
-    # User B links the same shared repo via /repos/ingest (free, no quota consumed)
+    # User A starts the embedding job
+    r_start = client.post(f"/repos/{repo_a['repo_id']}/embed", headers=headers(USER_A))
+    assert r_start.status_code == 202
+    assert store.repos[repo_a["repo_id"]]["index_started_by"] == USER_A["sub"]
+
+    # User B links the same shared repo via /repos/ingest
     r_link = client.post("/repos/ingest", json={"url": "https://github.com/oss/shared"}, headers=headers(USER_B))
     assert r_link.status_code == 200
     assert r_link.json()["repo_id"] == repo_a["repo_id"]
     assert r_link.json()["reused_shared_repo"] is False  # Half-embedded
 
-    # User B stops the shared repo's active embedding job started for User A!
-    r_stop = client.post(f"/repos/{repo_a['repo_id']}/embed/stop", headers=headers(USER_B))
-    assert r_stop.status_code == 200
+    # User B cannot stop User A's active job -> 403 Forbidden
+    r_stop_b = client.post(f"/repos/{repo_a['repo_id']}/embed/stop", headers=headers(USER_B))
+    assert r_stop_b.status_code == 403
+    assert store.repos[repo_a["repo_id"]]["index_status"] == "embedding"
+
+    # User B cannot re-index while User A's job is active -> 409 Conflict
+    r_reindex_b = client.post(f"/repos/{repo_a['repo_id']}/reindex", headers=headers(USER_B))
+    assert r_reindex_b.status_code == 409
+
+    # User A (starter) CAN stop their own job
+    r_stop_a = client.post(f"/repos/{repo_a['repo_id']}/embed/stop", headers=headers(USER_A))
+    assert r_stop_a.status_code == 200
     assert store.repos[repo_a["repo_id"]]["index_status"] == "stopped"
-    assert repo_a["repo_id"] in store.stopped_embed_jobs
+
+    # Repeated /embed/stop calls by User A hit per-user rate limit -> 429
+    codes = [client.post(f"/repos/{repo_a['repo_id']}/embed/stop", headers=headers(USER_A)).status_code for _ in range(8)]
+    assert 429 in codes
+
+
+def test_reindex_rate_limit_and_keeps_old_chunks_on_clone_failure(api):
+    """H-4: Re-index is rate-limited and clone failures never overwrite existing repo status or chunks."""
+    from unittest.mock import patch
+    from app.ingestion import pipeline as pipeline_mod
+
+    client, store, _keys, headers = api
+    repo_a, _ = store.seed_repo(USER_A["sub"], "https://github.com/oss/keep-old", owner="oss", name="keep-old", chunk_count=4, embed_done=4, index_status="ready")
+
+    codes = [client.post(f"/repos/{repo_a['repo_id']}/reindex", headers=headers(USER_A)).status_code for _ in range(5)]
+    assert codes[:3] == [200, 200, 200]
+    assert 429 in codes
+
+    # Verify real pipeline leaves DB status untouched when clone fails on re-index.
+    with (
+        patch.object(pipeline_mod, "clone_repository", side_effect=RuntimeError("clone failed")),
+        patch.object(pipeline_mod, "update_repo_index_state") as mock_update,
+    ):
+        try:
+            pipeline_mod.ingest_repository("https://github.com/oss/keep-old", repo_id_hint=repo_a["repo_id"])
+            assert False, "Expected RuntimeError"
+        except RuntimeError:
+            pass
+    mock_update.assert_not_called()
+
+
+def test_real_stop_repo_embed_job_rejects_non_owner():
+    """H-4: Real stop_repo_embed_job raises PermissionError for a non-owner without touching cancel event."""
+    import threading
+    from unittest.mock import MagicMock, patch
+    from app import embeddings as emb_mod
+
+    ev = threading.Event()
+    fake_conn = MagicMock()
+    cur = MagicMock()
+    cur.fetchone.return_value = (777, "embedding", USER_A["sub"], 20, 5)
+    fake_conn.__enter__.return_value = fake_conn
+    fake_conn.cursor.return_value.__enter__.return_value = cur
+
+    with emb_mod._JOB_LOCK:
+        emb_mod._ACTIVE_REPO_JOBS.add(777)
+        emb_mod._CANCEL_EVENTS[777] = ev
+        emb_mod._REPO_LIVE_META[777] = {"started_by": USER_A["sub"]}
+    try:
+        with (
+            patch.object(emb_mod, "get_connection", return_value=fake_conn),
+            patch.object(emb_mod, "update_repo_index_state") as mock_update,
+        ):
+            try:
+                emb_mod.stop_repo_embed_job(777, requested_by_user_id=USER_B["sub"])
+                assert False, "Expected PermissionError"
+            except PermissionError:
+                pass
+        assert not ev.is_set()
+        mock_update.assert_not_called()
+    finally:
+        with emb_mod._JOB_LOCK:
+            emb_mod._ACTIVE_REPO_JOBS.discard(777)
+            emb_mod._CANCEL_EVENTS.pop(777, None)
+            emb_mod._REPO_LIVE_META.pop(777, None)

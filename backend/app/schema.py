@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS repos (
     skipped_files_json TEXT,
     index_status TEXT NOT NULL DEFAULT 'ready',
     index_message TEXT,
+    index_started_by TEXT,
     embed_done INTEGER NOT NULL DEFAULT 0,
     embed_total INTEGER NOT NULL DEFAULT 0,
     ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -48,6 +49,7 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS skipped_summary_json TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS skipped_files_json TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_status TEXT NOT NULL DEFAULT 'ready';
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_message TEXT;
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_started_by TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_done INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_total INTEGER NOT NULL DEFAULT 0;
 
@@ -203,6 +205,9 @@ def init_schema() -> None:
     init_documents_schema()
 
 
+_UNSET = object()
+
+
 def update_repo_index_state(
     repo_id: int,
     *,
@@ -210,11 +215,13 @@ def update_repo_index_state(
     message: str | None = None,
     embed_done: int | None = None,
     embed_total: int | None = None,
+    started_by: str | None | object = _UNSET,
     conn=None,
 ) -> None:
     """Persist live indexing/embedding progress on the repos table for UI polling.
 
     When `conn` is provided, reuses the caller's DB connection and commits immediately.
+    Pass `started_by=None` to explicitly clear the active job owner.
     """
     sets: list[str] = []
     params: list = []
@@ -230,6 +237,9 @@ def update_repo_index_state(
     if embed_total is not None:
         sets.append("embed_total = %s")
         params.append(embed_total)
+    if started_by is not _UNSET:
+        sets.append("index_started_by = %s")
+        params.append(started_by)
     if not sets:
         return
     params.append(repo_id)
@@ -243,6 +253,18 @@ def update_repo_index_state(
         with own_conn.cursor() as cur:
             cur.execute(sql, params)
         own_conn.commit()
+
+
+def get_repo_index_started_by(repo_id: int) -> str | None:
+    """Return the user_id that started the current indexing job, if any (internal only)."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT index_started_by FROM repos WHERE id = %s;",
+                (repo_id,),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
 
 
 def save_repo_chunks(

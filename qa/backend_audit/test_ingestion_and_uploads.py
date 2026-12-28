@@ -61,16 +61,57 @@ def test_git_loader_case_collision_shares_lock_and_folder():
     assert l1 is l2
 
 
-def test_enforce_repo_limits_ignores_git_directory(tmp_path: Path):
-    """Documents finding: .git directory size is excluded from MAX_REPO_BYTES enforcement."""
+def test_enforce_repo_limits_counts_git_directory_and_preflights(tmp_path: Path):
+    """M-5: .git directory bytes count toward MAX_REPO_BYTES, and preflight rejects oversized repos before clone."""
+    from unittest.mock import MagicMock, patch
+
     git_dir = tmp_path / ".git" / "objects"
     git_dir.mkdir(parents=True)
-    # 2 MB inside .git, only 10 bytes in working tree
+    # 2 MB inside .git, only 2 bytes in working tree
     (git_dir / "pack-big.pack").write_bytes(b"X" * (2 * 1024 * 1024))
     (tmp_path / "README.md").write_text("hi", encoding="utf-8")
 
-    # Passes 1 MB limit because .git is skipped!
-    git_loader._enforce_repo_limits(tmp_path, max_bytes=1 * 1024 * 1024, max_files=100)
+    with pytest.raises(ValueError, match="size limit"):
+        git_loader._enforce_repo_limits(tmp_path, max_bytes=1 * 1024 * 1024, max_files=100)
+
+    # Pre-clone GitHub API check rejects repos above limit before invoking git clone.
+    fake_resp = MagicMock()
+    fake_resp.read.return_value = b'{"size": 500000}'  # 500,000 KB (~488 MB)
+    fake_resp.__enter__.return_value = fake_resp
+    with patch("urllib.request.urlopen", return_value=fake_resp):
+        with pytest.raises(ValueError, match="size limit"):
+            git_loader._check_github_repo_size_preflight("big", "repo", max_bytes=200 * 1024 * 1024)
+
+    # In-flight clone monitor kills git and cleans up when directory crosses MAX_REPO_BYTES.
+    killed = []
+
+    class FakeProc:
+        def __init__(self, dest: Path):
+            self._polls = 0
+            self.returncode = -9
+            (dest / ".git").mkdir(parents=True, exist_ok=True)
+            (dest / ".git" / "huge.pack").write_bytes(b"Z" * 4096)
+
+        def poll(self):
+            self._polls += 1
+            return None if self._polls == 1 else self.returncode
+
+        def kill(self):
+            killed.append(True)
+
+        def communicate(self):
+            return "", ""
+
+    with (
+        patch.object(git_loader, "REPOS_DIR", tmp_path / "repos"),
+        patch.object(git_loader, "MAX_REPO_BYTES", 1024),
+        patch.object(git_loader, "_check_github_repo_size_preflight"),
+        patch.object(git_loader.subprocess, "Popen", side_effect=lambda cmd, **_kw: FakeProc(Path(cmd[-1]))),
+    ):
+        with pytest.raises(ValueError, match="size limit"):
+            git_loader.clone_repository("https://github.com/acme/inflight")
+    assert killed == [True]
+    assert not (tmp_path / "repos" / "acme__inflight").exists()
 
 
 def test_read_disk_context_blocks_path_traversal(tmp_path: Path, monkeypatch):

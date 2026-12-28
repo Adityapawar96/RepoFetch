@@ -23,22 +23,30 @@ class TestGitLoaderSafety(unittest.TestCase):
         events = []
         events_lock = threading.Lock()
 
-        def fake_run(cmd, **_kwargs):
-            if "clone" in cmd:
-                dest = Path(cmd[-1])
-                dest.mkdir(parents=True, exist_ok=True)
-                (dest / "app.py").write_text("x = 1\n", encoding="utf-8")
-                with events_lock:
-                    events.append("enter")
-                time.sleep(0.05)
-                with events_lock:
-                    events.append("exit")
-                return SimpleNamespace(returncode=0, stdout="", stderr="")
+        def fake_popen(cmd, **_kwargs):
+            dest = Path(cmd[-1])
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "app.py").write_text("x = 1\n", encoding="utf-8")
+            with events_lock:
+                events.append("enter")
+            time.sleep(0.05)
+            with events_lock:
+                events.append("exit")
+            return SimpleNamespace(
+                returncode=0,
+                poll=lambda: 0,
+                kill=lambda: None,
+                communicate=lambda: ("", ""),
+            )
+
+        def fake_run(_cmd, **_kwargs):
             return SimpleNamespace(returncode=0, stdout="deadbeef\n", stderr="")
 
         with tempfile.TemporaryDirectory() as tmp:
             with (
                 patch.object(git_loader, "REPOS_DIR", Path(tmp)),
+                patch.object(git_loader, "_check_github_repo_size_preflight"),
+                patch.object(git_loader.subprocess, "Popen", side_effect=fake_popen),
                 patch.object(git_loader.subprocess, "run", side_effect=fake_run),
             ):
                 t1 = threading.Thread(target=git_loader.clone_repository, args=("https://github.com/a/b",))
@@ -53,18 +61,27 @@ class TestGitLoaderSafety(unittest.TestCase):
     def test_git_terminal_prompt_disabled(self):
         captured_envs = []
 
-        def fake_run(cmd, **kwargs):
+        def fake_popen(cmd, **kwargs):
             captured_envs.append(kwargs.get("env") or {})
-            if "clone" in cmd:
-                dest = Path(cmd[-1])
-                dest.mkdir(parents=True, exist_ok=True)
-                (dest / "main.py").write_text("print('hi')\n", encoding="utf-8")
-                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            dest = Path(cmd[-1])
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "main.py").write_text("print('hi')\n", encoding="utf-8")
+            return SimpleNamespace(
+                returncode=0,
+                poll=lambda: 0,
+                kill=lambda: None,
+                communicate=lambda: ("", ""),
+            )
+
+        def fake_run(_cmd, **kwargs):
+            captured_envs.append(kwargs.get("env") or {})
             return SimpleNamespace(returncode=0, stdout="cafebabe\n", stderr="")
 
         with tempfile.TemporaryDirectory() as tmp:
             with (
                 patch.object(git_loader, "REPOS_DIR", Path(tmp)),
+                patch.object(git_loader, "_check_github_repo_size_preflight"),
+                patch.object(git_loader.subprocess, "Popen", side_effect=fake_popen),
                 patch.object(git_loader.subprocess, "run", side_effect=fake_run),
             ):
                 git_loader.clone_repository("https://github.com/octocat/hello")

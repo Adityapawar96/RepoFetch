@@ -14,9 +14,15 @@ export function getInitialTheme() {
 export function applyTheme(theme) {
   const normalized = theme === "dark" ? "dark" : "light";
   const root = document.documentElement;
+  root.classList.add("theme-switching");
   root.classList.remove("light", "dark");
   root.classList.add(normalized);
   root.style.colorScheme = normalized;
+  // Flush styles immediately so every control flips in unison without mid-transition contrast lag.
+  void root.offsetHeight;
+  requestAnimationFrame(() => {
+    root.classList.remove("theme-switching");
+  });
   try {
     window.localStorage.setItem(STORAGE_KEY, normalized);
   } catch {

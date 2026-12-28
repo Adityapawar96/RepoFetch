@@ -129,7 +129,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
             </span>
           </div>
           <span className="rounded-full bg-[var(--rf-selected)] px-3 py-1 text-xs font-semibold text-[var(--rf-on-selected)]">
-            Sign in
+            {mode === "signin" ? "Sign in" : "Sign up"}
           </span>
         </div>
 

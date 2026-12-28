@@ -521,6 +521,12 @@ progress.rf-progress:indeterminate {
   background-color: var(--rf-primary);
 }
 
+/* Prevent per-component color transitions from lagging behind instant theme switches */
+html.theme-switching,
+html.theme-switching * {
+  transition: none !important;
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   .anim-snap-1,

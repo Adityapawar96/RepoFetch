@@ -6,7 +6,6 @@ import {
   FileText,
   FolderGit2,
   Info,
-  Loader2,
   MoreHorizontal,
   PanelLeft,
   PanelLeftClose,
@@ -21,9 +20,11 @@ import UserMenu from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { MenuPopover } from "@/components/ui/menu-popover";
+import { Progress, Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBackToClose } from "@/lib/useBackToClose";
+import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
 const STALE_MS = 15 * 60 * 1000;
@@ -91,19 +92,19 @@ function IndexDetailsDialog({ repo, open, onOpenChange }) {
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] dark:bg-black/55" />
-        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 flex max-h-[80vh] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
+        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 flex max-h-[80vh] w-[min(calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)),460px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
           <div className="flex items-start justify-between gap-3 border-b border-[var(--rf-hairline)] px-5 py-4">
             <div className="min-w-0">
               <DialogPrimitive.Title className="truncate text-[16px] font-semibold text-[var(--rf-text)]">
                 Index details
               </DialogPrimitive.Title>
-              <DialogPrimitive.Description className="mt-0.5 truncate font-mono text-[12px] text-[var(--rf-text-muted)]">
+              <DialogPrimitive.Description className="mt-0.5 break-all font-mono text-[12px] text-[var(--rf-text-muted)]">
                 {repo.owner}/{repo.name}
               </DialogPrimitive.Description>
             </div>
             <DialogPrimitive.Close
               aria-label="Close index details"
-              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+              className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               <X className="h-4 w-4" strokeWidth={1.8} />
             </DialogPrimitive.Close>
@@ -222,54 +223,53 @@ function RepoRowMenu({ repo, ingesting, onDetails, onReindex, onRemove, open, on
         <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          className="rf-dialog-pop absolute top-full right-0 z-40 mt-1 w-44 rounded-[12px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-1.5 shadow-[var(--rf-shadow-float)]"
+      <MenuPopover
+        open={open}
+        origin="top-right"
+        className="absolute top-full right-0 z-40 mt-1 w-44"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+            onDetails();
+          }}
+          className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-8"
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-              onDetails();
-            }}
-            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-8"
-          >
-            <Info className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
-            <span>Index details</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={ingesting}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-              onReindex();
-            }}
-            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-45 lg:min-h-8"
-          >
-            <RefreshCw className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
-            <span>Re-index</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={ingesting}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-              onRemove();
-            }}
-            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-45 lg:min-h-8"
-          >
-            <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-            <span>Delete</span>
-          </button>
-        </div>
-      )}
+          <Info className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+          <span>Index details</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={ingesting}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+            onReindex();
+          }}
+          className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-45 lg:min-h-8"
+        >
+          <RefreshCw className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+          <span>Re-index</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={ingesting}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+            onRemove();
+          }}
+          className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-45 lg:min-h-8"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+          <span>Delete</span>
+        </button>
+      </MenuPopover>
     </div>
   );
 }
@@ -308,6 +308,7 @@ export default function Sidebar({
   const [confirmReindexRepo, setConfirmReindexRepo] = useState(null);
   const urlInputRef = useRef(null);
   const urlInputId = useId();
+  const showReposSkeleton = useDelayedVisible(reposLoading, 300);
 
   useBackToClose(urlOpen, () => {
     setUrlOpen(false);
@@ -455,57 +456,68 @@ export default function Sidebar({
           onClick={() => setUrlOpen((v) => !v)}
           data-index-repo-btn="true"
           disabled={ingesting}
-          className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
+          aria-expanded={urlOpen}
+          className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
         >
           <Plus className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} aria-hidden="true" />
           <span>New repo</span>
         </button>
 
-        {urlOpen && (
-          <form onSubmit={handleSubmit} className="space-y-1.5">
-            <label htmlFor={urlInputId} className="sr-only">
-              Public GitHub repository URL
-            </label>
-            <Input
-              ref={urlInputRef}
-              id={urlInputId}
-              type="text"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="github.com/owner/repo"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              disabled={ingesting}
-              required
-              className="font-mono text-[12px]"
-            />
-            <div className="flex justify-end gap-1.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setUrlOpen(false);
-                  setUrl("");
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={ingesting || !url.trim()}>
-                {ingesting ? "Indexing..." : "Add"}
-              </Button>
-            </div>
-          </form>
-        )}
+        <div className="rf-disclosure" data-open={urlOpen ? "true" : "false"} aria-hidden={!urlOpen}>
+          <div className="rf-disclosure-inner">
+            <form onSubmit={handleSubmit} className="space-y-1.5 pt-1 pb-0.5">
+              <label htmlFor={urlInputId} className="sr-only">
+                Public GitHub repository URL
+              </label>
+              <Input
+                ref={urlInputRef}
+                id={urlInputId}
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="github.com/owner/repo"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                disabled={ingesting || !urlOpen}
+                tabIndex={urlOpen ? 0 : -1}
+                required
+                className="font-mono text-[12px]"
+              />
+              <div className="flex justify-end gap-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  tabIndex={urlOpen ? 0 : -1}
+                  onClick={() => {
+                    setUrlOpen(false);
+                    setUrl("");
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={ingesting}
+                  tabIndex={urlOpen ? 0 : -1}
+                  disabled={ingesting || !url.trim()}
+                >
+                  Add
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
 
-        {/* Two-option Repos / Documents switch */}
+        {/* Two-option Repos / Documents switch (distinct active card in light & dark) */}
         {onSwitchSection && (
           <div
             role="tablist"
             aria-label="Workspace"
-            className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline)]"
+            className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)]"
           >
             <button
               type="button"
@@ -513,9 +525,9 @@ export default function Sidebar({
               aria-selected={section === "repos"}
               onClick={() => onSwitchSection("repos")}
               className={cn(
-                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
                 section === "repos"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -527,9 +539,9 @@ export default function Sidebar({
               aria-selected={section === "documents"}
               onClick={() => onSwitchSection("documents")}
               className={cn(
-                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
                 section === "documents"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -542,7 +554,7 @@ export default function Sidebar({
       {/* Live indexing progress / cooling down / daily limit / errors */}
       {ingesting && (
         <div
-          className="mx-3 mb-2 space-y-1.5 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] p-2.5 text-[12px]"
+          className="rf-fade-enter mx-3 mb-2 space-y-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] p-2.5 text-[12px]"
           role="status"
           aria-live="polite"
         >
@@ -551,7 +563,7 @@ export default function Sidebar({
               {embedProgress?.status === "cooling_down" ? (
                 <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={2} />
               ) : (
-                <Loader2 className="spin-snap h-3.5 w-3.5 shrink-0 text-[var(--rf-primary)]" strokeWidth={2} />
+                <Spinner size={13} label="Indexing" />
               )}
               {embedProgress?.status === "cooling_down"
                 ? `Cooling down${embedProgress.cooldownSeconds > 0 ? ` (${embedProgress.cooldownSeconds}s)` : ""}`
@@ -571,9 +583,9 @@ export default function Sidebar({
               type="button"
               disabled={stoppingRepoId === embedProgress.repoId}
               onClick={() => onStopEmbed(embedProgress.repoId)}
-              className="mt-1 flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-[var(--rf-danger-bg)] text-[12px] font-medium text-[var(--rf-danger-text)] hover:opacity-90 disabled:opacity-50 lg:min-h-7"
+              className="rf-pressable flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[var(--rf-radius-row)] border border-[var(--rf-hairline-strong)] bg-transparent text-[12px] font-medium text-[var(--rf-danger-text)] hover:border-[var(--rf-danger)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-50 lg:min-h-7"
             >
-              <Square className="h-3 w-3 fill-current" strokeWidth={2} />
+              <Square className="h-2.5 w-2.5 fill-current" strokeWidth={2} />
               <span>{stoppingRepoId === embedProgress.repoId ? "Stopping..." : "Stop indexing"}</span>
             </button>
           )}
@@ -627,20 +639,23 @@ export default function Sidebar({
       {/* Repository List */}
       <nav className="rf-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Indexed repositories">
         {reposLoading ? (
-          <div className="space-y-1 px-1" role="status" aria-label="Loading repositories">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-9 w-full rounded-[8px]" />
-            ))}
-          </div>
+          showReposSkeleton ? (
+            <div className="rf-fade-enter space-y-1 px-1" role="status" aria-label="Loading repositories">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-11 w-full rounded-[var(--rf-radius-row)] lg:h-9" />
+              ))}
+            </div>
+          ) : null
         ) : repos.length === 0 ? (
           <p className="px-3 py-6 text-center text-[13px] text-[var(--rf-text-muted)]">
-            No repositories yet
+            No repositories yet. Add a public GitHub URL to begin.
           </p>
         ) : (
           <ul className="space-y-0.5">
             {repos.map((repo) => {
               const isSelected = repo.repo_id === selectedRepoId;
               const stalled = isRepoStalled(repo);
+              const trackedInTopCard = ingesting && embedProgress?.repoId === repo.repo_id;
               const isActiveJob = ["embedding", "cooling_down", "cloning", "parsing"].includes(repo.index_status) && !stalled;
               const canResume = stalled || ["paused", "stopped", "failed"].includes(repo.index_status);
               const pct =
@@ -648,7 +663,10 @@ export default function Sidebar({
 
               let attentionLine = null;
               let attentionTone = "text-[var(--rf-text-muted)]";
-              if (stalled) {
+              if (trackedInTopCard) {
+                // Status and Stop button already shown in the live card directly above; avoid duplicate noise.
+                attentionLine = null;
+              } else if (stalled) {
                 attentionLine = `Stalled · ${pct}%`;
                 attentionTone = "text-[var(--rf-danger-text)]";
               } else if (repo.index_status === "embedding" || repo.index_status === "parsing" || repo.index_status === "cloning") {
@@ -670,10 +688,11 @@ export default function Sidebar({
               return (
                 <li
                   key={repo.repo_id}
+                  style={{ viewTransitionName: `rf-repo-${repo.repo_id}` }}
                   className={cn(
-                    "group flex items-center gap-0.5 rounded-[8px] pr-0.5 transition-colors",
+                    "rf-list-item group flex items-center gap-0.5 rounded-[var(--rf-radius-row)] pr-0.5 transition-colors",
                     isSelected
-                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)] shadow-[inset_2px_0_0_var(--rf-primary)]"
                       : "text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]"
                   )}
                 >
@@ -683,7 +702,7 @@ export default function Sidebar({
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
                     className={cn(
-                      "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                      "rf-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2 text-left text-[14px]",
                       attentionLine ? "min-h-11 py-1.5" : "h-11 lg:h-9"
                     )}
                   >
@@ -710,13 +729,13 @@ export default function Sidebar({
                       }}
                       title={`Resume ${repo.name}`}
                       aria-label={`Resume ${repo.name}`}
-                      className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-primary)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-40 lg:h-7 lg:w-7"
+                      className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-row)] text-[var(--rf-primary)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-40 lg:h-7 lg:w-7"
                     >
                       <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
                     </button>
                   )}
 
-                  {onStopEmbed && isActiveJob && (
+                  {onStopEmbed && isActiveJob && !trackedInTopCard && (
                     <button
                       type="button"
                       disabled={stoppingRepoId === repo.repo_id}
@@ -726,7 +745,7 @@ export default function Sidebar({
                       }}
                       title={`Stop indexing ${repo.name}`}
                       aria-label={`Stop indexing ${repo.name}`}
-                      className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-40 lg:h-7 lg:w-7"
+                      className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-row)] text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] disabled:opacity-40 lg:h-7 lg:w-7"
                     >
                       <Square className="h-3 w-3 fill-current" strokeWidth={2} />
                     </button>

@@ -921,6 +921,10 @@ html.theme-switching * {
   animation-timing-function: var(--rf-ease-ledger);
 }
 
+.rf-list-item {
+  view-transition-class: rf-list-item;
+}
+
 ::view-transition-group(.rf-list-item) {
   animation-duration: var(--rf-dur-dialog);
   animation-timing-function: var(--rf-ease-ledger);

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   FileText,
   FolderGit2,
-  Loader2,
   PanelLeft,
   PanelLeftClose,
   RefreshCw,
@@ -14,8 +13,9 @@ import {
 import UserMenu from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Progress } from "@/components/ui/progress";
+import { Progress, Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
 const STALE_MS = 15 * 60 * 1000;
@@ -83,7 +83,9 @@ export default function DocumentSidebar({
   const [dragging, setDragging] = useState(false);
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState(null);
   const fileInputRef = useRef(null);
+  const dragDepthRef = useRef(0);
   const uploadInputId = useId();
+  const showDocsSkeleton = useDelayedVisible(docsLoading, 300);
 
   const readyDocs = documents.filter((d) => d.status === "ready");
   const allReadySelected =
@@ -178,13 +180,21 @@ export default function DocumentSidebar({
     <aside
       className="flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
       aria-label="Documents"
-      onDragOver={(e) => {
+      onDragEnter={(e) => {
         e.preventDefault();
+        dragDepthRef.current += 1;
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragOver={(e) => {
+        e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        dragDepthRef.current = 0;
         setDragging(false);
         handleFiles(e.dataTransfer.files);
       }}
@@ -229,23 +239,25 @@ export default function DocumentSidebar({
         <label
           htmlFor={uploadInputId}
           className={cn(
-            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] transition-colors hover:bg-[var(--rf-surface-hover)] lg:min-h-9",
-            dragging && "border-[var(--rf-primary)] bg-[var(--rf-primary-muted)]"
+            "rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9",
+            dragging
+              ? "border-dashed border-[var(--rf-primary)] bg-[var(--rf-primary-muted)]"
+              : "border-[var(--rf-hairline-strong)]"
           )}
         >
           {uploading ? (
-            <Loader2 className="spin-snap h-4 w-4 shrink-0 text-[var(--rf-primary)]" strokeWidth={1.9} />
+            <Spinner size={14} label="Uploading" />
           ) : (
             <Upload className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} />
           )}
-          <span>{uploading ? "Uploading..." : "Upload"}</span>
+          <span>{uploading ? "Uploading..." : dragging ? "Drop files to upload" : "Upload"}</span>
         </label>
 
         {onSwitchSection && (
           <div
             role="tablist"
             aria-label="Workspace"
-            className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline)]"
+            className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)]"
           >
             <button
               type="button"
@@ -253,9 +265,9 @@ export default function DocumentSidebar({
               aria-selected={section === "repos"}
               onClick={() => onSwitchSection("repos")}
               className={cn(
-                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
                 section === "repos"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -267,9 +279,9 @@ export default function DocumentSidebar({
               aria-selected={section === "documents"}
               onClick={() => onSwitchSection("documents")}
               className={cn(
-                "min-h-9 cursor-pointer rounded-[6px] text-[13px] font-medium transition-colors lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
                 section === "documents"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -281,9 +293,13 @@ export default function DocumentSidebar({
         <p className="px-0.5 text-[12px] text-[var(--rf-text-muted)]">
           Don&apos;t upload sensitive documents.
         </p>
-        <p className="px-0.5 text-[12px] tabular-nums text-[var(--rf-text-muted)]">
-          PDF · DOCX · PNG · JPG · TXT · Max {limits.max_mb} MB · {documents.length}/{limits.max_docs}
-        </p>
+        <div
+          className="flex items-center justify-between gap-2 px-0.5 text-[12px] text-[var(--rf-text-muted)]"
+          title={`Max ${limits.max_mb} MB per file · up to ${limits.max_pages} pages`}
+        >
+          <span className="truncate">PDF, DOCX, PNG, JPG, TXT · {limits.max_mb} MB</span>
+          <span className="shrink-0 tabular-nums">{documents.length}/{limits.max_docs}</span>
+        </div>
       </div>
 
       {uploadError && (
@@ -331,11 +347,13 @@ export default function DocumentSidebar({
         )}
 
         {docsLoading ? (
-          <div className="space-y-1 px-1">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-9 w-full rounded-[8px]" />
-            ))}
-          </div>
+          showDocsSkeleton ? (
+            <div className="rf-fade-enter space-y-1 px-1" role="status" aria-label="Loading documents">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-11 w-full rounded-[var(--rf-radius-row)] lg:h-9" />
+              ))}
+            </div>
+          ) : null
         ) : documents.length === 0 ? (
           <p className="px-3 py-6 text-center text-[13px] text-[var(--rf-text-muted)]">
             Drop or upload files above
@@ -348,10 +366,11 @@ export default function DocumentSidebar({
               return (
                 <li
                   key={doc.doc_id}
+                  style={{ viewTransitionName: `rf-doc-${doc.doc_id}` }}
                   className={cn(
-                    "group flex items-center gap-0.5 rounded-[8px] pr-0.5 transition-colors",
+                    "rf-list-item group flex items-center gap-0.5 rounded-[var(--rf-radius-row)] pr-0.5 transition-colors",
                     isSelected
-                      ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-text)] shadow-[inset_2px_0_0_var(--rf-primary)]"
                       : "hover:bg-[var(--rf-surface-hover)]"
                   )}
                 >

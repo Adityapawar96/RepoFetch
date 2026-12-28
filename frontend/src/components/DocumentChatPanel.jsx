@@ -4,9 +4,11 @@ import {
   ArrowUp,
   Check,
   Copy,
-  FileText,
+  Loader2,
   Menu,
   MoreHorizontal,
+  PanelRight,
+  Plus,
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -300,13 +302,17 @@ export default function DocumentChatPanel({
   onOpenCitation,
   onOpenSidebar,
   onToggleViewer,
+  onUploadFiles = null,
+  uploading = false,
   viewerOpen = false,
   scrollPositionsRef = null,
+  scrollToBottomTrigger = 0,
 }) {
   const [question, setQuestion] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const menuRef = useRef(null);
+  const attachInputRef = useRef(null);
   const inputId = useId();
   const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
@@ -342,6 +348,15 @@ export default function DocumentChatPanel({
     if (typeof saved === "number") el.scrollTop = saved;
   }, [messagesLoading, scrollPositionsRef]);
 
+  // Scroll to bottom when switching from Repos -> Documents
+  useEffect(() => {
+    if (!scrollToBottomTrigger || messagesLoading) return;
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [scrollToBottomTrigger, messagesLoading]);
+
   useEffect(() => {
     if (!messagesLoading && (messages.length > prevLenRef.current || (asking && !prevAskingRef.current))) {
       endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -372,8 +387,8 @@ export default function DocumentChatPanel({
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
-      {/* Quiet header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
+      {/* Quiet header — right toggle sits at fixed (right: 12px, top: 8px) when viewer is closed */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <button
@@ -394,24 +409,6 @@ export default function DocumentChatPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {onToggleViewer && (
-            <button
-              type="button"
-              onClick={onToggleViewer}
-              aria-label={viewerOpen ? "Hide page viewer" : "Show page viewer"}
-              title={viewerOpen ? "Hide viewer" : "Page"}
-              className={cn(
-                "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors lg:min-h-8",
-                viewerOpen
-                  ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
-                  : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-              )}
-            >
-              <FileText className="h-4 w-4" strokeWidth={1.7} />
-              <span className="hidden sm:inline">Page</span>
-            </button>
-          )}
-
           {messages.length > 0 && onClearChat && (
             <div ref={menuRef} className="relative">
               <button
@@ -446,6 +443,18 @@ export default function DocumentChatPanel({
                 </div>
               )}
             </div>
+          )}
+
+          {onToggleViewer && !viewerOpen && (
+            <button
+              type="button"
+              onClick={onToggleViewer}
+              aria-label="Show page viewer"
+              title="Show page viewer"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+            >
+              <PanelRight className="h-4 w-4" strokeWidth={1.8} />
+            </button>
           )}
         </div>
       </header>
@@ -528,7 +537,7 @@ export default function DocumentChatPanel({
         )}
       </div>
 
-      {/* Composer */}
+      {/* Composer with + upload icon on the left */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -536,7 +545,38 @@ export default function DocumentChatPanel({
         }}
         className="shrink-0 px-4 pt-2 pb-5"
       >
-        <div className="mx-auto flex max-w-[720px] items-end gap-2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+        <div className="mx-auto flex max-w-[720px] items-end gap-2 rounded-[16px] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+          {onUploadFiles && (
+            <>
+              <input
+                ref={attachInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.docx,.png,.jpg,.jpeg,.txt"
+                className="sr-only"
+                disabled={uploading}
+                onChange={(e) => {
+                  const arr = Array.from(e.target.files || []);
+                  if (arr.length > 0) onUploadFiles(arr);
+                  if (attachInputRef.current) attachInputRef.current.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => attachInputRef.current?.click()}
+                aria-label="Add documents"
+                title="Add documents"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:opacity-40 lg:h-8 lg:w-8"
+              >
+                {uploading ? (
+                  <Loader2 className="spin-snap h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
+                ) : (
+                  <Plus className="h-4.5 w-4.5" strokeWidth={1.9} />
+                )}
+              </button>
+            </>
+          )}
           <label htmlFor={inputId} className="sr-only">
             Ask a question about your selected documents
           </label>

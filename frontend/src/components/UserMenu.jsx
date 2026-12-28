@@ -46,7 +46,8 @@ export default function UserMenu({
   if (!user) return null;
 
   const displayName = user.name || user.email?.split("@")[0] || "User";
-  const initial = displayName.charAt(0).toUpperCase();
+  const firstName = displayName.trim().split(/\s+/)[0] || displayName;
+  const initial = firstName.charAt(0).toUpperCase();
   const reposUsed = usage?.repos_added ?? 0;
   const reposLimit = usage?.repos_limit ?? 5;
   const qUsed = usage?.questions_asked ?? 0;
@@ -157,7 +158,7 @@ export default function UserMenu({
           </span>
           {!collapsed && (
             <span className="truncate text-[14px] font-medium text-[var(--rf-text)]">
-              {displayName}
+              {firstName}
             </span>
           )}
         </span>

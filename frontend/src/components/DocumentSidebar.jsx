@@ -86,19 +86,22 @@ export default function DocumentSidebar({
   if (collapsed && !onClose) {
     return (
       <aside
-        className="flex h-full w-full flex-col items-center justify-between bg-[var(--rf-sidebar)] py-2.5 text-[var(--rf-text)]"
+        className="flex h-full w-full flex-col items-center justify-between bg-[var(--rf-sidebar)] pb-2.5 text-[var(--rf-text)]"
         aria-label="Documents"
       >
         <div className="flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label="Expand sidebar"
-            title="Expand sidebar"
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-          >
-            <PanelLeft className="h-4.5 w-4.5" strokeWidth={1.8} />
-          </button>
+          {/* Exact same (x=12px, y=8px, 32x32) slot as expanded header */}
+          <div className="flex h-12 w-full items-center justify-center">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+            >
+              <PanelLeft className="h-4 w-4" strokeWidth={1.8} />
+            </button>
+          </div>
 
           <button
             type="button"
@@ -172,27 +175,28 @@ export default function DocumentSidebar({
         handleFiles(e.dataTransfer.files);
       }}
     >
-      {/* Top: App name + collapse / mobile close */}
-      <header className="flex h-12 shrink-0 items-center justify-between px-3">
-        <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
-          RepoFetch
-        </span>
-        {onClose ? (
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close documents sidebar">
-            <X className="h-4 w-4" strokeWidth={1.8} />
-          </Button>
-        ) : (
-          onToggleCollapse && (
+      {/* Top: Collapse button fixed at left (x=12px, y=8px, 32x32) + App name */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {!onClose && onToggleCollapse && (
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
             >
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
-          )
+          )}
+          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
+            RepoFetch
+          </span>
+        </div>
+        {onClose && (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close documents sidebar">
+            <X className="h-4 w-4" strokeWidth={1.8} />
+          </Button>
         )}
       </header>
 

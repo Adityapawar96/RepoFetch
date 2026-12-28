@@ -4,9 +4,9 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  PanelRightClose,
   ZoomIn,
   ZoomOut,
-  X,
 } from "lucide-react";
 import { fetchDocumentPageImageBlob } from "@/api.js";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -198,8 +198,8 @@ export default function DocumentViewer({
       className="@container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)] text-[var(--rf-text)]"
       aria-label="Document page viewer"
     >
-      {/* Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-4">
+      {/* Header — toggle sits at fixed top-right (right: 12px, h-12) */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {page && citationNumber != null ? (
             <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
@@ -247,11 +247,11 @@ export default function DocumentViewer({
             <button
               type="button"
               onClick={onClose}
-              title="Close viewer"
+              title="Hide page viewer"
               aria-label="Close document viewer"
-              className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:h-7 lg:w-7"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
-              <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+              <PanelRightClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
           )}
         </div>

@@ -87,6 +87,7 @@ export default function App() {
       return false;
     }
   });
+  const [scrollToBottomTrigger, setScrollToBottomTrigger] = useState(0);
 
   // Documents section state (strictly separate from repo chat)
   const [documents, setDocuments] = useState([]);
@@ -921,6 +922,7 @@ export default function App() {
   const handleSwitchSection = (next) => {
     setSection(next);
     setShow((v) => ({ ...v, sidebar: true, chat: true, code: false }));
+    setScrollToBottomTrigger((n) => n + 1);
   };
 
   const sidebarProps = {
@@ -982,6 +984,7 @@ export default function App() {
       connectionError={apiUnavailable ? ingestError : ""}
       onRetryConnection={apiUnavailable ? loadWorkspace : null}
       scrollPositionsRef={chatScrollPositionsRef}
+      scrollToBottomTrigger={scrollToBottomTrigger}
     />
   );
 
@@ -1045,8 +1048,11 @@ export default function App() {
       onOpenCitation={(c, num) => handleOpenDocPage(c, c.page_number, num)}
       onOpenSidebar={() => setMobileSidebarOpen(true)}
       onToggleViewer={handleToggleCodePanel}
+      onUploadFiles={handleUploadDocs}
+      uploading={docUploading}
       viewerOpen={isDesktop ? show.code : mobileCodeOpen}
       scrollPositionsRef={chatScrollPositionsRef}
+      scrollToBottomTrigger={scrollToBottomTrigger}
     />
   );
 

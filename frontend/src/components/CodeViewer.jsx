@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowUpRight,
   Check,
   Copy,
   FileCode2,
-  X,
+  PanelRightClose,
 } from "lucide-react";
+import GitHubMark from "@/components/GitHubMark";
 import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -249,8 +249,8 @@ export default function CodeViewer({
       className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-code)] text-[var(--rf-text)]"
       aria-label="Cited source code"
     >
-      {/* Code Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-4">
+      {/* Code Header — toggle sits at fixed top-right (right: 12px, h-12) */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {chunk && citationNumber != null ? (
             <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--rf-cite)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]">
@@ -286,9 +286,9 @@ export default function CodeViewer({
               rel="noreferrer"
               title="View on GitHub"
               aria-label="Open cited lines on GitHub"
-              className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] lg:h-7 lg:w-7"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
-              <ArrowUpRight className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+              <GitHubMark className="h-4 w-4" />
             </a>
           )}
 
@@ -298,12 +298,12 @@ export default function CodeViewer({
               onClick={handleCopy}
               title={copied ? "Copied code" : "Copy code"}
               aria-label={copied ? "Copied code" : "Copy code"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-primary)] lg:h-7 lg:w-7"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
               {copied ? (
-                <Check className="h-4 w-4 text-[var(--rf-primary)] lg:h-3.5 lg:w-3.5" strokeWidth={2} />
+                <Check className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
               ) : (
-                <Copy className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+                <Copy className="h-4 w-4" strokeWidth={1.7} />
               )}
             </button>
           )}
@@ -312,11 +312,11 @@ export default function CodeViewer({
             <button
               type="button"
               onClick={onClose}
-              title="Close panel"
+              title="Hide code panel"
               aria-label="Close source code panel"
-              className="inline-flex h-11 w-11 items-center justify-center rounded text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:h-7 lg:w-7"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
             >
-              <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+              <PanelRightClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
           )}
         </div>

@@ -20,16 +20,34 @@ test.describe("UI/UX, keyboard, focus, zoom, reduced-motion, slow-3G, offline & 
     await page.goto("/");
     await expect(page.getByText(/Select a repository/i)).toBeVisible();
 
-    // Collapse sidebar to 56px rail, reload persists, expand restores
-    await page.getByRole("button", { name: "Collapse sidebar" }).click();
-    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    // Collapse/expand sidebar and assert toggle button stays at the EXACT same (x, y) position!
+    const collapseBtn = page.getByRole("button", { name: "Collapse sidebar" });
+    const leftBefore = await collapseBtn.boundingBox();
+    await collapseBtn.click();
+    const expandBtn = page.getByRole("button", { name: "Expand sidebar" });
+    await expect(expandBtn).toBeVisible();
+    const leftAfter = await expandBtn.boundingBox();
+    expect(Math.abs(leftBefore.x - leftAfter.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(leftBefore.y - leftAfter.y)).toBeLessThanOrEqual(1);
+
     await page.reload();
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
 
-    // Theme toggle moved inside UserMenu + Esc returns focus
-    const acctBtn = page.getByRole("button", { name: /QA Tester/i });
+    // Right viewer toggle button stays at the EXACT same (x, y) position when opened/closed!
+    const rightOpenBtn = page.getByRole("button", { name: "Show code panel" });
+    const rightBefore = await rightOpenBtn.boundingBox();
+    await rightOpenBtn.click();
+    const rightCloseBtn = page.getByRole("button", { name: "Close source code panel" });
+    await expect(rightCloseBtn).toBeVisible();
+    const rightAfter = await rightCloseBtn.boundingBox();
+    expect(Math.abs(rightBefore.x - rightAfter.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rightBefore.y - rightAfter.y)).toBeLessThanOrEqual(1);
+    await rightCloseBtn.click();
+
+    // Theme toggle moved inside UserMenu + first name only + Esc returns focus
+    const acctBtn = page.locator('button[title="QA Tester menu"]');
     await acctBtn.focus();
     await acctBtn.click();
     await expect(page.getByRole("menu")).toBeVisible();

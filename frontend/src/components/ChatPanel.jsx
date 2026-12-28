@@ -7,6 +7,7 @@ import {
   Copy,
   Menu,
   MoreHorizontal,
+  PanelRight,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -453,6 +454,7 @@ export default function ChatPanel({
   connectionError = "",
   onRetryConnection = null,
   scrollPositionsRef = null,
+  scrollToBottomTrigger = 0,
 }) {
   const [question, setQuestion] = useState("");
   const [emptyUrl, setEmptyUrl] = useState("");
@@ -497,6 +499,15 @@ export default function ChatPanel({
     if (typeof saved === "number") el.scrollTop = saved;
   }, [selectedRepo?.repo_id, messagesLoading, scrollPositionsRef]);
 
+  // Scroll to bottom when switching from Documents -> Repos
+  useEffect(() => {
+    if (!scrollToBottomTrigger || messagesLoading) return;
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [scrollToBottomTrigger, messagesLoading, selectedRepo?.repo_id]);
+
   useEffect(() => {
     const repoId = selectedRepo?.repo_id ?? null;
     const sameRepo = repoId === prevRepoIdRef.current;
@@ -538,8 +549,8 @@ export default function ChatPanel({
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
-      {/* Quiet minimal header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
+      {/* Quiet minimal header — right toggle sits at fixed (right: 12px, top: 8px) when viewer is closed */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <button
@@ -571,24 +582,6 @@ export default function ChatPanel({
             >
               <GitHubMark className="h-4 w-4" />
             </a>
-          )}
-
-          {onToggleCodePanel && (
-            <button
-              type="button"
-              onClick={onToggleCodePanel}
-              aria-label={codePanelOpen ? "Hide code panel" : "Show code panel"}
-              title={codePanelOpen ? "Hide code" : "Code"}
-              className={cn(
-                "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors lg:min-h-8",
-                codePanelOpen
-                  ? "bg-[var(--rf-selected)] text-[var(--rf-text)]"
-                  : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-              )}
-            >
-              <Code2 className="h-4 w-4" strokeWidth={1.7} />
-              <span className="hidden sm:inline">Code</span>
-            </button>
           )}
 
           {selectedRepo && messages.length > 0 && onClearChat && (
@@ -625,6 +618,18 @@ export default function ChatPanel({
                 </div>
               )}
             </div>
+          )}
+
+          {onToggleCodePanel && !codePanelOpen && (
+            <button
+              type="button"
+              onClick={onToggleCodePanel}
+              aria-label="Show code panel"
+              title="Show code panel"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:w-8"
+            >
+              <PanelRight className="h-4 w-4" strokeWidth={1.8} />
+            </button>
           )}
         </div>
       </header>

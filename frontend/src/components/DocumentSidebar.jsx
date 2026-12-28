@@ -239,10 +239,10 @@ export default function DocumentSidebar({
         <label
           htmlFor={uploadInputId}
           className={cn(
-            "rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9",
+            "rf-pressable rf-keycap flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9",
             dragging
               ? "border-dashed border-[var(--rf-primary)] bg-[var(--rf-primary-muted)]"
-              : "border-[var(--rf-hairline-strong)]"
+              : "border-[var(--rf-hairline)]"
           )}
         >
           {uploading ? (
@@ -257,7 +257,7 @@ export default function DocumentSidebar({
           <div
             role="tablist"
             aria-label="Workspace"
-            className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-selected)]/70 p-0.5 dark:bg-[var(--rf-ground)]"
+            className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] p-[3px]"
           >
             <button
               type="button"
@@ -265,9 +265,9 @@ export default function DocumentSidebar({
               aria-selected={section === "repos"}
               onClick={() => onSwitchSection("repos")}
               className={cn(
-                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[7px] text-[13px] font-medium lg:min-h-7",
                 section === "repos"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -279,9 +279,9 @@ export default function DocumentSidebar({
               aria-selected={section === "documents"}
               onClick={() => onSwitchSection("documents")}
               className={cn(
-                "rf-pressable min-h-9 cursor-pointer rounded-[var(--rf-radius-row)] text-[13px] font-medium lg:min-h-7",
+                "rf-pressable min-h-9 cursor-pointer rounded-[7px] text-[13px] font-medium lg:min-h-7",
                 section === "documents"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -370,7 +370,7 @@ export default function DocumentSidebar({
                   className={cn(
                     "rf-list-item group flex items-center gap-0.5 rounded-[var(--rf-radius-row)] pr-0.5 transition-colors",
                     isSelected
-                      ? "bg-[var(--rf-selected)] text-[var(--rf-text)] shadow-[inset_2px_0_0_var(--rf-primary)]"
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-text)] shadow-[var(--rf-shadow-row-active)]"
                       : "hover:bg-[var(--rf-surface-hover)]"
                   )}
                 >

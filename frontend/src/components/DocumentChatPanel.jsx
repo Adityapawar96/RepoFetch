@@ -36,7 +36,7 @@ function renderDocInline(text, keyPrefix) {
       return (
         <code
           key={key}
-          className="rounded-[5px] bg-[var(--rf-surface-elevated)] px-1.5 py-0.5 font-mono text-[0.875em] text-[var(--rf-text)]"
+          className="rounded-[var(--rf-radius-chip)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] px-1.5 py-0.5 font-mono text-[0.86em] text-[var(--rf-text)]"
         >
           {tok.slice(1, -1)}
         </code>
@@ -160,10 +160,10 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
               }}
               title={`${citation.filename}, page ${citation.page_number}`}
               className={cn(
-                "rf-pressable rf-pressable-chip relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+                "rf-pressable rf-pressable-chip rf-keycap relative mx-0.5 inline-flex h-[21px] min-w-[21px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
                 isActive
                   ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-                  : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
+                  : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:text-[var(--rf-cite)]"
               )}
             >
               {number}
@@ -321,12 +321,6 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
   const [pulseCount, setPulseCount] = useState(0);
   const citations = msg.citations || [];
 
-  const isLinked =
-    activeDocPage != null &&
-    citations.some(
-      (c) => c.doc_id === activeDocPage.doc_id && c.page_number === activeDocPage.page_number
-    );
-
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(msg.text || "");
@@ -339,12 +333,7 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
 
   return (
     <article
-      className={cn(
-        "space-y-3",
-        citations.length > 0 && "rf-answer-ledger",
-        pulseCount > 0 && "rf-answer-pulse"
-      )}
-      data-linked={isLinked ? "true" : undefined}
+      className={cn("space-y-3", pulseCount > 0 && "rf-answer-pulse rounded-[var(--rf-radius-row)]")}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && pulseCount > 0) setPulseCount(0);
       }}
@@ -480,8 +469,8 @@ export default function DocumentChatPanel({
   ];
 
   return (
-    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
-      {/* Unified Ledger header seam matching DocumentViewer */}
+    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
+      {/* Unified header seam matching DocumentViewer */}
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
@@ -598,7 +587,7 @@ export default function DocumentChatPanel({
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-[var(--rf-radius-bubble)] border border-[var(--rf-hairline)] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
+                  <div className="max-w-[82%] rounded-[16px_16px_4px_16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -644,7 +633,7 @@ export default function DocumentChatPanel({
         }}
         className="rf-pb-safe shrink-0 px-4 pt-2"
       >
-        <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+        <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
           {onUploadFiles && (
             <>
               <input
@@ -701,7 +690,7 @@ export default function DocumentChatPanel({
             disabled={activeScopeCount === 0 || asking || !question.trim()}
             aria-label="Send question"
             title="Send"
-            className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+            className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
           >
             <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
           </button>

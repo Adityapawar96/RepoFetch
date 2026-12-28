@@ -90,10 +90,10 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
           key={key}
           title={isCurrentFile ? `Currently open: ${activeFilePath}` : undefined}
           className={cn(
-            "rounded-[var(--rf-radius-chip)] border px-1.5 py-0.5 font-mono text-[0.86em] transition-colors",
+            "rounded-[var(--rf-radius-chip)] px-1.5 py-0.5 font-mono text-[0.86em] transition-colors",
             isCurrentFile
-              ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg-active)] font-medium text-[var(--rf-text)]"
-              : "border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
+              ? "bg-[var(--rf-cite-bg-active)] font-medium text-[var(--rf-text)] ring-1 ring-[var(--rf-cite-border)]"
+              : "bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] text-[var(--rf-text)]"
           )}
         >
           {codeText}
@@ -133,12 +133,12 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
       title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "rf-pressable rf-pressable-chip relative mx-0.5 inline-flex h-5 min-w-5 align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+        "rf-pressable rf-pressable-chip rf-keycap relative mx-0.5 inline-flex h-[21px] min-w-[21px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
         isActive
           ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
           : isSameFile
           ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg-active)]"
-          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
+          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:text-[var(--rf-cite)]"
       )}
     >
       {number}
@@ -344,11 +344,6 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
     return msg.citations.map((citation, idx) => ({ citation, number: idx + 1 }));
   }, [msg.citations]);
 
-  const isLinked = useMemo(
-    () => activeChunkId != null && uniqueCitations.some(({ citation }) => citation.chunk_id === activeChunkId),
-    [activeChunkId, uniqueCitations]
-  );
-
   async function handleCopyAnswer() {
     if (!msg.text) return;
     try {
@@ -374,12 +369,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
 
   return (
     <article
-      className={cn(
-        "space-y-3",
-        uniqueCitations.length > 0 && "rf-answer-ledger",
-        pulseCount > 0 && "rf-answer-pulse"
-      )}
-      data-linked={isLinked ? "true" : undefined}
+      className={cn("space-y-3", pulseCount > 0 && "rf-answer-pulse rounded-[var(--rf-radius-row)]")}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && pulseCount > 0) setPulseCount(0);
       }}
@@ -397,10 +387,10 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
         />
       )}
 
-      {/* Direction A (Ledger): compact dot-leader provenance rows */}
+      {/* Direction B (Instrument): tactile pill source strip */}
       {uniqueCitations.length > 0 && (
         <div
-          className="mt-4 flex flex-col gap-0.5 border-t border-[var(--rf-hairline)] pt-2.5"
+          className="flex flex-wrap gap-2 pt-1.5"
           aria-label="Verified citations"
         >
           {uniqueCitations.map(({ citation, number }) => {
@@ -418,28 +408,27 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
                 }}
                 title={`${citation.file_path} (${citation.start_line}–${citation.end_line})${scoreLabel}`}
                 className={cn(
-                  "rf-pressable -mx-2 flex min-h-11 w-[calc(100%+1rem)] min-w-0 cursor-pointer items-center gap-2.5 rounded-[var(--rf-radius-row)] px-2 text-left font-mono text-[12.5px] lg:min-h-8",
+                  "rf-pressable rf-keycap inline-flex min-h-11 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] border px-2.5 py-1 font-mono text-[12px] lg:min-h-[34px] lg:pr-2.5 lg:pl-1.5",
                   isSelected
-                    ? "bg-[var(--rf-cite-bg)] text-[var(--rf-text)]"
-                    : "text-[var(--rf-text)] hover:bg-[var(--rf-sidebar)]"
+                    ? "border-[var(--rf-cite)] bg-[var(--rf-cite-bg)] text-[var(--rf-text)]"
+                    : "border-[var(--rf-hairline)] bg-[var(--rf-ground)] text-[var(--rf-text)] hover:border-[var(--rf-hairline-strong)]"
                 )}
               >
                 <span
                   data-rf-source-idx="true"
                   className={cn(
-                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 text-[12px] font-medium tabular-nums",
+                    "inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 text-[12px] font-medium tabular-nums",
                     isSelected
                       ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
-                      : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)]"
+                      : "border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text)]"
                   )}
                 >
                   {number}
                 </span>
-                <span className="min-w-0 truncate text-[12.5px] text-[var(--rf-text)]">
+                <span className="min-w-0 truncate text-[12px] text-[var(--rf-text)]">
                   <span className="sm:hidden">{getBaseFilename(citation.file_path)}</span>
                   <span className="hidden sm:inline">{formatMiddlePath(citation.file_path, 48)}</span>
                 </span>
-                <span className="rf-source-dots" aria-hidden="true" />
                 <span className="shrink-0 text-[12px] tabular-nums text-[var(--rf-text-muted)]">
                   L{citation.start_line}–{citation.end_line}
                 </span>
@@ -598,8 +587,8 @@ export default function ChatPanel({
   }
 
   return (
-    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
-      {/* Unified Ledger header seam matching CodeViewer */}
+    <main className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
+      {/* Unified header seam matching CodeViewer */}
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
@@ -789,7 +778,7 @@ export default function ChatPanel({
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-[var(--rf-radius-bubble)] border border-[var(--rf-hairline)] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
+                  <div className="max-w-[82%] rounded-[16px_16px_4px_16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -819,7 +808,7 @@ export default function ChatPanel({
         )}
       </div>
 
-      {/* Single rounded composer with square-rounded Ledger send button */}
+      {/* Floating Instrument composer with circular send button */}
       {selectedRepo && (
         <form
           onSubmit={(e) => {
@@ -828,7 +817,7 @@ export default function ChatPanel({
           }}
           className="rf-pb-safe shrink-0 px-4 pt-2"
         >
-          <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+          <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-4 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
             <label htmlFor={inputId} className="sr-only">
               Ask a question about the selected repository
             </label>
@@ -854,7 +843,7 @@ export default function ChatPanel({
               disabled={!selectedRepo || asking || !question.trim()}
               aria-label="Send question"
               title="Send"
-              className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+              className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
             >
               <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
             </button>

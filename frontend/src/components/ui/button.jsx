@@ -15,7 +15,7 @@ const buttonVariants = cva(
         ghost:
           "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]",
         outline:
-          "border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)]",
+          "rf-keycap border border-[var(--rf-hairline)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-hover)]",
         destructive:
           "bg-[var(--rf-danger-bg)] text-[var(--rf-danger-text)] hover:opacity-90",
       },

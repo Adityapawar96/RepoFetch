@@ -198,11 +198,11 @@ export default function DocumentViewer({
 
   return (
     <aside
-      className="@container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)] text-[var(--rf-text)]"
+      className="@container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
       aria-label="Document page viewer"
     >
-      {/* Header — toggle sits at fixed top-right (right: 12px, h-12) */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
+      {/* Header — matches inset pane */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-surface)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {page && citationNumber != null ? (
             <span
@@ -265,7 +265,7 @@ export default function DocumentViewer({
 
       {/* Sub-toolbar: Method badge, View mode switcher, Zoom */}
       {page && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-3 py-2 text-[12px]">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-3 py-2 text-[12px]">
           <div className="flex items-center gap-2">
             <span className="rounded-[6px] bg-[var(--rf-cite-bg)] px-2 py-0.5 font-medium text-[var(--rf-cite)]">
               Page {page.page_number}

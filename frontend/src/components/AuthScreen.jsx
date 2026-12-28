@@ -104,7 +104,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
   const busy = pending || Boolean(socialPending);
 
   return (
-    <div className="relative flex min-h-dvh w-full items-center justify-center bg-[var(--rf-ground)] px-4 py-10 text-[var(--rf-text)]">
+    <div className="relative flex min-h-dvh w-full items-center justify-center bg-[var(--rf-sidebar)] px-4 py-10 text-[var(--rf-text)]">
       {onToggleTheme && (
         <Button
           variant="outline"
@@ -122,7 +122,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         </Button>
       )}
 
-      <div className="w-full max-w-[400px] overflow-hidden rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
+      <div className="w-full max-w-[400px] overflow-hidden rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
         <div className="flex items-center border-b border-[var(--rf-hairline)] px-6 py-4">
           <span className="text-[16px] font-semibold tracking-tight text-[var(--rf-text)]">
@@ -140,8 +140,8 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
             </p>
           </div>
 
-          {/* Mode Tabs (distinct card in both light and dark themes) */}
-          <div className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] p-0.5 dark:bg-[var(--rf-ground)]">
+          {/* Mode Tabs (recessed Instrument track) */}
+          <div className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] p-[3px]">
             <button
               type="button"
               onClick={() => {
@@ -149,9 +149,9 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rf-pressable min-h-10 cursor-pointer rounded-[var(--rf-radius-row)] py-1.5 text-[13px] font-medium lg:min-h-8",
+                "rf-pressable min-h-10 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
                 mode === "signin"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
@@ -164,9 +164,9 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rf-pressable min-h-10 cursor-pointer rounded-[var(--rf-radius-row)] py-1.5 text-[13px] font-medium lg:min-h-8",
+                "rf-pressable min-h-10 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
                 mode === "signup"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(17,24,21,0.08)] ring-1 ring-inset ring-[var(--rf-hairline-strong)] dark:bg-[var(--rf-surface-hover)] dark:shadow-none"
+                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >

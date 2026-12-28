@@ -1144,7 +1144,7 @@ export default function App() {
     section === "documents" ? <DocumentViewer {...docViewerProps} /> : <CodeViewer {...codeViewerProps} />;
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[var(--rf-ground)] text-[var(--rf-text)]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--rf-sidebar)] text-[var(--rf-text)]">
       {isDesktop ? (
         <DesktopPanels
           sidebarCollapsed={sidebarCollapsed}

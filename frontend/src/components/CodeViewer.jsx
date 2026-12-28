@@ -185,7 +185,6 @@ export default function CodeViewer({
   onClose,
   repoUrl,
   citationNumber,
-  isSameFileCitation = false,
   isDark = false,
 }) {
   const [copied, setCopied] = useState(false);
@@ -234,9 +233,9 @@ export default function CodeViewer({
     };
   }, [chunk?.id, displayContent, chunk?.file_path, shikiTheme]);
 
-  // Measure the sliding gutter track when switching citations within the same file (borrowed from Direction B).
+  // Measure the sliding gutter track for ALL citation highlights (Direction B Instrument).
   useLayoutEffect(() => {
-    if (!chunk || !isSameFileCitation || !firstHighlightedRef.current || !preRef.current) {
+    if (!chunk || !firstHighlightedRef.current || !preRef.current) {
       setGutterRect(null);
       return undefined;
     }
@@ -251,7 +250,7 @@ export default function CodeViewer({
     measure();
     const raf = window.requestAnimationFrame(measure);
     return () => window.cancelAnimationFrame(raf);
-  }, [chunk?.id, chunk?.start_line, chunk?.end_line, isSameFileCitation, tokenLines]);
+  }, [chunk?.id, chunk?.file_path, chunk?.start_line, chunk?.end_line, tokenLines]);
 
   // Smoothly scroll to the cited lines when a chunk finishes loading/highlighting.
   useEffect(() => {
@@ -287,8 +286,8 @@ export default function CodeViewer({
       className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-code)] text-[var(--rf-text)]"
       aria-label="Cited source code"
     >
-      {/* Code Header — toggle sits at fixed top-right (right: 12px, h-12) */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] pl-4 pr-3">
+      {/* Code Header — matches inset recessed pane */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-code)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
           {chunk && citationNumber != null ? (
             <span
@@ -411,13 +410,13 @@ export default function CodeViewer({
           tabIndex={0}
           aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}
         >
-          {/* Quiet flat Ledger symbol strip (no pill bar) */}
+          {/* Direction B (Instrument): floating mono metadata pill bar */}
           {(chunk.symbol_name || chunk.chunk_type || chunk.file_path) && (
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] px-4 py-1.5 font-mono text-[12px]">
+            <div className="sticky top-2 z-10 mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-3 py-1.5 font-mono text-[12px]">
               <span className="min-w-0 truncate text-[var(--rf-text-muted)]" title={chunk.file_path}>
                 {chunk.symbol_name ? (
                   <span className="font-medium text-[var(--rf-text)]">
-                    {chunk.chunk_type ? `${chunk.chunk_type}: ` : ""}
+                    {chunk.chunk_type ? `${chunk.chunk_type} · ` : ""}
                     {chunk.symbol_name}
                   </span>
                 ) : (
@@ -431,7 +430,7 @@ export default function CodeViewer({
           )}
 
           {/* Full path hint on mobile where header shows basename (wraps cleanly at / boundaries) */}
-          <div className="border-b border-[var(--rf-hairline)] bg-[var(--rf-code)] px-4 py-1 font-mono text-[12px] text-[var(--rf-text-muted)] break-words sm:hidden">
+          <div className="mt-2 border-y border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] px-3.5 py-1 font-mono text-[12px] text-[var(--rf-text-muted)] break-words sm:hidden">
             {chunk.file_path.split("/").map((seg, i) => (
               <span key={i}>
                 {i > 0 && (
@@ -445,7 +444,7 @@ export default function CodeViewer({
           </div>
 
           <pre ref={preRef} className="shiki">
-            {isSameFileCitation && gutterRect && (
+            {gutterRect && (
               <div
                 aria-hidden="true"
                 className="rf-gutter-track"
@@ -477,9 +476,7 @@ export default function CodeViewer({
                     className={cn(
                       "code-line",
                       isHighlighted
-                        ? isSameFileCitation
-                          ? "code-line-highlighted"
-                          : "code-line-highlighted sweep-active"
+                        ? "code-line-highlighted"
                         : "code-line-context"
                     )}
                   >

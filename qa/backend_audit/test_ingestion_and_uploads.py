@@ -46,12 +46,15 @@ def test_malicious_github_urls_rejected(bad_url):
         git_loader.parse_github_url(bad_url)
 
 
-def test_ingest_url_has_no_max_length_in_schema():
-    """Documents minor finding: IngestRequest.url lacks max_length bound."""
+def test_ingest_url_enforces_max_length():
+    """L-2: IngestRequest.url rejects URLs longer than 300 chars."""
+    from pydantic import ValidationError
     from app.main import IngestRequest
 
-    field_info = IngestRequest.model_fields["url"]
-    assert not any(getattr(m, "max_length", None) for m in field_info.metadata)
+    with pytest.raises(ValidationError):
+        IngestRequest(url="https://github.com/acme/" + "a" * 300)
+    ok = IngestRequest(url="https://github.com/acme/demo")
+    assert ok.url == "https://github.com/acme/demo"
 
 
 def test_git_loader_normalizes_url_case_and_shares_lock():

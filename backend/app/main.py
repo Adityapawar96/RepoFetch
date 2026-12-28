@@ -159,7 +159,7 @@ def _safe_refund_question_quota(user_id: str, count: int = 1) -> None:
 
 
 class IngestRequest(BaseModel):
-    url: str
+    url: str = Field(..., max_length=300)
 
 
 class SearchRequest(BaseModel):

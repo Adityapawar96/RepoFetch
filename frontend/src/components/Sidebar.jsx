@@ -451,64 +451,66 @@ export default function Sidebar({
 
       {/* Primary action: New repo */}
       <div className="space-y-2 px-3 pb-2.5">
-        <button
-          type="button"
-          onClick={() => setUrlOpen((v) => !v)}
-          data-index-repo-btn="true"
-          disabled={ingesting}
-          aria-expanded={urlOpen}
-          className="rf-pressable rf-keycap flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
-        >
-          <Plus className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} aria-hidden="true" />
-          <span>New repo</span>
-        </button>
+        <div>
+          <button
+            type="button"
+            onClick={() => setUrlOpen((v) => !v)}
+            data-index-repo-btn="true"
+            disabled={ingesting}
+            aria-expanded={urlOpen}
+            className="rf-pressable rf-keycap flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 text-[14px] font-medium text-[var(--rf-text)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-hover)] disabled:opacity-50 lg:min-h-9"
+          >
+            <Plus className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.9} aria-hidden="true" />
+            <span>New repo</span>
+          </button>
 
-        <div className="rf-disclosure" data-open={urlOpen ? "true" : "false"} aria-hidden={!urlOpen}>
-          <div className="rf-disclosure-inner">
-            <form onSubmit={handleSubmit} className="space-y-1.5 pt-1 pb-0.5">
-              <label htmlFor={urlInputId} className="sr-only">
-                Public GitHub repository URL
-              </label>
-              <Input
-                ref={urlInputRef}
-                id={urlInputId}
-                type="text"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="github.com/owner/repo"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                disabled={ingesting || !urlOpen}
-                tabIndex={urlOpen ? 0 : -1}
-                required
-                className="font-mono text-[12px]"
-              />
-              <div className="flex justify-end gap-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
+          <div className="rf-disclosure" data-open={urlOpen ? "true" : "false"} aria-hidden={!urlOpen}>
+            <div className="rf-disclosure-inner">
+              <form onSubmit={handleSubmit} className="space-y-1.5 pt-2">
+                <label htmlFor={urlInputId} className="sr-only">
+                  Public GitHub repository URL
+                </label>
+                <Input
+                  ref={urlInputRef}
+                  id={urlInputId}
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="github.com/owner/repo"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  disabled={ingesting || !urlOpen}
                   tabIndex={urlOpen ? 0 : -1}
-                  onClick={() => {
-                    setUrlOpen(false);
-                    setUrl("");
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  loading={ingesting}
-                  tabIndex={urlOpen ? 0 : -1}
-                  disabled={ingesting || !url.trim()}
-                >
-                  Add
-                </Button>
-              </div>
-            </form>
+                  required
+                  className="font-mono text-[12px]"
+                />
+                <div className="flex justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={urlOpen ? 0 : -1}
+                    onClick={() => {
+                      setUrlOpen(false);
+                      setUrl("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    loading={ingesting}
+                    tabIndex={urlOpen ? 0 : -1}
+                    disabled={ingesting || !url.trim()}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
 

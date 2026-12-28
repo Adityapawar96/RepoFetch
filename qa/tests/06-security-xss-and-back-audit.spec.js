@@ -263,8 +263,9 @@ test.describe("Security, XSS, Mobile Back Button & WCAG 2.2 AA Audit", () => {
             description: JSON.stringify(serious),
           });
         }
-        // Record for report
+        // Record for report and assert zero serious/critical WCAG 2.2 AA violations (M-10)
         console.log(`AXE ${vp.name} ${theme}:`, JSON.stringify(serious));
+        expect(serious, `Axe violations on ${vp.name} ${theme}`).toEqual([]);
       });
     }
   }

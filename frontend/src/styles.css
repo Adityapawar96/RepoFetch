@@ -361,7 +361,7 @@ html.dark {
 }
 
 .shiki-container .code-line-highlighted .code-line-number {
-  color: var(--rf-cite);
+  color: var(--rf-primary-hover);
   font-weight: 600;
 }
 

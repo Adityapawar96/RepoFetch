@@ -90,28 +90,28 @@ export default function DocumentSidebar({
 
   return (
     <aside
-      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
+      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
       aria-label="Documents"
     >
       {/* Header */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--rf-hairline)] px-4">
+      <header className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-            <FileText className="h-3.5 w-3.5" strokeWidth={2.1} aria-hidden="true" />
-          </span>
-          <h1 className="truncate font-mono text-[14px] font-semibold tracking-tight text-[var(--rf-text)]">
+          <h1 className="truncate text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
             Documents
           </h1>
+          <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--rf-text-muted)]">
+            {documents.length}
+          </span>
         </div>
         {onClose && (
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close documents sidebar">
-            <X className="h-4 w-4" strokeWidth={1.8} />
+            <X className="h-4 w-4" strokeWidth={1.9} />
           </Button>
         )}
       </header>
 
       {/* Drag & Drop Multi-file Uploader */}
-      <div className="space-y-2 border-b border-[var(--rf-hairline)] p-3">
+      <div className="space-y-2.5 px-3 pb-3">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -124,10 +124,10 @@ export default function DocumentSidebar({
             handleFiles(e.dataTransfer.files);
           }}
           className={cn(
-            "rounded border border-dashed p-3 text-center transition-colors duration-100",
+            "rounded-[20px] p-4 text-center transition-colors duration-150",
             dragging
-              ? "border-[var(--rf-primary)] bg-[var(--rf-primary-muted)]"
-              : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]"
+              ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+              : "bg-[var(--rf-surface-elevated)]"
           )}
         >
           <input
@@ -144,27 +144,29 @@ export default function DocumentSidebar({
             htmlFor={uploadInputId}
             className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 text-center"
           >
-            {uploading ? (
-              <Loader2 className="spin-snap h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
-            ) : (
-              <Upload className="h-4 w-4 text-[var(--rf-primary)]" strokeWidth={2} />
-            )}
-            <span className="font-mono text-xs font-semibold text-[var(--rf-text)]">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)]">
+              {uploading ? (
+                <Loader2 className="spin-snap h-4 w-4" strokeWidth={2.1} />
+              ) : (
+                <Upload className="h-4 w-4" strokeWidth={2.1} />
+              )}
+            </span>
+            <span className="text-[13px] font-bold text-[var(--rf-text)]">
               {uploading ? "Uploading..." : "Drop files or click"}
             </span>
-            <span className="font-mono text-xs text-[var(--rf-text-subtle)]">
+            <span className="text-xs text-[var(--rf-text-muted)]">
               PDF · DOCX · PNG · JPG · TXT
             </span>
           </label>
         </div>
 
         {/* Privacy Warning Notice */}
-        <div className="flex items-start gap-1.5 rounded border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] px-2.5 py-2 text-xs leading-snug text-[var(--rf-warning-text)]">
-          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.9} aria-hidden="true" />
-          <span className="min-w-0 break-words">Don&apos;t upload sensitive documents.</span>
+        <div className="flex items-start gap-2 rounded-[16px] bg-[var(--rf-warning-bg)] px-3 py-2 text-xs leading-snug text-[var(--rf-warning-text)]">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-warning)]" strokeWidth={1.9} aria-hidden="true" />
+          <span className="min-w-0 break-words font-medium">Don&apos;t upload sensitive documents.</span>
         </div>
 
-        <p className="font-mono text-xs text-[var(--rf-text-subtle)] tabular-nums">
+        <p className="px-1 text-xs tabular-nums text-[var(--rf-text-muted)]">
           Max {limits.max_mb} MB · {limits.max_pages} pages · {documents.length}/{limits.max_docs} docs
         </p>
       </div>
@@ -253,31 +255,34 @@ export default function DocumentSidebar({
                 <li
                   key={doc.doc_id}
                   className={cn(
-                    "space-y-1.5 rounded border p-2 transition-colors",
+                    "space-y-2 p-2.5 transition-[background-color,color,border-radius] duration-150 ease-[var(--rf-ease-spring)]",
                     isSelected
-                      ? "border-[var(--rf-primary-border)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]"
-                      : "border-[var(--rf-hairline)] bg-[var(--rf-surface)]/65 hover:border-[var(--rf-hairline-strong)]"
+                      ? "rounded-[24px] bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      : "rounded-[20px] bg-[var(--rf-surface-elevated)]/65 hover:bg-[var(--rf-surface-elevated)]"
                   )}
                 >
-                  <div className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      disabled={doc.status !== "ready"}
-                      onChange={() => onToggleSelectDoc?.(doc.doc_id)}
-                      aria-label={`Select ${doc.filename} for questions`}
-                      className="mt-1 h-4 w-4 shrink-0 accent-[var(--rf-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    />
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "inline-flex h-12 w-12 shrink-0 items-center justify-center transition-[border-radius,background-color,color] duration-150 ease-[var(--rf-ease-spring)]",
+                        isSelected
+                          ? "rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)]"
+                          : "rounded-[12px] bg-[var(--rf-surface)] text-[var(--rf-primary)]"
+                      )}
+                    >
+                      <FileText className="h-5 w-5" strokeWidth={1.9} />
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-mono text-xs font-semibold text-[var(--rf-text)]" title={doc.filename}>
+                      <div className={cn("truncate text-[14px] leading-snug", isSelected ? "font-bold text-[var(--rf-on-selected)]" : "font-semibold text-[var(--rf-text)]")} title={doc.filename}>
                         {doc.filename}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-[var(--rf-text-subtle)] tabular-nums">
-                        <span className={cn("inline-flex items-center gap-1 font-medium", info.tone)}>
+                      <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums", isSelected ? "text-[var(--rf-on-selected)]/85" : "text-[var(--rf-text-muted)]")}>
+                        <span className={cn("inline-flex items-center gap-1 font-medium", !isSelected && info.tone)}>
                           {info.busy ? (
                             <Loader2 className="spin-snap h-3 w-3" strokeWidth={2} />
                           ) : doc.status === "ready" ? (
-                            <CheckCircle2 className="h-3 w-3 text-[var(--rf-success)]" strokeWidth={2} />
+                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
                           ) : doc.status === "failed" ? (
                             <AlertCircle className="h-3 w-3 text-[var(--rf-danger)]" strokeWidth={2} />
                           ) : null}
@@ -287,6 +292,14 @@ export default function DocumentSidebar({
                         <span>{formatBytes(doc.size_bytes)}</span>
                       </div>
                     </div>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={doc.status !== "ready"}
+                      onChange={() => onToggleSelectDoc?.(doc.doc_id)}
+                      aria-label={`Select ${doc.filename} for questions`}
+                      className="h-4.5 w-4.5 shrink-0 cursor-pointer accent-[var(--rf-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                    />
                   </div>
 
                   {info.busy && (

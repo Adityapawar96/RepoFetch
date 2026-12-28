@@ -195,21 +195,21 @@ export default function DocumentViewer({
 
   return (
     <aside
-      className="anim-snap-3 @container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-code)] text-[var(--rf-text)]"
+      className="anim-snap-3 @container flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
       aria-label="Document page viewer"
     >
       {/* Header */}
-      <header className="flex min-h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] px-3 lg:h-[52px] lg:min-h-0 lg:px-4">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
           {page && citationNumber != null ? (
-            <span className="shrink-0 rounded border border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--rf-cite)]">
+            <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[var(--rf-cite)] px-2 font-mono text-xs font-semibold tabular-nums text-[var(--rf-on-cite)]">
               {citationNumber}
             </span>
           ) : (
-            <FileText className="h-4 w-4 shrink-0 text-[var(--rf-text-subtle)]" strokeWidth={1.8} />
+            <FileText className="h-4.5 w-4.5 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
           )}
           <span
-            className="truncate font-mono text-xs font-semibold text-[var(--rf-text)]"
+            className="truncate text-[14px] font-bold text-[var(--rf-text)]"
             title={page ? `${page.filename} — Page ${page.page_number}` : "Document viewer"}
           >
             {page ? page.filename : "Document viewer"}
@@ -259,17 +259,17 @@ export default function DocumentViewer({
 
       {/* Sub-toolbar: Method badge, View mode switcher, Zoom */}
       {page && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-3 py-2 font-mono text-xs">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface-elevated)]/70 px-3 py-2 text-xs">
           <div className="flex items-center gap-2">
-            <span className="rounded border border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] px-1.5 py-0.5 font-semibold text-[var(--rf-cite)]">
+            <span className="rounded-full bg-[var(--rf-cite-bg)] px-2.5 py-0.5 font-semibold text-[var(--rf-cite)]">
               Page {page.page_number}
             </span>
             <span
               className={cn(
-                "rounded border px-1.5 py-0.5 font-semibold",
+                "rounded-full px-2.5 py-0.5 font-semibold",
                 page.method === "ocr"
-                  ? "border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)] text-[var(--rf-warning-text)]"
-                  : "border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]"
+                  ? "bg-[var(--rf-warning-bg)] text-[var(--rf-warning-text)]"
+                  : "bg-[var(--rf-success-bg)] text-[var(--rf-success-text)]"
               )}
             >
               {page.method === "ocr" ? "OCR" : "Text layer"}
@@ -287,10 +287,10 @@ export default function DocumentViewer({
                 type="button"
                 onClick={() => setViewMode(m.id)}
                 className={cn(
-                  "min-h-11 rounded border px-2 py-0.5 text-xs cursor-pointer lg:min-h-0",
+                  "min-h-11 cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0",
                   viewMode === m.id
-                    ? "border-[var(--rf-primary-border)] bg-[var(--rf-surface)] font-semibold text-[var(--rf-text)]"
-                    : "border-transparent text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
+                    ? "bg-[var(--rf-selected)] font-semibold text-[var(--rf-on-selected)]"
+                    : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
                 )}
               >
                 {m.label}

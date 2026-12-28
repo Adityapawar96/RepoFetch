@@ -4,6 +4,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
+/**
+ * Compact user menu shown inside mobile sidebar sheets (desktop uses TopBar account popover).
+ */
 export default function UserMenu({ user, usage, onSignOut }) {
   const [open, setOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -18,25 +21,25 @@ export default function UserMenu({ user, usage, onSignOut }) {
   const qLimit = usage?.questions_limit ?? 30;
 
   return (
-    <div className="relative shrink-0 border-t border-[var(--rf-hairline)] bg-[var(--rf-code-gutter)] p-2.5">
+    <div className="relative shrink-0 border-t border-[var(--rf-hairline)]/60 p-2.5 lg:hidden">
       {open && (
-        <div className="absolute right-2.5 bottom-full left-2.5 z-30 mb-1.5 space-y-2.5 rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]">
-          <div className="border-b border-[var(--rf-hairline)] pb-2">
-            <div className="truncate font-mono text-xs font-semibold text-[var(--rf-text)]">
+        <div className="rf-dialog-pop absolute right-2.5 bottom-full left-2.5 z-30 mb-2 space-y-3 rounded-[28px] bg-[var(--rf-surface-elevated)] p-5 shadow-[var(--rf-shadow-float)]">
+          <div className="border-b border-[var(--rf-hairline)] pb-2.5">
+            <div className="truncate text-[14px] font-bold text-[var(--rf-text)]">
               {displayName}
             </div>
             {user.email && (
-              <div className="truncate font-mono text-xs text-[var(--rf-text-subtle)]">
+              <div className="truncate text-xs text-[var(--rf-text-muted)]">
                 {user.email}
               </div>
             )}
           </div>
 
-          <div className="space-y-2 font-mono text-xs">
+          <div className="space-y-2.5 text-xs">
             <div>
               <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
                 <span>Repos today</span>
-                <span className="tabular-nums text-[var(--rf-text)]">
+                <span className="font-semibold tabular-nums text-[var(--rf-text)]">
                   {reposUsed}/{reposLimit}
                 </span>
               </div>
@@ -45,7 +48,7 @@ export default function UserMenu({ user, usage, onSignOut }) {
             <div>
               <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
                 <span>Questions today</span>
-                <span className="tabular-nums text-[var(--rf-text)]">
+                <span className="font-semibold tabular-nums text-[var(--rf-text)]">
                   {qUsed}/{qLimit}
                 </span>
               </div>
@@ -59,9 +62,9 @@ export default function UserMenu({ user, usage, onSignOut }) {
               setOpen(false);
               setConfirmSignOut(true);
             }}
-            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] py-1.5 font-mono text-xs font-medium text-[var(--rf-danger-text)] transition-colors duration-100 cursor-pointer hover:border-[var(--rf-danger)]/40 hover:bg-[var(--rf-danger-bg)] lg:min-h-0"
+            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--rf-danger-bg)] text-[13px] font-semibold text-[var(--rf-danger-text)] transition-opacity hover:opacity-90"
           >
-            <LogOut className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <LogOut className="h-4 w-4" strokeWidth={1.9} />
             <span>Sign out</span>
           </button>
         </div>
@@ -71,27 +74,27 @@ export default function UserMenu({ user, usage, onSignOut }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded border border-transparent px-2 py-1.5 text-left transition-colors duration-100 cursor-pointer hover:border-[var(--rf-hairline)] hover:bg-[var(--rf-surface)] lg:min-h-0"
+        className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2.5 rounded-full px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--rf-surface-hover)]"
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] font-mono text-xs font-semibold text-[var(--rf-primary)]">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--rf-primary)] text-xs font-bold text-[var(--rf-on-primary)]">
             {initial}
           </span>
           <span className="min-w-0">
-            <span className="block truncate font-mono text-xs font-medium text-[var(--rf-text)]">
+            <span className="block truncate text-[13px] font-semibold text-[var(--rf-text)]">
               {displayName}
             </span>
-            <span className="block truncate font-mono text-xs tabular-nums text-[var(--rf-text-subtle)]">
+            <span className="block truncate text-xs tabular-nums text-[var(--rf-text-muted)]">
               {qUsed}/{qLimit} Q · {reposUsed}/{reposLimit} repos
             </span>
           </span>
         </span>
         <ChevronUp
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-[var(--rf-text-subtle)] transition-transform duration-150",
+            "h-4 w-4 shrink-0 text-[var(--rf-text-muted)] transition-transform duration-150",
             !open && "rotate-180"
           )}
-          strokeWidth={1.8}
+          strokeWidth={1.9}
         />
       </button>
 
@@ -99,7 +102,7 @@ export default function UserMenu({ user, usage, onSignOut }) {
         open={confirmSignOut}
         onOpenChange={setConfirmSignOut}
         title="Sign out of RepoFetch?"
-        description="You will need to sign in again to access your private repositories and chat history."
+        description="You will need to sign in again to access your private repositories, documents, and chat history."
         confirmLabel="Sign out"
         cancelLabel="Cancel"
         destructive

@@ -117,34 +117,34 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         </Button>
       )}
 
-      <div className="anim-snap-1 w-full max-w-[400px] rounded-md border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-card)]">
+      <div className="anim-snap-1 w-full max-w-[420px] overflow-hidden rounded-[28px] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-[var(--rf-hairline)] px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-              <Terminal className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+        <div className="flex items-center justify-between border-b border-[var(--rf-hairline)]/60 px-6 py-5">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--rf-selected)] text-[var(--rf-on-selected)]">
+              <Terminal className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
             </span>
-            <span className="font-mono text-[14px] font-semibold text-[var(--rf-text)]">
+            <span className="text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
               RepoFetch
             </span>
           </div>
-          <span className="rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-primary)]">
-            AUTH
+          <span className="rounded-full bg-[var(--rf-selected)] px-3 py-1 text-xs font-semibold text-[var(--rf-on-selected)]">
+            Sign in
           </span>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="space-y-4 p-6">
           <div>
-            <h1 className="font-mono text-[16px] font-semibold text-[var(--rf-text)]">
+            <h1 className="text-[20px] font-bold tracking-tight text-[var(--rf-text)]">
               {mode === "signin" ? "Sign in to your workspace" : "Create your account"}
             </h1>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--rf-text-muted)]">
-              Your indexed repositories and chat history stay private to your account.
+            <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
+              Your indexed repositories and documents stay private to your account.
             </p>
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1 rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] p-1">
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-[var(--rf-surface-elevated)] p-1">
             <button
               type="button"
               onClick={() => {
@@ -152,10 +152,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "min-h-11 rounded py-1.5 font-mono text-xs font-medium transition-colors duration-100 cursor-pointer lg:min-h-0",
+                "min-h-10 cursor-pointer rounded-full py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150",
                 mode === "signin"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
-                  : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
+                  ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
               Sign in
@@ -167,10 +167,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "min-h-11 rounded py-1.5 font-mono text-xs font-medium transition-colors duration-100 cursor-pointer lg:min-h-0",
+                "min-h-10 cursor-pointer rounded-full py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150",
                 mode === "signup"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-xs"
-                  : "text-[var(--rf-text-subtle)] hover:text-[var(--rf-text)]"
+                  ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
               )}
             >
               Sign up
@@ -183,10 +183,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("google")}
-              className="min-h-11 justify-center font-mono text-xs font-medium text-[var(--rf-text)] lg:h-9 lg:min-h-0"
+              className="justify-center"
             >
               {socialPending === "google" ? (
-                <Loader2 className="spin-snap h-3.5 w-3.5" />
+                <Loader2 className="spin-snap h-4 w-4" />
               ) : (
                 <GoogleIcon />
               )}
@@ -196,10 +196,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               variant="outline"
               disabled={busy}
               onClick={() => handleSocial("github")}
-              className="min-h-11 justify-center font-mono text-xs font-medium text-[var(--rf-text)] lg:h-9 lg:min-h-0"
+              className="justify-center"
             >
               {socialPending === "github" ? (
-                <Loader2 className="spin-snap h-3.5 w-3.5" />
+                <Loader2 className="spin-snap h-4 w-4" />
               ) : (
                 <GitHubIcon />
               )}
@@ -207,7 +207,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[var(--rf-text-subtle)]">
+          <div className="flex items-center gap-3 text-xs font-medium text-[var(--rf-text-muted)]">
             <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
             <span>or email</span>
             <span className="h-px flex-1 bg-[var(--rf-hairline)]" />
@@ -215,10 +215,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-2.5 font-mono text-xs leading-relaxed text-[var(--rf-danger-text)]"
+              className="flex items-start gap-2 rounded-[20px] bg-[var(--rf-danger-bg)] p-3 text-[13px] leading-relaxed text-[var(--rf-danger-text)]"
               role="alert"
             >
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.9} />
               <span className="break-words">{error}</span>
             </div>
           )}
@@ -226,8 +226,8 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           {/* Email/Password Form */}
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === "signup" && (
-              <div className="space-y-1">
-                <label htmlFor={nameId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
+              <div className="space-y-1.5">
+                <label htmlFor={nameId} className="block pl-2 text-xs font-medium text-[var(--rf-text-muted)]">
                   Name
                 </label>
                 <Input
@@ -238,13 +238,12 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={busy}
-                  className="lg:h-9"
                 />
               </div>
             )}
 
-            <div className="space-y-1">
-              <label htmlFor={emailId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
+            <div className="space-y-1.5">
+              <label htmlFor={emailId} className="block pl-2 text-xs font-medium text-[var(--rf-text-muted)]">
                 Email
               </label>
               <Input
@@ -256,12 +255,11 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={busy}
-                className="lg:h-9"
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor={passwordId} className="block font-mono text-xs text-[var(--rf-text-muted)]">
+            <div className="space-y-1.5">
+              <label htmlFor={passwordId} className="block pl-2 text-xs font-medium text-[var(--rf-text-muted)]">
                 Password
               </label>
               <Input
@@ -274,14 +272,13 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 disabled={busy}
-                className="lg:h-9"
               />
             </div>
 
-            <Button type="submit" disabled={busy} className="w-full lg:h-9">
+            <Button type="submit" disabled={busy} className="mt-1 w-full">
               {pending ? (
                 <>
-                  <Loader2 className="spin-snap h-3.5 w-3.5" strokeWidth={2.2} />
+                  <Loader2 className="spin-snap h-4 w-4" strokeWidth={2.2} />
                   <span>{mode === "signup" ? "Creating account" : "Signing in"}</span>
                 </>
               ) : (
@@ -291,7 +288,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           </form>
         </div>
 
-        <div className="border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-5 py-3 text-center font-mono text-xs text-[var(--rf-text-subtle)]">
+        <div className="bg-[var(--rf-surface-elevated)]/70 px-6 py-3.5 text-center text-xs text-[var(--rf-text-muted)]">
           Secured by Neon Auth · Per-user Postgres RLS
         </div>
       </div>

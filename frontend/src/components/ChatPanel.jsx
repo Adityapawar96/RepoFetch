@@ -137,13 +137,13 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
       title={`${isActive ? "Currently viewing: " : ""}${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "relative ml-1 inline-flex h-[20px] min-w-[20px] align-middle items-center justify-center rounded border px-1 font-mono text-xs font-semibold leading-none tabular-nums transition-[background-color,border-color,color,transform,box-shadow] duration-100 active:scale-95 cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+        "relative ml-1 inline-flex h-[22px] min-w-[22px] align-middle items-center justify-center rounded-full px-1.5 font-mono text-xs font-semibold leading-none tabular-nums transition-[background-color,color,transform,box-shadow] duration-150 active:scale-95 cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
         flushRight ? "mr-0" : "mr-1",
         isActive
-          ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)] shadow-[0_0_0_2px_var(--rf-cite-bg-active)]"
+          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)] shadow-[0_0_0_2px_var(--rf-cite-bg-active)]"
           : isSameFile
-          ? "border-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:border-[var(--rf-cite-border-strong)]"
-          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text-muted)] hover:border-[var(--rf-cite-border-strong)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
+          ? "bg-[var(--rf-cite-bg)] text-[var(--rf-cite)] hover:bg-[var(--rf-cite-bg-active)]"
+          : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-cite-bg)] hover:text-[var(--rf-cite)]"
       )}
     >
       {number}
@@ -487,24 +487,24 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
                 onClick={() => onOpenCitation(citation, number)}
                 title={`${isSelected ? "Currently viewing: " : ""}${citation.file_path} (${citation.symbol_name}) — ${Math.round(citation.score * 100)}% match`}
                 className={cn(
-                  "min-h-11 rounded border border-l-[3px] p-2.5 text-left transition-[background-color,border-color,transform,box-shadow] duration-100 active:scale-[0.99] cursor-pointer",
+                  "min-h-11 cursor-pointer rounded-[20px] p-3 text-left transition-[background-color,color,transform] duration-150 ease-[var(--rf-ease-spring)] active:scale-[0.99]",
                   isSelected
-                    ? "border-[var(--rf-cite-border-strong)] border-l-[var(--rf-cite-bar)] bg-[var(--rf-cite-bg-active)] shadow-[var(--rf-shadow-card)]"
+                    ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
                     : isSameFile
-                    ? "border-[var(--rf-cite-border)] border-l-[var(--rf-cite-border)] bg-[var(--rf-cite-bg)] hover:border-[var(--rf-cite-border-strong)]"
-                    : "border-[var(--rf-hairline)] border-l-transparent bg-[var(--rf-surface)] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)]"
+                    ? "bg-[var(--rf-cite-bg)] hover:bg-[var(--rf-cite-bg-active)]"
+                    : "bg-[var(--rf-surface-elevated)] hover:bg-[var(--rf-surface-hover)]"
                 )}
               >
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs font-semibold">
+                  <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
                     <span
                       className={cn(
-                        "rounded border px-1.5 py-0.5 text-xs leading-none tabular-nums",
+                        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-none tabular-nums",
                         isSelected
-                          ? "border-[var(--rf-cite-border-strong)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
+                          ? "bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
                           : isSameFile
-                          ? "border-[var(--rf-cite-border)] bg-[var(--rf-surface)] text-[var(--rf-cite)]"
-                          : "border-[var(--rf-hairline-strong)] bg-[var(--rf-sidebar)] text-[var(--rf-text-muted)]"
+                          ? "bg-[var(--rf-surface)] text-[var(--rf-cite)]"
+                          : "bg-[var(--rf-surface)] text-[var(--rf-text-muted)]"
                       )}
                     >
                       {number}
@@ -570,7 +570,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
             onClick={handleCopyAnswer}
             title={copied ? "Copied answer" : "Copy answer"}
             aria-label={copied ? "Copied answer" : "Copy answer"}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 py-1 font-mono text-xs text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:min-h-0 lg:px-2"
+            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-3.5 py-1 text-xs font-semibold text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:min-h-0"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-[var(--rf-primary)]" strokeWidth={2} />
@@ -586,7 +586,7 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
               onClick={() =>
                 onOpenCitation(uniqueCitations[0].citation, uniqueCitations[0].number)
               }
-              className="inline-flex min-h-11 items-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 py-1 font-mono text-xs text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-100 active:scale-95 cursor-pointer hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:min-h-0 lg:px-2"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-3.5 py-1 text-xs font-semibold text-[var(--rf-text-muted)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8 lg:min-h-0"
             >
               <Code2 className="h-3.5 w-3.5" strokeWidth={1.8} />
               <span>Open code</span>
@@ -684,9 +684,9 @@ export default function ChatPanel({
   }
 
   return (
-    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
+    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
       {/* Active Repo Header */}
-      <header className="flex min-h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-3 lg:h-[52px] lg:min-h-0 lg:gap-3 lg:px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4 lg:gap-3 lg:px-5">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <Button
@@ -700,7 +700,7 @@ export default function ChatPanel({
             </Button>
           )}
           <h2
-            className="truncate font-mono text-[14px] font-semibold text-[var(--rf-text)]"
+            className="truncate text-[16px] font-bold tracking-tight text-[var(--rf-text)]"
             title={
               selectedRepo
                 ? `${selectedRepo.owner}/${selectedRepo.name}`
@@ -710,7 +710,7 @@ export default function ChatPanel({
             {selectedRepo ? selectedRepo.name : "RepoFetch"}
           </h2>
           {selectedRepo && (
-            <span className="hidden rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs tabular-nums text-[var(--rf-text-subtle)] sm:inline">
+            <span className="hidden rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[var(--rf-text-muted)] sm:inline">
               {selectedRepo.chunk_count} chunks
             </span>
           )}
@@ -734,11 +734,12 @@ export default function ChatPanel({
               onClick={onToggleTheme}
               title={isDark ? "Switch to light theme" : "Switch to dark theme"}
               aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              className="lg:hidden"
             >
               {isDark ? (
-                <Sun className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+                <Sun className="h-4 w-4" strokeWidth={1.8} />
               ) : (
-                <Moon className="h-4 w-4 lg:h-3.5 lg:w-3.5" strokeWidth={1.8} />
+                <Moon className="h-4 w-4" strokeWidth={1.8} />
               )}
             </Button>
           )}
@@ -779,7 +780,7 @@ export default function ChatPanel({
               rel="noreferrer"
               aria-label="Open repository on GitHub"
               title={`Open ${selectedRepo.owner}/${selectedRepo.name} on GitHub`}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-3 font-mono text-xs text-[var(--rf-text-muted)] transition-[background-color,border-color,color,transform] duration-100 active:scale-[0.98] hover:border-[var(--rf-hairline-strong)] hover:bg-[var(--rf-surface-elevated)] hover:text-[var(--rf-text)] lg:h-7 lg:min-h-0 lg:min-w-0 lg:px-2.5"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--rf-surface-elevated)] px-4 text-[13px] font-semibold text-[var(--rf-text)] transition-[background-color,color,border-radius,transform] duration-150 active:scale-[0.98] active:rounded-[14px] hover:bg-[var(--rf-surface-hover)] lg:h-9 lg:min-h-0 lg:min-w-0"
             >
               <span className="hidden sm:inline">GitHub</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[var(--rf-primary)]" strokeWidth={2} />
@@ -891,11 +892,11 @@ export default function ChatPanel({
         aria-live="polite"
       >
         {!selectedRepo ? (
-          <div className="mx-auto flex h-full max-w-lg flex-col items-center justify-center py-8 text-center">
-            <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-              <Terminal className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+          <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center py-8 text-center">
+            <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-[20px] bg-[var(--rf-selected)] text-[var(--rf-on-selected)]">
+              <Terminal className="h-6 w-6" strokeWidth={1.9} aria-hidden="true" />
             </span>
-            <h3 className="font-mono text-base font-semibold text-[var(--rf-text)]">
+            <h3 className="text-[22px] font-bold tracking-tight text-[var(--rf-text)]">
               {hasRepos ? "Start a new chat" : "Welcome to RepoFetch"}
             </h3>
             <p className="mt-2 max-w-md text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
@@ -903,7 +904,7 @@ export default function ChatPanel({
                 ? "Select a repository from the sidebar to continue, or paste a public GitHub URL to index a new one."
                 : "Your workspace is private and empty. Index any public GitHub repository to ask grounded questions with exact line citations."}
             </p>
-            <div className="mt-6 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-3">
+            <div className="mt-6 grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-3">
               {[
                 { step: "01", title: "Paste a URL", desc: "Public GitHub repo in any language" },
                 { step: "02", title: "Ask anything", desc: "Structured answers from indexed code" },
@@ -913,19 +914,31 @@ export default function ChatPanel({
                   key={item.step}
                   data-index-card-anchor={item.step === "01" ? "true" : undefined}
                   className={cn(
-                    "rounded border bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-card)]",
+                    "rounded-[20px] p-4 transition-colors",
                     item.step === "01"
-                      ? "border-[var(--rf-primary-border)]"
-                      : "border-[var(--rf-hairline)]"
+                      ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                      : "bg-[var(--rf-surface-elevated)] text-[var(--rf-text)]"
                   )}
                 >
-                  <div className="font-mono text-xs font-semibold text-[var(--rf-primary)]">
+                  <div
+                    className={cn(
+                      "inline-flex h-6 items-center rounded-full px-2 font-mono text-xs font-semibold",
+                      item.step === "01"
+                        ? "bg-[var(--rf-primary)] text-[var(--rf-on-primary)]"
+                        : "bg-[var(--rf-surface)] text-[var(--rf-primary)]"
+                    )}
+                  >
                     {item.step}
                   </div>
-                  <div className="mt-1 font-mono text-xs font-medium text-[var(--rf-text)]">
+                  <div className="mt-2.5 text-[14px] font-bold">
                     {item.title}
                   </div>
-                  <div className="mt-0.5 text-xs leading-relaxed text-[var(--rf-text-subtle)]">
+                  <div
+                    className={cn(
+                      "mt-1 text-xs leading-relaxed",
+                      item.step === "01" ? "text-[var(--rf-on-selected)]/85" : "text-[var(--rf-text-muted)]"
+                    )}
+                  >
                     {item.desc}
                   </div>
                 </div>
@@ -976,8 +989,7 @@ export default function ChatPanel({
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3.5 py-2.5 text-[14px] text-[var(--rf-text)] shadow-[var(--rf-shadow-card)] break-words">
-                    <span className="mr-2 font-mono text-xs text-[var(--rf-primary)]">&gt;</span>
+                  <div className="max-w-[85%] rounded-[20px] rounded-br-[6px] bg-[var(--rf-selected)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--rf-on-selected)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -1017,15 +1029,9 @@ export default function ChatPanel({
       {/* Bottom Composer */}
       <form
         onSubmit={handleSubmit}
-        className="shrink-0 border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3.5"
+        className="shrink-0 bg-[var(--rf-surface)] px-4 pt-2 pb-4"
       >
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3 py-1.5 transition-[border-color] duration-100 focus-within:border-[var(--rf-primary)]">
-          <span
-            aria-hidden="true"
-            className="select-none font-mono text-[12px] text-[var(--rf-primary)]"
-          >
-            &gt;_
-          </span>
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
           <label htmlFor={inputId} className="sr-only">
             Ask a question about the selected repository
           </label>
@@ -1033,23 +1039,19 @@ export default function ChatPanel({
             id={inputId}
             type="text"
             placeholder={
-              selectedRepo ? "Ask about this repo" : "Select a repository first"
+              selectedRepo ? "Ask about this repo..." : "Select a repository first"
             }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             disabled={!selectedRepo || asking}
             required
-            className="min-h-11 min-w-0 flex-1 bg-transparent font-mono text-[14px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-subtle)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-7 lg:min-h-0"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:min-h-0"
           />
-          <kbd className="hidden rounded border border-[var(--rf-hairline)] bg-[var(--rf-sidebar)] px-1.5 py-0.5 font-mono text-xs text-[var(--rf-text-subtle)] sm:inline">
-            ↵
-          </kbd>
           <Button
             type="submit"
             size="sm"
             disabled={!selectedRepo || asking || !question.trim()}
             aria-label="Send question"
-            className="px-2.5"
           >
             Send
           </Button>

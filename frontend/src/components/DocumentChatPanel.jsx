@@ -327,19 +327,19 @@ export default function DocumentChatPanel({
   ];
 
   return (
-    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-ground)]">
+    <main className="anim-snap-2 flex h-full min-h-0 min-w-0 flex-col bg-[var(--rf-surface)]">
       {/* Header */}
-      <header className="flex min-h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/70 px-3 lg:h-[52px] lg:min-h-0 lg:px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)]/60 bg-[var(--rf-surface)] px-4 lg:px-5">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar && (
             <Button variant="outline" size="icon-sm" onClick={onOpenSidebar} aria-label="Open documents sidebar" className="lg:hidden">
               <Menu className="h-4 w-4" strokeWidth={1.8} />
             </Button>
           )}
-          <h2 className="truncate font-mono text-[14px] font-semibold text-[var(--rf-text)]">
+          <h2 className="truncate text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
             Documents
           </h2>
-          <span className="hidden rounded border border-[var(--rf-hairline)] bg-[var(--rf-surface)] px-1.5 py-0.5 font-mono text-xs tabular-nums text-[var(--rf-text-subtle)] sm:inline">
+          <span className="hidden rounded-full bg-[var(--rf-surface-elevated)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[var(--rf-text-muted)] sm:inline">
             {activeScopeCount === 0
               ? "No ready docs"
               : selectedDocIds.length > 0
@@ -361,8 +361,9 @@ export default function DocumentChatPanel({
               onClick={onToggleTheme}
               title={isDark ? "Switch to light theme" : "Switch to dark theme"}
               aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              className="lg:hidden"
             >
-              {isDark ? <Sun className="h-4 w-4 lg:h-3.5 lg:w-3.5" /> : <Moon className="h-4 w-4 lg:h-3.5 lg:w-3.5" />}
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
           )}
           {messages.length > 0 && onClearChat && !confirmClear && (
@@ -482,8 +483,7 @@ export default function DocumentChatPanel({
             {messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3.5 py-2.5 text-[14px] text-[var(--rf-text)] shadow-[var(--rf-shadow-card)] break-words">
-                    <span className="mr-2 font-mono text-xs text-[var(--rf-primary)]">&gt;</span>
+                  <div className="max-w-[85%] rounded-[20px] rounded-br-[6px] bg-[var(--rf-selected)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--rf-on-selected)] break-words">
                     {msg.text}
                   </div>
                 </div>
@@ -521,8 +521,8 @@ export default function DocumentChatPanel({
       </div>
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="shrink-0 border-t border-[var(--rf-hairline)] bg-[var(--rf-sidebar)]/60 p-3.5">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3 py-1.5 focus-within:border-[var(--rf-primary)]">
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[var(--rf-surface)] px-4 pt-2 pb-4">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-[28px] bg-[var(--rf-surface-elevated)] py-1.5 pr-1.5 pl-5 transition-[background-color,box-shadow] duration-150 focus-within:bg-[var(--rf-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--rf-primary)]">
           <label htmlFor={inputId} className="sr-only">
             Ask a question about your selected documents
           </label>
@@ -538,7 +538,7 @@ export default function DocumentChatPanel({
             onChange={(e) => setQuestion(e.target.value)}
             disabled={activeScopeCount === 0 || asking}
             required
-            className="min-h-11 min-w-0 flex-1 bg-transparent font-mono text-[14px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-subtle)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-7 lg:min-h-0"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:min-h-0"
           />
           <Button type="submit" size="sm" disabled={activeScopeCount === 0 || asking || !question.trim()}>
             Send
@@ -605,10 +605,10 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
                 aria-pressed={isSelected}
                 onClick={() => onOpenCitation(c, num)}
                 className={cn(
-                  "min-h-11 rounded border border-l-[3px] p-2.5 text-left transition-colors cursor-pointer",
+                  "min-h-11 cursor-pointer rounded-[20px] p-3 text-left transition-[background-color,color,transform] duration-150 active:scale-[0.99]",
                   isSelected
-                    ? "border-[var(--rf-cite-border-strong)] border-l-[var(--rf-cite-bar)] bg-[var(--rf-cite-bg-active)]"
-                    : "border-[var(--rf-hairline)] border-l-transparent bg-[var(--rf-surface)] hover:border-[var(--rf-hairline-strong)]"
+                    ? "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                    : "bg-[var(--rf-surface-elevated)] hover:bg-[var(--rf-surface-hover)]"
                 )}
               >
                 <div className="flex items-center justify-between gap-2 font-mono text-xs font-semibold">

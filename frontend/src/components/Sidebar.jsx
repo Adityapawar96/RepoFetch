@@ -191,20 +191,32 @@ export default function Sidebar({
 
   return (
     <aside
-      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-sidebar)] text-[var(--rf-text)]"
+      className="anim-snap-1 flex h-full min-w-0 flex-col bg-[var(--rf-surface)] text-[var(--rf-text)]"
       aria-label="Repositories"
     >
       {/* Brand Header */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--rf-hairline)] px-4">
+      <header className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]">
-            <Terminal className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
-          </span>
-          <h1 className="font-mono text-[14px] font-semibold tracking-tight text-[var(--rf-text)]">
-            RepoFetch
+          <h1 className="text-[16px] font-bold tracking-tight text-[var(--rf-text)]">
+            Repositories
           </h1>
+          {!reposLoading && (
+            <span className="rounded-full bg-[var(--rf-surface-elevated)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--rf-text-muted)]">
+              {repos.length}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
+          {onNewChat && selectedRepoId && (
+            <button
+              type="button"
+              onClick={onNewChat}
+              className="cursor-pointer rounded-full bg-[var(--rf-selected)] px-3 py-1 text-xs font-semibold text-[var(--rf-on-selected)] transition-opacity hover:opacity-90"
+              title="Start a new chat"
+            >
+              New
+            </button>
+          )}
           {onClose && (
             <Button
               variant="ghost"
@@ -212,7 +224,7 @@ export default function Sidebar({
               onClick={onClose}
               aria-label="Close sidebar"
             >
-              <X className="h-4 w-4" strokeWidth={1.8} />
+              <X className="h-4 w-4" strokeWidth={1.9} />
             </Button>
           )}
         </div>
@@ -221,18 +233,12 @@ export default function Sidebar({
       {/* Public GitHub URL Input + Index Repo */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-2 border-b border-[var(--rf-hairline)] p-3"
+        className="space-y-2.5 px-3 pb-3"
       >
         <div className="relative">
           <label htmlFor={urlInputId} className="sr-only">
             Public GitHub repository URL
           </label>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-[var(--rf-primary)]"
-          >
-            $
-          </span>
           <Input
             id={urlInputId}
             type="url"
@@ -241,7 +247,7 @@ export default function Sidebar({
             onChange={(e) => setUrl(e.target.value)}
             required
             disabled={ingesting}
-            className="pl-6"
+            className="font-mono text-[12px]"
           />
         </div>
         <Button
@@ -252,12 +258,12 @@ export default function Sidebar({
         >
           {ingesting ? (
             <>
-              <Loader2 className="spin-snap h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+              <Loader2 className="spin-snap h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               <span>Indexing</span>
             </>
           ) : (
             <>
-              <Plus className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+              <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               <span>Index repo</span>
             </>
           )}
@@ -419,15 +425,17 @@ export default function Sidebar({
             ))}
           </div>
         ) : repos.length === 0 ? (
-          <div className="mx-1 flex flex-col items-center rounded border border-dashed border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)]/60 px-3 py-6 text-center">
-            <FolderGit2 className="mb-2 h-5 w-5 text-[var(--rf-text-subtle)]" strokeWidth={1.6} aria-hidden="true" />
-            <p className="font-mono text-sm font-medium text-[var(--rf-text)]">No repositories</p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-subtle)]">
+          <div className="mx-1 flex flex-col items-center rounded-[20px] bg-[var(--rf-surface-elevated)]/70 px-4 py-7 text-center">
+            <span className="mb-2.5 inline-flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--rf-surface)] text-[var(--rf-text-muted)]">
+              <FolderGit2 className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
+            </span>
+            <p className="text-[14px] font-bold text-[var(--rf-text)]">No repositories</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--rf-text-muted)]">
               Paste a public GitHub URL above to index code, configs, and notebooks
             </p>
           </div>
         ) : (
-          <ul className="space-y-0.5">
+          <ul className="space-y-1.5">
             {repos.map((repo) => {
               const isSelected = repo.repo_id === selectedRepoId;
               const isReindexingThis = reindexingRepoId === repo.repo_id;
@@ -439,40 +447,42 @@ export default function Sidebar({
                     onClick={() => onSelectRepo(repo.repo_id)}
                     title={`${repo.owner}/${repo.name}`}
                     className={cn(
-                      "flex min-h-11 w-full items-center gap-2 rounded border px-2.5 py-2 pr-24 text-left transition-[background-color,border-color,color] duration-100 cursor-pointer lg:min-h-0 lg:pr-14",
+                      "flex min-h-[60px] w-full cursor-pointer items-center gap-3 px-2 py-2 pr-20 text-left transition-[background-color,color,border-radius] duration-150 ease-[var(--rf-ease-spring)] lg:pr-14",
                       isSelected
-                        ? "border-[var(--rf-primary-border)] bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[var(--rf-shadow-card)]"
-                        : "border-transparent text-[var(--rf-text-muted)] hover:border-[var(--rf-hairline)] hover:bg-[var(--rf-surface)]/70 hover:text-[var(--rf-text)]"
+                        ? "rounded-full bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
+                        : "rounded-[20px] text-[var(--rf-text)] hover:bg-[var(--rf-surface-elevated)]"
                     )}
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "w-1.5 shrink-0 transition-[height,background-color] duration-100",
+                        "inline-flex h-12 w-12 shrink-0 items-center justify-center transition-[border-radius,background-color,color] duration-150 ease-[var(--rf-ease-spring)]",
                         isSelected
-                          ? "h-3.5 bg-[var(--rf-primary)]"
-                          : "h-1.5 bg-[var(--rf-text-subtle)] group-hover:bg-[var(--rf-text-muted)]"
+                          ? "rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)]"
+                          : "rounded-[12px] bg-[var(--rf-surface-elevated)] text-[var(--rf-primary)] group-hover:bg-[var(--rf-surface-hover)]"
                       )}
-                    />
+                    >
+                      <FolderGit2 className="h-5 w-5" strokeWidth={1.9} />
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span
                         className={cn(
-                          "block truncate font-mono text-[13px] leading-tight",
-                          isSelected ? "font-semibold text-[var(--rf-text)]" : "font-medium"
+                          "block truncate text-[14px] leading-snug",
+                          isSelected ? "font-bold text-[var(--rf-on-selected)]" : "font-semibold text-[var(--rf-text)]"
                         )}
                       >
                         {repo.name}
                       </span>
                       <span
                         className={cn(
-                          "block font-mono text-xs tabular-nums",
+                          "block truncate text-xs tabular-nums",
                           repo.index_status === "daily_limit" || repo.index_status === "cooling_down" || repo.index_status === "stopped"
                             ? "text-[var(--rf-warning-text)]"
                             : repo.index_status === "failed"
                             ? "text-[var(--rf-danger-text)]"
                             : isSelected
-                            ? "text-[var(--rf-primary)]"
-                            : "text-[var(--rf-text-subtle)]"
+                            ? "text-[var(--rf-on-selected)]/80"
+                            : "text-[var(--rf-text-muted)]"
                         )}
                       >
                         {repo.index_status === "embedding"
@@ -485,7 +495,7 @@ export default function Sidebar({
                           ? `Stopped (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
                           : repo.index_status === "failed"
                           ? `Paused (${repo.embed_done || 0}/${repo.embed_total || repo.chunk_count})`
-                          : `${repo.file_count} files, ${repo.chunk_count} chunks`}
+                          : `${repo.file_count} files · ${repo.chunk_count} chunks`}
                       </span>
                     </span>
                   </button>

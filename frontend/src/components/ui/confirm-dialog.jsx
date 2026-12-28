@@ -16,33 +16,33 @@ export function ConfirmDialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-md border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] p-5 text-[var(--rf-text)] shadow-[var(--rf-shadow-card)] focus:outline-none">
-          <div className="flex items-start gap-3">
+        <DialogPrimitive.Overlay className="rf-sheet-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
+        <DialogPrimitive.Content className="rf-dialog-pop fixed top-1/2 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-[var(--rf-surface-elevated)] p-6 text-[var(--rf-text)] shadow-[var(--rf-shadow-float)] focus:outline-none">
+          <div className="flex items-start gap-3.5">
             <span
               className={cn(
-                "mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border",
+                "mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
                 destructive
-                  ? "border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] text-[var(--rf-danger)]"
-                  : "border-[var(--rf-primary-border)] bg-[var(--rf-primary-muted)] text-[var(--rf-primary)]"
+                  ? "bg-[var(--rf-danger-bg)] text-[var(--rf-danger)]"
+                  : "bg-[var(--rf-selected)] text-[var(--rf-on-selected)]"
               )}
               aria-hidden="true"
             >
-              <AlertTriangle className="h-4 w-4" strokeWidth={1.9} />
+              <AlertTriangle className="h-5 w-5" strokeWidth={1.9} />
             </span>
             <div className="min-w-0 flex-1">
-              <DialogPrimitive.Title className="font-mono text-[14px] font-semibold text-[var(--rf-text)]">
+              <DialogPrimitive.Title className="text-[16px] font-bold text-[var(--rf-text)]">
                 {title}
               </DialogPrimitive.Title>
-              <DialogPrimitive.Description className="mt-1.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
+              <DialogPrimitive.Description className="mt-2 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
                 {description}
               </DialogPrimitive.Description>
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <DialogPrimitive.Close asChild>
-              <Button variant="outline">{cancelLabel}</Button>
+              <Button variant="ghost">{cancelLabel}</Button>
             </DialogPrimitive.Close>
             <Button
               variant={destructive ? "destructive" : "default"}

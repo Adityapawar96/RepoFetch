@@ -239,3 +239,20 @@ def test_oversized_image_dimension_normalization():
     assert mime == "image/png"
     with Image.open(io.BytesIO(norm_bytes)) as out:
         assert max(out.size) == 1800
+
+
+def test_parser_trailing_newline_does_not_add_extra_line(tmp_path: Path):
+    """M-4: Trailing EOF newline must not inflate chunk end_line by +1."""
+    from app.ingestion.parser import parse_file_to_chunks
+
+    sample = tmp_path / "sample.py"
+    sample.write_text("x = 1\ndef greet():\n    return 'hi'\n", encoding="utf-8")
+    chunks = parse_file_to_chunks("sample.py", sample, "python")
+    assert chunks
+    assert max(c["end_line"] for c in chunks) == 3
+
+    md = tmp_path / "README.md"
+    md.write_text("# Title\n\nBody line\n", encoding="utf-8")
+    md_chunks = parse_file_to_chunks("README.md", md, "markdown")
+    assert md_chunks
+    assert max(c["end_line"] for c in md_chunks) == 3

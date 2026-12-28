@@ -900,9 +900,11 @@ def parse_file_to_chunks(
 
     resolved_lang = language or detect_language(abs_path.name) or "text"
 
-    # Normalize CRLF -> LF for consistent line indexing across Windows/Linux repos.
+    # Normalize CRLF -> LF and drop a single trailing EOF empty element so line counts match GitHub #L links.
     normalized_text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = normalized_text.split("\n")
+    if len(lines) > 1 and lines[-1] == "":
+        lines.pop()
 
     if resolved_lang == "jupyter":
         return _parse_notebook(file_path, normalized_text, lines)

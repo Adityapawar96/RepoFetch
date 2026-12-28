@@ -1,0 +1,215 @@
+"""Phase 2: Repo ingestion safety, path traversal, symlinks, and malicious file upload tests."""
+
+from __future__ import annotations
+
+import io
+import os
+import zipfile
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.documents import extractor as doc_ext
+from app.documents.validation import sanitize_filename, validate_upload
+from app.ingestion import file_filter, git_loader
+from app.schema import _read_disk_context
+
+
+MALICIOUS_URLS = [
+    "file:///etc/passwd",
+    "file://C:/Windows/System32/config/SAM",
+    "git@github.com:owner/repo.git",
+    "ssh://git@github.com/owner/repo.git",
+    "http://github.com/owner/repo",
+    "https://evil.com/github.com/owner/repo",
+    "https://github.com.evil.com/owner/repo",
+    "https://127.0.0.1:8000/owner/repo",
+    "https://169.254.169.254/latest/meta-data/",
+    "https://github.com/owner/repo;rm -rf /",
+    "https://github.com/owner/repo && id",
+    "https://github.com/owner/repo\n--upload-pack=evil",
+    "https://github.com/../repo",
+    "https://github.com/owner/..",
+    "https://github.com/owner/foo..bar",
+    "https://github.com/owner/repo?token=abc",
+    "https://github.com/owner/repo#fragment",
+    "https://user:pass@github.com/owner/repo",
+    "--upload-pack=evil",
+    "-c core.sshCommand=evil",
+]
+
+
+@pytest.mark.parametrize("bad_url", MALICIOUS_URLS)
+def test_malicious_github_urls_rejected(bad_url):
+    with pytest.raises(ValueError):
+        git_loader.parse_github_url(bad_url)
+
+
+def test_ingest_url_has_no_max_length_in_schema():
+    """Documents minor finding: IngestRequest.url lacks max_length bound."""
+    from app.main import IngestRequest
+
+    field_info = IngestRequest.model_fields["url"]
+    assert not any(getattr(m, "max_length", None) for m in field_info.metadata)
+
+
+def test_git_loader_case_collision_shares_lock_and_folder():
+    """Documents finding: distinct case-sensitive DB URLs share one disk folder on Windows/macOS."""
+    l1 = git_loader._get_repo_lock("Owner__Repo")
+    l2 = git_loader._get_repo_lock("owner__repo")
+    assert l1 is l2
+
+
+def test_enforce_repo_limits_ignores_git_directory(tmp_path: Path):
+    """Documents finding: .git directory size is excluded from MAX_REPO_BYTES enforcement."""
+    git_dir = tmp_path / ".git" / "objects"
+    git_dir.mkdir(parents=True)
+    # 2 MB inside .git, only 10 bytes in working tree
+    (git_dir / "pack-big.pack").write_bytes(b"X" * (2 * 1024 * 1024))
+    (tmp_path / "README.md").write_text("hi", encoding="utf-8")
+
+    # Passes 1 MB limit because .git is skipped!
+    git_loader._enforce_repo_limits(tmp_path, max_bytes=1 * 1024 * 1024, max_files=100)
+
+
+def test_read_disk_context_blocks_path_traversal(tmp_path: Path, monkeypatch):
+    from app import schema as schema_mod
+
+    monkeypatch.setattr(schema_mod, "REPOS_DIR", tmp_path)
+    repo_dir = tmp_path / "acme__demo"
+    repo_dir.mkdir()
+    (repo_dir / "safe.py").write_text("line1\nline2\n", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("TOP_SECRET", encoding="utf-8")
+
+    assert _read_disk_context("acme", "demo", "../secret.txt", 1, 1, 5) is None
+    assert _read_disk_context("acme", "demo", "..\\secret.txt", 1, 1, 5) is None
+    assert _read_disk_context("acme", "demo", str(tmp_path / "secret.txt"), 1, 1, 5) is None
+    assert _read_disk_context("..", "demo", "safe.py", 1, 1, 5) is None
+    assert _read_disk_context("acme/sub", "demo", "safe.py", 1, 1, 5) is None
+    ok = _read_disk_context("acme", "demo", "safe.py", 1, 1, 5)
+    assert ok is not None and "line1" in ok[2]
+
+
+def test_file_filter_skips_secrets_and_allows_env_example(tmp_path: Path):
+    (tmp_path / ".env").write_text("SECRET=123", encoding="utf-8")
+    (tmp_path / ".env.local").write_text("SECRET=456", encoding="utf-8")
+    (tmp_path / ".env.example").write_text("SECRET=placeholder", encoding="utf-8")
+    (tmp_path / "id_rsa").write_text("-----BEGIN RSA PRIVATE KEY-----", encoding="utf-8")
+    (tmp_path / "cert.pem").write_text("pem", encoding="utf-8")
+    (tmp_path / "app.min.js").write_text("var a=1;", encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "main.py").write_text("print('ok')\n", encoding="utf-8")
+    (tmp_path / ".agents").mkdir()
+    (tmp_path / ".agents" / "skill.md").write_text("ignore", encoding="utf-8")
+
+    scan = file_filter.scan_repository(tmp_path)
+    kept = {f.rel_path for f in scan.files}
+    assert kept == {".env.example", "main.py"}
+
+
+def test_file_filter_skips_symlink_if_supported(tmp_path: Path):
+    outside = tmp_path / "outside.py"
+    outside.write_text("SECRET = 'nope'", encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "real.py").write_text("x = 1", encoding="utf-8")
+    link = repo / "escape.py"
+    try:
+        os.symlink(outside, link)
+    except OSError:
+        pytest.skip("OS does not allow creating symlinks without privilege")
+
+    scan = file_filter.scan_repository(repo)
+    assert {f.rel_path for f in scan.files} == {"real.py"}
+    assert scan.skipped_summary.get("symlink", 0) >= 1
+
+
+def test_upload_validation_blocks_fake_mime_and_traversal_names():
+    # Fake PDF (actually EXE MZ header)
+    with pytest.raises(ValueError):
+        validate_upload("invoice.pdf", b"MZ\x90\x00\x03\x00\x00\x00")
+
+    # Fake DOCX (generic zip missing word/document.xml)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("evil.sh", "echo pwned")
+    with pytest.raises(ValueError):
+        validate_upload("notes.docx", buf.getvalue())
+
+    # GIF renamed PNG
+    with pytest.raises(ValueError):
+        validate_upload("pic.png", b"GIF89a\x01\x00\x01\x00")
+
+    # Path traversal & header injection in filename
+    assert sanitize_filename("../../etc/passwd.pdf") == "passwd.pdf"
+    assert sanitize_filename("..\\..\\evil.pdf") == "evil.pdf"
+    assert "\r" not in sanitize_filename('bad\r\nname";x.pdf')
+    assert '"' not in sanitize_filename('bad"name.pdf')
+    assert ";" not in sanitize_filename("bad;name.pdf")
+
+
+def test_upload_polyglots_and_html_as_txt_accepted_behavior():
+    # HTML/JS uploaded as .txt passes because it is valid UTF-8 text
+    v_html = validate_upload("page.html", b"<script>alert(1)</script>")
+    assert v_html.file_ext == "txt"
+    assert v_html.filename.endswith(".txt")
+    assert v_html.mime_type == "text/plain"
+
+    # PDF magic + trailing HTML payload passes magic-byte-only check
+    v_pdf = validate_upload("poly.pdf", b"%PDF-1.4\n<html><script>alert(1)</script></html>")
+    assert v_pdf.file_ext == "pdf"
+
+    # PNG magic + appended ZIP payload passes magic-byte-only check
+    v_png = validate_upload("poly.png", b"\x89PNG\r\n\x1a\n" + b"PK\x03\x04trailing")
+    assert v_png.file_ext == "png"
+
+
+def test_docx_zip_bomb_has_no_uncompressed_size_check():
+    """Documents real vulnerability: validate_upload does not check total uncompressed ZIP size."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("word/document.xml", "<w:document/>")
+        # 5 MB of zeros compresses to ~5 KB (1000x ratio)
+        zf.writestr("word/bomb.xml", b"0" * (5 * 1024 * 1024))
+    compressed = buf.getvalue()
+    assert len(compressed) < 50_000
+    v = validate_upload("bomb.docx", compressed)
+    assert v.file_ext == "docx"
+
+
+def test_encrypted_and_corrupt_pdfs_pass_upload_and_fail_late():
+    import pymupdf
+
+    # 1. Corrupt PDF passes upload magic-byte check, then fails during extraction
+    v_bad = validate_upload("corrupt.pdf", b"%PDF-1.4\ngarbage-not-a-real-pdf")
+    assert v_bad.file_ext == "pdf"
+    with pytest.raises(Exception):
+        doc_ext.inspect_and_extract_pages(b"%PDF-1.4\ngarbage-not-a-real-pdf", "pdf", max_pages=100)
+
+    # 2. Encrypted PDF
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Top secret encrypted text that should require password.")
+    enc_bytes = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret123", owner_pw="owner123")
+    doc.close()
+
+    v_enc = validate_upload("locked.pdf", enc_bytes)
+    assert v_enc.file_ext == "pdf"
+    # _extract_pdf_pages does NOT check doc.is_encrypted -> raises ValueError("document closed or encrypted")
+    with pytest.raises(ValueError, match="encrypted"):
+        doc_ext.inspect_and_extract_pages(enc_bytes, "pdf", max_pages=100)
+
+
+def test_oversized_image_dimension_normalization():
+    # A small-bytes high-resolution PNG (e.g. 6000x6000) is accepted and downscaled to <=1800px
+    # Still uses significant uncompressed RAM during Image.open -> risks OOM on 512 MB free tier if 12000x12000.
+    img = Image.new("RGB", (2400, 2400), color=(255, 255, 255))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    raw = buf.getvalue()
+    norm_bytes, mime = doc_ext._normalize_image_bytes(raw)
+    assert mime == "image/png"
+    with Image.open(io.BytesIO(norm_bytes)) as out:
+        assert max(out.size) == 1800

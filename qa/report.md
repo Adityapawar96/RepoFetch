@@ -1,312 +1,154 @@
-# RepoFetch — Detailed UI, UX, Accessibility & Performance QA Report
+# RepoFetch — Full Test & Security Audit Report
 
 **Date:** 2026-12-28  
-**Build tested:** Local production build (`frontend/dist`, commit `c5f9381`, served via `vite preview` at `http://127.0.0.1:4173`)  
-**Mode:** Test & report only — **zero edits** to `frontend/src/` or `backend/`, zero production requests, zero Gemini quota used, zero real user data touched.  
-**Harness:** Playwright `1.66.1` (`chromium-1260`, `firefox-1589`, `webkit-2413`), `@axe-core/playwright`, Lighthouse `12.8.2`, deterministic mock Neon Auth & FastAPI backend in [`helpers/mockBackend.js`](helpers/mockBackend.js).
+**Commit audited:** `05c5feb` (`main`)  
+**Mode:** Report first — **zero edits** to `backend/` or `frontend/` app code. All new tests, harnesses, CI config, and results live strictly in `qa/`.  
+**Safety compliance:** All tests, attack payloads, and load tests ran locally against an isolated in-memory store with ephemeral Ed25519/ES256/RS256 test keys (`qa/backend_audit/conftest.py`) and mocked backend Playwright routes (`qa/helpers/mockBackend.js`). Zero production Neon/Render/Vercel/GitHub/Gemini traffic or secrets were accessed or printed.
+
+---
+
+## Release Verdict: **FIX FIRST**
+
+Authentication enforcement (`401` on all 25 protected endpoints), per-user IDOR checks (`404` across all repo/document endpoints), URL validation against SSRF/command injection, and React XSS escaping all held up solidly. **However, do not ship publicly until the High-severity items below are fixed** — in particular a **browser-freezing ReDoS in citation parsing**, **missing JWT audience verification**, **unescaped XML prompt delimiters (plus unfiltered `found=false` text in Documents RAG)**, **cross-user stop/reindex disruption on shared repos**, **unbounded `/retry` & summary LLM amplification**, **missing security headers**, and **in-memory jobs leaving stuck UI states on restart**.
 
 ---
 
 ## Executive Summary
 
-| Metric | Result |
+| Area | Result |
 | --- | --- |
-| **Bugs found** | **16** total (**1 Blocker**, **4 High**, **7 Medium**, **4 Low**) |
-| **Horizontal overflow** | **0** across all 6 sizes (`1440x900`, `1280x720`, `1024x768`, `768x1024`, `390x844`, `360x800`) × `light`/`dark` × Chromium, Firefox & WebKit |
-| **Cross-browser core flows** | Chromium: **all functional specs pass** (2 app bugs logged separately via explicit assertions); Firefox: **18/18 passed** (3 Chromium-only edge specs skipped); WebKit: **18/18 passed** (3 skipped) |
-| **Lighthouse (auth landing shell)** | Desktop: **Perf 99 · A11y 100 · BP 96 · SEO 82** (`LCP 0.7s`, `CLS 0`, `TBT 0ms`) · Mobile: **Perf 93 · A11y 100 · BP 96 · SEO 82** (`LCP 2.6s`, `CLS 0`, `TBT 0ms`) |
-| **WCAG 2.2 AA (axe-core)** | **Light desktop:** 3 serious rule groups (`color-contrast`, `label-content-name-mismatch`, `scrollable-region-focusable`) · **Dark desktop:** 2 serious (`label-content-name-mismatch`, `scrollable-region-focusable`; 0 contrast failures) · **Auth screen (light/dark):** 0 violations |
-| **Bundle size (`frontend/dist/assets`)** | **3,533.1 KB** across 48 files (main `index-*.js` = **856.2 KB**; lazy Shiki grammars = rest, largest `cpp-*.js` **779.4 KB**) |
-
-> **Note on console errors during mocked runs:** `matrix-audit.jsonl` logged `ERR_FAILED` / CORS notices solely for `fonts.googleapis.com` because `mockBackend.js` intentionally aborts external requests so zero external traffic occurs.
-
----
-
-## Bugs (Sorted by Severity)
-
-### Blocker
-
-#### B-1. Adding a duplicate or shared cached repo permanently locks the sidebar in "Indexing" state
-- **Location:** `frontend/src/App.jsx:602-615` (`handleIngestAndEmbed`)
-- **Size / Theme / Browser:** All sizes, both themes, all browsers (reproduced on Chromium `1440x900`, light).
-- **Steps:**
-  1. Sign in with at least one repo indexed (e.g., `qa-org/demo-python-app`).
-  2. Paste the same public GitHub URL (or any cached shared public repo URL returning `reused_shared_repo: true`) into the sidebar URL box.
-  3. Click **Index repo**.
-- **Expected:** Repo is linked from shared cache, `ingesting` resets to `false`, progress card disappears, and URL input / **Index repo** / **Re-index** / **Remove** stay usable.
-- **Actual:** `handleIngestAndEmbed` returns `true` at line 614 **without calling `setIngesting(false)`**. The UI shows `"Added demo-python-app from shared cache (42 embeddings reused)."` inside an active purple spinner card titled **"Cloning"**, while the URL input, **Index repo** button, and every repo's **Re-index** / **Remove** buttons remain permanently disabled until a full page reload.
-- **Screenshot:** [`screenshots/bug-blocker-reused-repo-stuck-indexing.png`](screenshots/bug-blocker-reused-repo-stuck-indexing.png)
+| **Backend tests (`pytest`)** | **125 passed, 1 skipped, 0 failed** (`5.08s`) — combined `qa/backend_audit` + `backend/tests` (excluding live `e2e_documents_test.py`) |
+| **Backend line coverage** | **57%** (`1,949 / 3,448` statements; `auth.py` 95%, `chunker.py` 92%, `embedding_limiter.py` 92%, `validation.py` 83%, `main.py` 81%, `router.py` 80%) |
+| **Static scanners** | `bandit`: 0 High, 6 Medium (all **manual FP**), 10 Low (6 real `B110`, 4 hardened `git_loader`) · `pip-audit`: **1 CVE** (`pillow==13.0.0`, unreachable) · `npm audit`: **0 vulns** (`260` deps) · Secret scan: **0 real secrets** in git history or `frontend/dist` |
+| **Playwright (`06-security-xss-and-back-audit.spec.js`)** | **27/27 passed** across Chromium, Firefox, WebKit (`1440`, `768`, `390`, light & dark), incl. **mobile Back button LIFO stack** & XSS checks |
+| **WCAG 2.2 AA (`axe-core`)** | **0 serious/critical** in dark mode, tablet, and mobile across all 3 browsers · **1 serious rule (10 nodes)** in `1440x900` **light mode** (`4.47:1` vs `4.5:1`) |
+| **Lighthouse (`frontend/dist`)** | Desktop: **Perf 94 · A11y 100 · BP 96 · SEO 82** (`LCP 1.2s`, `CLS 0`, `TBT 0ms`) · Mobile: **Perf 87 · A11y 100 · BP 96 · SEO 82** (`LCP 3.5s`, `CLS 0`, `TBT 0ms`) |
+| **Local Load Test (mocked Uvicorn)** | `1` user: `102.4 RPS`, p95 `3.48ms`, 0% err · `10` users: `195.5 RPS`, p95 `19.9ms`, 0% err · `50` users: `142.0 RPS`, p95 `21.37ms`, 0% err (`RSS 140.7→176.6 MB`) |
+| **RAG Audit (offline)** | ProShop-v2 saved evals: `hybrid_rerank` `Hit@1=1.00`, `MRR=1.00`; Drishti-AI saved README metrics `Hit@3=1.00` · **85/420 (20.2%)** checked citations are **off by +1 line** |
 
 ---
 
-### High
+## Findings by Severity
 
-#### H-1. Out-of-order citation clicks overwrite the viewer with stale code (race condition)
-- **Location:** `frontend/src/App.jsx:826-849` (`handleOpenCitation`) and `frontend/src/App.jsx:445-464` (`handleOpenDocPage`)
-- **Size / Theme / Browser:** All sizes, both themes, all browsers (reproduced on Chromium `1440x900`, light).
-- **Steps:**
-  1. Click citation **1** when the backend responds slowly (~900 ms).
-  2. Within 60 ms, click citation **2** which responds fast (~80 ms).
-  3. Wait ~1.1 s for citation **1** to finish resolving.
-- **Expected:** Viewer stays on citation **2** (`src/db/session.py`).
-- **Actual:** Neither `handleOpenCitation` nor `handleOpenDocPage` tracks a request sequence ID or `AbortController`. In Chromium, `overwrittenByStaleChunk` evaluated to `true` — the late citation **1** response replaced `activeChunk` with `src/auth/verify_token_service.py`.
-- **Evidence:** `results/functional-cases.jsonl` (`"overwrittenByStaleChunk": true`).
+### High (7)
 
-#### H-2. Asking a question in Repo A disables Repo B's chat composer
-- **Location:** `frontend/src/App.jsx:68, 770-824` (`asking` global boolean)
-- **Size / Theme / Browser:** All sizes, both themes, Chromium `1440x900`.
-- **Steps:**
-  1. Select Repo A (`demo-python-app`) and send a slow question (~900 ms).
-  2. Immediately switch to Repo B (`ultra-long-repository-name-...`).
-- **Expected:** Repo B's composer remains enabled and independent (while Repo A's answer lands safely in Repo A).
-- **Actual:** The answer does **not** leak (`leakedIntoRepo102: false`, `landedInRepo101: true`), and the loading skeleton did not render in Repo B (`spinnerInRepo102: false`), **but** `asking` is a single global boolean, so Repo B's input and **Send** button are disabled (`inputDisabledInRepo102: true`) until Repo A's request completes.
-- **Evidence:** `results/functional-cases.jsonl`.
+#### H-1. Catastrophic ReDoS in citation regex freezes the browser main thread
+- **Standard:** OWASP A04 / API4 · CWE-1333
+- **Location:** `frontend/src/lib/citations.js:19` (`CITATION_TOKEN_RE`)
+- **Reproduction (safe local script):** Call `resolveCitationTokens("[" + "a:1,".repeat(250) + "!", [])` (only ~1 KB, fits in one echoed question or answer).
+- **Evidence:** Isolated Node test timed out (**>2,000 ms**) on 3 adversarial inputs: `nested_brackets`, `repeated_commas`, and `evil_backtrack_no_colon`. (`DocumentChatPanel.jsx` regex completed in `0.09–0.11 ms`.)
+- **Impact:** A malicious README/code snippet echoed in an answer or crafted prompt can hang the user's browser tab (client-side DoS).
+- **Suggested fix:** Replace `CITATION_TOKEN_RE` with a linear-time bracket scanner or a non-backtracking regex without nested quantifiers (`[^\[\],\s:]+` inside comma-separated groups), plus cap input length per match.
 
-#### H-3. Active indexing action buttons overlap the repository name on both mobile and desktop
-- **Location:** `frontend/src/components/Sidebar.jsx:450, 503-559`
-- **Size / Theme / Browser:** Mobile `390x844` / `360x800` **and** desktop `1440x900` (narrow sidebar), light & dark, Chromium.
-- **Steps:**
-  1. Have a repo with a long name in `embedding` status (so **Stop**, **Re-index**, and **Remove** all render simultaneously).
-  2. Open the repositories sidebar on mobile (`390x844`) or view it on desktop (`1440x900`).
-- **Expected:** Right padding reserves enough space for all 3 buttons so the truncated title never collides with them.
-- **Actual:** On mobile, 3 × `44px` buttons (`132px`) exceed `pr-20` (`80px`) — `overlapCheck` measured `actionLeft: 170`, `titleRight: 230` (**60 px overlap**). On desktop, 3 × `24px` buttons (`72px`+) exceed `pr-14` (`56px`), placing the red Stop square directly over the truncated repo title.
-- **Screenshots:** [`screenshots/edge-mobile-sidebar-indexing-overlap-chromium.png`](screenshots/edge-mobile-sidebar-indexing-overlap-chromium.png), [`screenshots/edge-desktop-duplicate-new-chromium.png`](screenshots/edge-desktop-duplicate-new-chromium.png)
+#### H-2. Missing JWT `aud` verification and overly broad algorithm allowlist
+- **Standard:** OWASP A07 / API2 · CWE-347 / CWE-287
+- **Location:** `backend/app/auth.py:60-65` (`verify_neon_jwt`)
+- **Reproduction:** `qa/backend_audit/test_auth_and_authz.py::test_jwt_missing_audience_verification_is_accepted_finding` and `test_jwt_multi_algorithm_es256_and_rs256_accepted`.
+- **Evidence:** Tokens carrying `aud="https://completely-different-service.example"` return **`200 OK`**. `ES256` and `RS256` are also accepted despite Neon Auth issuing `EdDSA`.
+- **Impact:** If the auth issuer ever mints JWTs for multiple apps/audiences, tokens intended for another app could be replayed against RepoFetch. Accepting extra algorithms widens attack surface unnecessarily.
+- **Suggested fix:** Pin `algorithms=["EdDSA"]` (or configure via env var), configure expected `audience` (Neon Auth project/origin audience) and remove `"verify_aud": False`.
 
-#### H-4. Non-selected repos hide Re-index and Remove buttons on touch devices (no hover)
-- **Location:** `frontend/src/components/Sidebar.jsx:504-509`
-- **Size / Theme / Browser:** Mobile `390x844` & `360x800`, light & dark, Chromium.
-- **Steps:**
-  1. Open the Repositories sheet on mobile with 2 repos where the second repo is not selected.
-  2. Look for **Re-index** or **Remove** on the non-selected repo.
-- **Expected:** Action buttons are visible or reachable via an always-visible affordance on touch viewports (`< lg`).
-- **Actual:** Non-selected rows apply `opacity-0 group-hover:opacity-100 focus-within:opacity-100` (`nonSelectedRemoveOpacity: "0"`). Touch users cannot see those actions without tapping to select the repo first.
-- **Screenshot:** [`screenshots/edge-mobile-sidebar-indexing-overlap-chromium.png`](screenshots/edge-mobile-sidebar-indexing-overlap-chromium.png)
+#### H-3. Unescaped XML prompt delimiters + unfiltered `found=false` text in Documents RAG
+- **Standard:** LLM01 Prompt Injection · CWE-94 / CWE-77
+- **Location:** `backend/app/rag.py:53-56`, `backend/app/reranker.py:56-60`, `backend/app/documents/rag.py:83-88, 170-172, 290-298`, `backend/app/documents/search.py:184-188`
+- **Reproduction:** `test_xml_context_delimiter_breakout_is_not_escaped` and `test_doc_rag_returns_unfiltered_model_text_when_found_false`.
+- **Evidence:** Untrusted `file_path`, `symbol_name`, `filename`, `section_heading`, and `content` are interpolated raw into `<chunk>` / `<candidate>` / `<page>` tags; closing tags like `</code_context>` and `</document_context>` pass straight through. When `found=False`, `documents/rag.py:293` returns `parsed.answer` verbatim (verified with an injected phishing URL), whereas repo RAG safely forces `IDK_ANSWER`.
+- **Impact:** Malicious repos/documents can escape passive-data tags to steer model outputs or insert arbitrary links/text even when refusing to answer.
+- **Suggested fix:** XML-escape attributes (`html.escape(..., quote=True)`) and neutralize closing delimiter tags (or use randomized boundary markers / separate Gemini content parts). Force `_default_not_found_message(cleaned)` when `parsed.found` is `False` in `documents/rag.py`, and strip/validate unverified inline `[filename, p. N]` strings against `verified_citations`.
 
----
+#### H-4. Cross-user disruption on shared public repositories (`/embed/stop` and `/reindex`)
+- **Standard:** OWASP A01 / API1 / API4 · CWE-284 / CWE-400
+- **Location:** `backend/app/main.py:224-256` (`reindex_repo`), `main.py:355-370` (`stop_embed_repo`)
+- **Reproduction:** `test_shared_public_repo_allows_cross_user_stop_and_reindex_disruption`.
+- **Evidence:** User B links an existing public repo started by User A (`reused_shared_repo: false`, free), then calls `POST /repos/{id}/embed/stop` (no quota check) -> returns `200 OK` and flips the shared repo to `index_status="stopped"` for User A too. Likewise, `/reindex` overwrites shared `code_chunks` and resets status.
+- **Impact:** One user can repeatedly sabotage or cancel indexing for every other user sharing the same public repo, or trigger redundant clones.
+- **Suggested fix:** Track job ownership (`started_by_user_id`) so only the initiator (or an admin) can stop a job, add a cooldown/rate limit to `/embed/stop` and `/reindex`, and avoid resetting `index_status` for already-ready repos until new chunks commit.
 
-### Medium
+#### H-5. Unbounded `/documents/{id}/retry` abuse & multi-call summary cost amplification
+- **Standard:** OWASP API4 / LLM10 Unbounded Consumption · CWE-770
+- **Location:** `backend/app/documents/router.py:248-266`, `backend/app/documents/rag.py:124-228`
+- **Reproduction:** `test_document_retry_has_no_rate_limit_and_reruns_ready_docs` and `test_doc_summary_truncates_citations_at_30_and_amplifies_calls`.
+- **Evidence:**
+  - 12 consecutive `POST /documents/{id}/retry` calls on an already-`ready` document all returned `200 OK` and spawned 12 background threads with zero quota checks.
+  - Asking `"Summarize entire document"` on a 50-page synthetic doc triggered **≥3 Gemini calls** for only **1 daily question quota unit** (100-page PDFs trigger even more) and silently dropped citations beyond page 30 (`citations_out[:30]`) with `chunk_id: None`.
+- **Impact:** Quota exhaustion / Gemini billing spikes and stuck-thread churn.
+- **Suggested fix:** Reject `/retry` with `409` unless `status == "failed"` (or incomplete/stale), enforce a per-user retry cooldown/daily quota, and charge 1 quota unit per map-reduce batch (or cap total summary characters/pages per request).
 
-#### M-1. WCAG 2.2 AA `color-contrast` failures in Light theme (selected repo subtitle + Shiki code context)
-- **Location:** `frontend/src/components/Sidebar.jsx:484` (`text-[var(--rf-on-selected)]/80`) and `frontend/src/components/CodeViewer.jsx:58` (`github-light-default` theme)
-- **Size / Theme / Browser:** `1440x900`, `1280x720`, `1024x768`, **light theme**, Chromium & Firefox (0 contrast failures in Dark theme).
-- **Expected:** Normal text (`12px`) achieves ≥ **4.5:1** contrast.
-- **Actual (axe-core, `serious`, 7 nodes):**
-  - Selected repo subtitle (`#6a6378` on `#e8def8`): **4.42:1**
-  - Shiki `github-light-default` context lines on `#fdf7ff`: `#d74854` keywords/errors (**4.02:1**), `#777e88` comments (**3.88:1**)
-- **Screenshot:** [`screenshots/matrix-repo-code-1440x900-light-chromium.png`](screenshots/matrix-repo-code-1440x900-light-chromium.png)
+#### H-6. Missing HTTP security headers on frontend and API
+- **Standard:** OWASP A05 Security Misconfiguration · CWE-693
+- **Location:** `frontend/vercel.json`, `frontend/index.html:8-21`, `backend/app/main.py`
+- **Evidence:** `vercel.json` defines only SPA `rewrites` — no `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, or `Permissions-Policy`. FastAPI only adds `X-Content-Type-Options: nosniff` on two blob endpoints (`router.py:343, 368`).
+- **Impact:** Higher blast radius from clickjacking, MIME sniffing, referrer leakage, or future XSS. Note that the inline theme script in `frontend/index.html:8-21` will require a CSP hash or external file to enable strict `script-src 'self'`.
+- **Suggested fix:** Add a `headers` block to `frontend/vercel.json` and a FastAPI middleware adding `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, and a tightened CSP matching Vercel/Neon Auth/Render origins.
 
-#### M-2. WCAG 2.2 AA `label-content-name-mismatch` on 5 desktop controls
-- **Location:** `frontend/src/components/TopBar.jsx:87, 121` and `frontend/src/components/DesktopPanels.jsx:45, 67, 132-176`
-- **Size / Theme / Browser:** `1440x900`, `1280x720`, `1024x768`, both light & dark, Chromium & Firefox.
-- **Expected:** Each button's accessible name contains its visible text so voice-control users (e.g., Dragon, Voice Control) can activate it by sight.
-- **Actual (axe-core, `serious`, 5 nodes):**
-  - TopBar search pill: visible `"Search repos & documents..."` vs `aria-label="Search loaded repositories and documents"`
-  - TopBar account trigger: visible `"QA Tester"` vs `aria-label="Account menu for QA Tester"`
-  - Collapsed rail: visible `"Repos"` / `"Docs"` vs `aria-label="Repositories"` / `"Documents"` / `"Hide Repositories"`
-
-#### M-3. Code viewer scroll region is not keyboard focusable (`scrollable-region-focusable`)
-- **Location:** `frontend/src/components/CodeViewer.jsx:352-356` (`.shiki-container`)
-- **Size / Theme / Browser:** `1440x900`, `1280x720`, `1024x768`, light & dark, Chromium & Firefox.
-- **Expected:** Keyboard-only users can focus the code container and scroll vertically/horizontally with arrow keys.
-- **Actual (axe-core, `serious`):** `.shiki-container` has `overflow: auto` with no focusable descendants and no `tabIndex={0}`.
-
-#### M-4. Mobile touch targets below 44×44 px in Documents sidebar
-- **Location:** `frontend/src/components/DocumentSidebar.jsx:214-220` (`All`/`None` button) and `297-304` (selection checkbox)
-- **Size / Theme / Browser:** `390x844`, light, Chromium.
-- **Expected:** Interactive controls on mobile meet ≥ **44×44 px**.
-- **Actual:** `All` / `None` button measures **`34×20 px`**, and each document selection checkbox measures **`18×18 px`** (no expanded hit target label/wrapper).
-- **Evidence:** `results/touch-targets.jsonl` (note: buttons reported as `44×44` in raw float rounding passed visually and are excluded here).
-
-#### M-5. Inline document citation chips have no descriptive `aria-label`
-- **Location:** `frontend/src/components/DocumentChatPanel.jsx:95-109`
-- **Size / Theme / Browser:** All sizes, both themes, all browsers.
-- **Expected:** Match repo citation chips (`ChatPanel.jsx:138`) by announcing filename and page (e.g., `"View citation 1: मराठी_परिपत्रक.png page 1"`).
-- **Actual:** `docCitationAriaLabel` is `null` — screen readers announce only `"1"` or `"2"`.
-
-#### M-6. Repo URL placeholder omits `https://`, while `type="url"` rejects it
-- **Location:** `frontend/src/components/Sidebar.jsx:242-251`
-- **Size / Theme / Browser:** All sizes, both themes, Chromium.
-- **Steps:** Type the exact placeholder string `github.com/owner/repo` and submit.
-- **Expected:** Either the input accepts bare `github.com/owner/repo` (normalizing `https://`) or the placeholder shows `https://github.com/owner/repo`.
-- **Actual:** Browser native validation blocks submission (`rejectedWithoutScheme: true`).
-
-#### M-7. Chat composer rejects `Shift+Enter` newlines and has no client-side `maxLength={1000}`
-- **Location:** `frontend/src/components/ChatPanel.jsx:1038-1049` and `frontend/src/components/DocumentChatPanel.jsx:530-543`
-- **Size / Theme / Browser:** All sizes, both themes, Chromium.
-- **Expected:** `textarea` supporting `Shift+Enter` newlines and `maxLength={1000}` (with optional counter near the limit) matching backend validation.
-- **Actual:** Single-line `<input type="text">` (`hasNewlineOnShiftEnter: false`, `hasMaxLength: null`). Users can type >1,000 characters, click Send, and receive a server HTTP 422 error instead of being guided before submitting.
+#### H-7. In-memory background jobs leave repos/documents permanently stuck after restart
+- **Standard:** Reliability / Availability · CWE-404
+- **Location:** `backend/app/embeddings.py:48-51`, `backend/app/documents/worker.py:43-44`, `backend/app/embedding_limiter.py:350`, `frontend/src/components/DocumentSidebar.jsx:377`
+- **Evidence:** `_ACTIVE_REPO_JOBS`, `_CANCEL_EVENTS`, `_DOC_LOCKS`, and `SharedEmbeddingRateLimiter` live solely in Python process memory with `daemon=True` threads. A server crash/redeploy mid-job leaves DB statuses stuck in `embedding`/`parsing`/`uploading`/`reading`/`ocr`/`indexing`. On `DocumentSidebar.jsx:377`, the **Retry** button renders *only* when `doc.status === "failed"`, leaving stuck documents unrecoverable from the UI.
+- **Impact:** Render free-tier restarts/sleeps can permanently stall user jobs and reset the shared rate limiter (causing immediate 429 bursts).
+- **Suggested fix:** On FastAPI `lifespan` startup, mark stale in-progress rows (`updated_at < NOW() - interval '15 minutes'`) as `failed` / `paused` with a clear retry message, and show Retry on stalled documents (or add heartbeat timestamps).
 
 ---
 
-### Low
+### Medium (11)
 
-#### L-1. `SearchOverlay` (`Ctrl+K`) does not return focus to trigger on `Escape`
-- **Location:** `frontend/src/components/SearchOverlay.jsx:97-105`
-- **Size / Theme / Browser:** Desktop `1440x900`, light, Chromium.
-- **Actual:** `focusReturnedToSearch: false` after opening with `Ctrl+K` from the TopBar Search pill and pressing `Escape` (Radix returns focus only when opened via `DialogTrigger`, not controlled `open` state). By contrast, TopBar account menu **did** return focus (`focusReturnedToAcct: true`).
-
-#### L-2. Duplicate `"New"` button and duplicate repo count badge inside `Sidebar`
-- **Location:** `frontend/src/components/Sidebar.jsx:203-219` and `396-412`
-- **Size / Theme / Browser:** All sizes when a repo is selected, light & dark.
-- **Actual:** Header shows `Repositories` + pill `2` + pill `New`; subheader directly below repeats `YOUR REPOS` + sharp boxed `New` + `[2]` (`newBtnCount: 2`).
-- **Screenshot:** [`screenshots/matrix-repo-code-1440x900-light-chromium.png`](screenshots/matrix-repo-code-1440x900-light-chromium.png)
-
-#### L-3. Mobile header truncates `"Documents"` into `"Docume..."` due to duplicate section switcher
-- **Location:** `frontend/src/components/DocumentChatPanel.jsx:339-356` and `frontend/src/App.jsx:1080-1132`
-- **Size / Theme / Browser:** Mobile `390x844` & `360x800`, light & dark, Chromium.
-- **Actual:** Both the header (`Repos` / `Docs` pill) and bottom navigation bar (`Repos` / `Docs` / `Search`) switch sections on mobile, crowding the header so `"Documents"` truncates to `"Docume..."`.
-- **Screenshot:** [`screenshots/matrix-docs-390x844-dark-chromium.png`](screenshots/matrix-docs-390x844-dark-chromium.png)
-
-#### L-4. Minor M3 Expressive inconsistency & sub-12 px `<kbd>` hint
-- **Location:** `TopBar.jsx:92` (`Ctrl+K` `<kbd>` renders at **`11px`**); residual sharp `rounded border font-mono` styles remain inside `ChatPanel.jsx` (`ul`/`ol`, inline `code`, `Viewing` strip, model badge, sample cards), `DocumentChatPanel.jsx` (inline citation chips, `ul`/`ol`, table, `Copy answer`, model badge, upload error/warning boxes), `DocumentSidebar.jsx` (`View`/`Retry`/`Delete`), and `Sidebar.jsx` (status/progress cards, `Index summary`).
-- **Screenshot:** [`screenshots/matrix-docs-1440x900-light-chromium.png`](screenshots/matrix-docs-1440x900-light-chromium.png)
-
----
-
-## Coverage Table
-
-| Area | Test case | Status | Notes |
+| ID | Finding | Location | Evidence & Fix |
 | --- | --- | --- | --- |
-| **Auth** | Empty & invalid email validation | **Pass** | Chromium, Firefox, WebKit |
-| **Auth** | Wrong password error alert | **Pass** | All 3 browsers |
-| **Auth** | Sign up tab & Name field | **Pass** | All 3 browsers |
-| **Auth** | Valid email/password sign in | **Pass** | All 3 browsers |
-| **Auth** | Google & GitHub OAuth button click | **Pass** (mock) | Trigger verified; **real external OAuth redirect Not tested** (zero external/production calls rule) |
-| **Auth** | Session expiry → redirect to AuthScreen | **Pass** | All 3 browsers (`401` on `/repos/{id}/messages` redirects cleanly) |
-| **Auth** | Sign out Cancel & Confirm | **Pass** | All 3 browsers |
-| **Add repo** | Bare `github.com/owner/repo` placeholder | **Fail** | See **M-6** |
-| **Add repo** | Invalid URL (non-GitHub, 400) | **Pass** | Chromium |
-| **Add repo** | Private / missing repo (404) | **Pass** | Chromium |
-| **Add repo** | Very large repo (413) | **Pass** | Chromium |
-| **Add repo** | Duplicate / shared cached repo | **Fail** | See **B-1** (stays stuck on `"Indexing"`) |
-| **Add repo** | Double-click submit guard | **Pass** | Exactly `1` ingest call sent (Chromium) |
-| **Add repo** | 5-repo daily limit (429) | **Pass** | Chromium |
-| **Indexing** | Progress bar + Cooling down countdown | **Pass** | Live countdown verified (`25s` → ticks down) |
-| **Indexing** | Stop indexing button | **Pass** | Stops job & shows saved chunk count |
-| **Indexing** | Resume / Re-index confirm & cancel | **Pass** | Cancel keeps state; Confirm restarts |
-| **Indexing** | Daily limit reached banner + reset time | **Pass** | Shown with saved chunk count & reset time |
-| **Indexing** | Failure alert + Retry/resume hint | **Pass** | Chromium |
-| **Indexing** | Page refresh mid-job resumes polling | **Pass** | Automatically detects active status on load |
-| **Repo chat** | Ask & follow-up | **Pass** | All 3 browsers |
-| **Repo chat** | "I don't know" warning card | **Pass** | Chromium |
-| **Repo chat** | Empty input disables Send | **Pass** | All 3 browsers |
-| **Repo chat** | 1,000-char client limit | **Fail** | See **M-7** (fails server-side with 422) |
-| **Repo chat** | `Enter` sends; `Shift+Enter` newline | **Fail** | `Enter` Pass; `Shift+Enter` **Fail** (**M-7**) |
-| **Repo chat** | Rapid resubmits | **Pass** | `asking` disables Send while in flight |
-| **Repo chat** | 30-question daily limit (429) | **Pass** | Error alert rendered |
-| **Repo chat** | Clear history confirm & cancel | **Pass** | All 3 browsers |
-| **Citations** | Opens viewer at exact lines (`10` lines highlighted in 19-line mock) | **Pass** | All 3 browsers |
-| **Citations** | Switch citations | **Pass** | All 3 browsers (normal timing) |
-| **Citations** | Changed-code 404 notice | **Pass** | `"This code changed since the answer was given."` |
-| **Citations** | GitHub line-range link `href` | **Pass** | `#L10-L28` exact match |
-| **Documents** | Multi-file / file-type / fake / >10 MB / >100 p warnings | **Pass** | All 3 warning rows rendered cleanly (mocked upload response); **real drag-and-drop OS file drop & real 10-doc backend cap Not tested** |
-| **Documents** | Retry failed doc | **Pass** | All 3 browsers |
-| **Documents** | Delete doc confirm & cancel | **Pass** | All 3 browsers |
-| **Doc chat/viewer** | Select one / All / None scope | **Pass** | Updates header scope chip accurately |
-| **Doc chat/viewer** | Inline page citations (no bottom grid) | **Pass** | Chips open right page; **missing `aria-label` (M-5)** |
-| **Doc chat/viewer** | Prev/Next, Zoom in/out, Side-by-side / Original / Text modes | **Pass** | All 3 browsers |
-| **Doc chat/viewer** | `[unclear]` highlights, OCR badge, Hindi & Marathi text | **Pass** | Crisp Devanagari rendering + amber `[unclear]` mark |
-| **Race cases** | Delayed answer doesn't leak to other repo | **Pass** | Landed in Repo 101, not Repo 102 |
-| **Race cases** | Other repo composer usable during load | **Fail** | See **H-2** |
-| **Race cases** | Fast citation not overwritten by slow one | **Fail** | See **H-1** |
-| **UI / Panels** | Zero horizontal overflow (6 sizes × 2 themes × 3 browsers) | **Pass** | `scrollWidth === clientWidth` everywhere |
-| **UI / Panels** | Long repo name + active indexing buttons | **Fail** | See **H-3** |
-| **UI / Panels** | `Alt+1/2/3`, panel hide/restore, reload persistence, double-click reset | **Pass** | Chromium |
-| **UI / Panels** | Mobile non-selected repo actions | **Fail** | See **H-4** |
-| **A11y** | Text contrast (4.5:1) | **Fail** (Light) / **Pass** (Dark) | See **M-1** |
-| **A11y** | Accessible name contains visible text | **Fail** | See **M-2** |
-| **A11y** | Scrollable code region keyboard access | **Fail** | See **M-3** |
-| **A11y** | Mobile touch targets ≥ 44 px | **Fail** (Docs sidebar) | See **M-4** |
-| **A11y** | `200% zoom` (`720x450`) & `prefers-reduced-motion` | **Pass** | `720/720` overflow, `animationDuration: "0s"` |
-| **Network** | Slow 3G loading skeletons | **Pass** | CDP 400 kbps / 400 ms RTT |
-| **Network** | Backend unreachable / wake-up Retry banner | **Pass** | `"Server is waking up, please retry."` + **Retry** |
-| **Perf** | Lighthouse (Desktop & Mobile) | **Pass** | Tested unauthenticated shell only (see below) |
-| **Perf** | 200-message chat + 2,000-line Shiki file | **Pass** | Measured below |
-| **Live backend** | Real Gemini E2E pass / real OAuth redirect / production host | **Not tested** | Intentionally excluded to protect quota, real user data & production |
+| **M-1** | **DOCX zip bomb & large-image RAM risk** (no uncompressed ZIP size/ratio check; relies on Pillow default 178 MP cap) | `documents/validation.py:41-49`, `extractor.py:169, 281` | `test_docx_zip_bomb_has_no_uncompressed_size_check`: <50 KB DOCX expanding to 5 MB passes validation. **Fix:** Sum `ZipInfo.file_size` (cap e.g. 50 MB / ratio 50×) and set `Image.MAX_IMAGE_PIXELS` (e.g. 25–40 MP) safely for 512 MB RAM. |
+| **M-2** | **Encrypted & corrupt PDFs pass upload, crash late, leak raw error** | `documents/validation.py:79-80`, `extractor.py:414-421`, `worker.py:375` | `test_encrypted_and_corrupt_pdfs_pass_upload_and_fail_late`: PyMuPDF raises `ValueError("document closed or encrypted")` because `doc.is_encrypted` is unchecked; `worker.py` forwards `ValueError` verbatim. **Fix:** Reject corrupt/encrypted PDFs cleanly during upload with user-friendly messages. |
+| **M-3** | **Sync DB/file I/O inside `async def upload_documents` + non-atomic `max_docs` cap** | `documents/router.py:62-128` | Blocks asyncio event loop on single worker (why `TestClient` serialized 12 uploads at 10 docs); under multi-worker/multi-pod deployments, `count_user_documents` + `create_document` is a TOCTOU race and multipart file count is uncapped. **Fix:** Make handler `def` (threadpool) or async DB, cap files per request, and enforce `max_docs` atomically in SQL (`INSERT ... SELECT ... WHERE (SELECT COUNT(*)...) < limit`). |
+| **M-4** | **Citation line numbers off by +1 on trailing-newline files** | `backend/app/ingestion/parser.py:905` | `audit_rag_eval.py`: **85 / 420 (20.2%)** checked citations in `proshop-v2` saved evals had `end_line == file_lines + 1` (100% exactly +1) due to `split("\n")` vs `splitlines()`. **Fix:** Strip trailing empty line after EOF `\n` (or use `splitlines()`), aligning with `_read_disk_context` and GitHub `#L` links. |
+| **M-5** | **`MAX_REPO_BYTES` excludes `.git/` size and runs post-clone** | `ingestion/git_loader.py:45-74, 167-171` | `test_enforce_repo_limits_ignores_git_directory`: a 2 MB `.git` packfile passed a 1 MB cap. **Fix:** Include `.git` in byte accounting and check repo size via GitHub API / `git clone` quota before filling disk. |
+| **M-6** | **`delete_document_and_citations` crashes (`500`) on `doc_id: None`** | `documents/schema.py:570-571` | `test_delete_document_with_null_doc_id_citation_raises_typeerror`: `int(c.get("doc_id", -1))` raises `TypeError` and rolls back deletion; also scans all user chat rows without filtering. **Fix:** Guard `isinstance(val, int)` / `try/except`, filter rows in SQL (`citations_json LIKE ...`). |
+| **M-7** | **Untrusted uploads served `Content-Disposition: inline`** | `documents/router.py:360-366` | Verified in `test_full_documents_lifecycle_and_validation` (HTML/JS uploads classify as `txt` and PDF+HTML polyglots pass magic bytes). Mitigated partially by `nosniff`, **Fix:** Switch `/file` to `attachment` (keep inline only for verified server-rendered PNG page previews). |
+| **M-8** | **Info leaks on `/health/db` and `RuntimeError` handlers + public `/docs`** | `main.py:112-123, 201, 245, 347, 410, 482`, `router.py:221` | `/health/db` exposes exact Postgres & pgvector versions and raw `RuntimeError` text (`DATABASE_URL is missing...`); `/ask` leaks `GEMINI_API_KEY is missing...` — verified in pytest. **Fix:** Return generic error details in prod, gate `/health/db` version info, disable `/docs`/`/redoc` when `ENV=prod`. |
+| **M-9** | **No frontend URL-scheme guard on `<a href>` repo links** | `ChatPanel.jsx:579`, `CodeViewer.jsx:284` | Safe today because backend enforces `https://github.com/...`, **but** if an API payload is ever compromised, `javascript:` URLs render directly. **Fix:** Add an `isSafeHttpsGitHubUrl()` helper before rendering `href`. |
+| **M-10** | **WCAG 2.2 AA color contrast regression in Graphite Emerald Light** | `frontend/src/styles.css:364` | Confirmed on **Chromium, Firefox, AND WebKit** (`1440x900` light): **10 nodes** of `.code-line-highlighted .code-line-number` measure **`4.47:1`** (`#047857` on `#deebe7`, 12px normal) vs required **`4.5:1`**. **Fix:** Darken highlighted line-number text to `#065F46` (`--rf-primary-hover`). |
+| **M-11** | **Failed LLM calls still burn daily question quota** | `main.py:453-494`, `documents/router.py:182-233` | Verified in `test_fault_injection_db_down_and_gemini_errors_no_raw_stack_traces`: `RuntimeError`, `TimeoutError`, and `429` leave `questions_asked` incremented and persist error messages into chat history. **Fix:** Refund quota on server-side `5xx`/timeout errors (not client validation errors). |
 
 ---
 
-## Performance Results
+### Low (9)
 
-### Lighthouse (Production Build — Unauthenticated Auth Shell)
-
-| Metric | Desktop (`1440x900`) | Mobile (`390x844`, 2x) |
-| --- | ---: | ---: |
-| Performance | **99** | **93** |
-| Accessibility | **100** | **100** |
-| Best Practices | **96** | **96** |
-| SEO | **82** | **82** |
-| LCP / FCP | **0.7 s / 0.7 s** | **2.6 s / 2.6 s** |
-| CLS | **0** | **0** |
-| TBT | **0 ms** | **0 ms** |
-| Speed Index | **0.9 s** | **2.6 s** |
-
-*Deductions:* Best Practices (`errors-in-console` from unauthenticated Neon Auth probe, `valid-source-maps`), SEO (`meta-description` missing, `robots.txt` returns SPA HTML).
-
-### Heavy Workload Benchmark (Chromium `1440x900`, [`results/perf-summary.json`](results/perf-summary.json))
-
-| Benchmark | Measured | Notes |
-| --- | ---: | --- |
-| Render 200-message chat (100 Q&A pairs) | **346 ms** | **5,325 DOM nodes** (no virtualization yet) |
-| Open + Shiki-highlight 2,052-line Python file | **2,946 ms** | Renders cleanly; smooth scroll took time to reach L1000 |
-| Toggle panel (`Alt+1` hide + restore) | **1,246 ms** | Includes 100 ms wait + full tree remount of 200 msgs |
-| INP event observer (`durationThreshold: 16ms`) | **0 ms flagged** | No slow input frames captured during idle probe |
-| Total dist assets | **3,533.1 KB** | 48 files; `index-*.js` **856.2 KB**, `cpp-*.js` **779.4 KB** (lazy), `typescript-*.js` **176.8 KB** (lazy) |
+- **L-1. Case-sensitive URL vs case-insensitive disk/lock collision** (`git_loader.py:34-36, 124`): `Owner/Repo` and `owner/repo` create separate DB rows while sharing one folder and lock on Windows/macOS. Normalize URLs/keys consistently.
+- **L-2. `IngestRequest.url` lacks `max_length`** (`main.py:74-75`): add `Field(..., max_length=300)`.
+- **L-3. Orphan shared repos & disk folders never garbage-collected** (`schema.py:529-541`): `unlink_user_repo` retains `repos`, `code_chunks`, and `repos/` clones when 0 users link them (adds storage buildup and privacy lag if a repo later goes private).
+- **L-4. `get_daily_usage` omits `embeds_run`** (`schema.py:564-580`): tracked in DB but invisible in `/me`.
+- **L-5. Six silent `try/except/pass` blocks in `embeddings.py`** (lines `182, 389, 481, 510, 529, 666`, Bandit `B110`): add structured warning logging.
+- **L-6. Supply chain hygiene (`pillow==13.0.0`)**: `pip-audit` reported `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (integer overflow in `ImageMath` on mode-`I` TIFF; **not reachable** in RepoFetch — TIFF is rejected by `validation.py` and `ImageMath` is never called; no upstream fix version published yet). `npm audit` reported **0 vulnerabilities**. Unused `@fontsource-variable/geist*` packages remain in `frontend/package.json`.
+- **L-7. RAG eval script blind spots (`backend/eval/run_eval.py:68-70`)**: skips `NONE`/unanswerable questions after counting them and does not verify citation faithfulness or line bounds.
+- **L-8. Hardcoded Marathi fallback for Hindi queries** (`documents/rag.py:114`) & summary citations capped at `30` with `chunk_id: None`.
+- **L-9. Mobile Lighthouse LCP regressed to `3.5s` (Perf `87`)** on `frontend/dist` (`4,248.7 KB` across 90 files; main JS `837.7 KB`) after adding self-hosted `@fontsource` weights. Preload primary Latin subsets or trim unused weights.
 
 ---
 
-## UX Review
+## Verified Clean / False Positives Triaged
 
-### First-Time User Walkthrough (Empty workspace → Add repo → Ask → Verify citation)
-**Click/input count: 5 actions** (`fill URL` → `Index repo` → `fill question` → `Send` → `click citation [1]`).  
-- **What worked well:** The dotted curved arrow from card `01 Paste a URL` straight to **Index repo** makes the first action unmistakable ([`screenshots/walkthrough-1-empty-home.png`](screenshots/walkthrough-1-empty-home.png)).
-- **Points of confusion:**
-  1. Placeholder `github.com/owner/repo` gets rejected unless the user manually adds `https://` (**M-6**).
-  2. Collapsed navigation rail displays **`Repos`** twice (section + panel) and **`Docs`** twice (section + panel) with different behaviors.
-  3. Clicking **Index repo** on an already-cached repo locks the sidebar permanently on `"Cloning"` (**B-1**).
-
-### Nielsen's 10 Heuristics (1–5)
-
-| # | Heuristic | Score | Evidence |
-| --- | --- | :---: | --- |
-| 1 | Visibility of system status | **4/5** | Live `Embedding`, `Cooling down (Xs)`, `Daily limit reached`, `Viewing` strip, OCR badges. Minus 1 for **B-1** stuck `"Cloning"` card. |
-| 2 | Match between system and real world | **4/5** | Plain English status messages & Marathi/Hindi support. Minus 1 for `"$ query repo"` / `λ function:` developer jargon in chat/viewer and placeholder missing `https://`. |
-| 3 | User control and freedom | **4/5** | Every destructive action (remove repo, re-index, clear repo/doc chat, delete doc, sign out) has Cancel & Confirm; Stop button halts large indexing jobs. Minus 1 for **L-1** (`Ctrl+K` Esc focus) and **B-1** requiring reload. |
-| 4 | Consistency and standards | **3/5** | Cohesive M3 Expressive shell/rail/dialogs, but residual sharp `rounded border font-mono` boxes remain in chat/viewer/docs, duplicate `"New"` buttons (**L-2**), duplicate mobile section switcher (**L-3**). |
-| 5 | Error prevention | **3/5** | Empty-submit disabled & confirmation dialogs protect against mistakes. Minus 2 for missing `maxLength={1000}` (**M-7**), placeholder/URL validation mismatch (**M-6**), and **H-2** locking unrelated repo chat. |
-| 6 | Recognition rather than recall | **4/5** | Sample prompts, inline + card citations, `All`/`None` doc toggles, side-by-side OCR verification. Minus 1 for **H-4** hidden mobile row actions and duplicate `"Repos"`/`"Docs"` rail labels. |
-| 7 | Flexibility and efficiency of use | **4/5** | `Ctrl/Cmd+K`, `Alt+1/2/3`, drag-resize with double-click reset, shared cache reuse. Minus 1 for missing `Shift+Enter` multiline composer. |
-| 8 | Aesthetic and minimalist design | **4/5** | Calm M3 Expressive light & dark tonal hierarchy, clean spacing, generous pane rounding. Minus 1 for duplicate header/subheader chrome (`New`, `[2]`, mobile `Repos`/`Docs`) and **H-3** Stop overlap. |
-| 9 | Help users recognize, diagnose, recover from errors | **4/5** | `"Server is waking up, please retry."` + Retry button, stale-code 404 message, OCR `[unclear]` warnings, quota reset times. |
-| 10 | Help and documentation | **3/5** | Good onboarding cards and privacy notice (`"Don't upload sensitive documents."`), no inline character limit hint or keyboard shortcut legend. |
+- **Bandit `B608` (6 Medium findings):** Confirmed **false positives** — all interpolated SQL fragments (`sets`, `cols`, `columns`, `where`, `filter_sql`, `EMBEDDING_DIM`) come strictly from hardcoded literals/constants; all user inputs use `%s` placeholders.
+- **Bandit `B404`/`B603`/`B607` (`git_loader.py`):** Hardened with `shell=False`, `--`, `protocol.file.allow=never`, `core.symlinks=false`, `GIT_TERMINAL_PROMPT=0`, and strict URL regex. Consider `shutil.which("git")` for `B607` cleanliness.
+- **Git history & bundle secret scan:** 1 regex hit in commit `9c31014` (`backend/.env.example` placeholder `postgresql://USER:PASSWORD@...`). **0 real secrets** in git history; **0 hits** in `frontend/dist`; `.env.local` is gitignored.
+- **Token storage & XSS:** Zero JWTs in `localStorage`/`sessionStorage`; zero `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or injected `<img>`/`<script>` DOM nodes under adversarial payloads across Chromium, Firefox, and WebKit.
+- **CORS:** Unlisted origins receive no `Access-Control-Allow-Origin` header; `allow_credentials=False`.
+- **Mobile back button (`useBackToClose.js`):** Passed LIFO close tests (`ConfirmDialog` → `UserMenu` → `Sidebar` → `CodeViewer`) on Chromium, Firefox, and WebKit without exiting the app.
+- **SQL tsquery safety:** Devanagari & English tokenization strips all quotes/operators (`'`, `;`, `&`, `!`, `*`, `--`).
 
 ---
 
-## UX Suggestions (Ranked by Impact & Effort — Separate from Bugs)
+## What Could Not Be Tested (and Why)
 
-1. **High impact · Low effort:** Disambiguate collapsed rail labels (e.g., use `"Sidebar"` / `"Repos"` or group Panels visually below a titled divider) so users don't see two `"Repos"` or two `"Docs"` buttons.
-2. **High impact · Low effort:** Remove the duplicate mobile `Repos`/`Docs` pill from `ChatPanel` and `DocumentChatPanel` headers so `"Documents"` never truncates to `"Docume..."` on `360–390px`.
-3. **High impact · Medium effort:** Use `scrollIntoView({ behavior: "auto", block: "center" })` in `CodeViewer` when files exceed ~200 lines so jumping to line 1,000 feels instant.
-4. **Medium impact · Low effort:** Add a subtle character counter (`920/1000`) when nearing the 1,000-character limit and replace `rounded border font-mono` residuals with M3 Expressive tonal cards/pills.
-5. **Medium impact · Medium effort:** Virtualize chats above ~80 messages (or window older messages) and add `<meta name="description">` + `public/robots.txt` to lift Lighthouse SEO from 82 to 100.
-
----
-
-## How to Rerun
-
-```powershell
-cd qa
-npm test              # Runs full Chromium, Firefox & WebKit suites against ../frontend/dist
-npm run test:chromium # Chromium only
-npm run lighthouse    # Desktop & Mobile Lighthouse audits against ../frontend/dist
-```
+1. **Live PostgreSQL `FORCE ROW LEVEL SECURITY` / PgBouncer / Cascade execution:** No Docker or `pgvector`-enabled local PostgreSQL instance is installed (PostgreSQL 18 folder exists without `postgres.exe`/`vector` extension). Production Neon must not be touched by audit tests. Policies/grants were reviewed statically in `schema.py` and `documents/schema.py` (all 8 user-scoped tables enforce `ENABLE` + `FORCE ROW LEVEL SECURITY` via `repofetch_rls`).
+2. **Live Gemini LLM jailbreak resistance, live OCR quality, and live citation faithfulness:** Only offline unit/eval artifacts, delimiter formatting, and mock-LLM paths were tested to avoid consuming paid API quota or attacking third-party services.
+3. **k6 / Locust / multi-pod race testing against real Postgres:** Executed a local Python load harness against mocked Uvicorn (`1/10/50` users). End-to-end DB latency and multi-worker `max_docs` TOCTOU should be re-verified on a dedicated staging Postgres instance.
+4. **Semgrep & gitleaks binaries:** Not installed on this machine; substituted with `bandit`, `pip-audit`, `npm audit`, and custom regex scanning across all 39 commits and `frontend/dist`.
 
 ---
 
-## Top 5 Fixes Recommended (Awaiting Your Approval)
+## Top 5 Fixes (Awaiting Approval Before Editing App Code)
 
-1. **Fix B-1 (`App.jsx:602-615`):** Call `setIngesting(false)` in the `reused_shared_repo` branch so adding a duplicate/cached repo never locks the sidebar permanently.
-2. **Fix H-1 (`App.jsx:445-464, 826-849`):** Add request-ID guards (or `AbortController`) to `handleOpenCitation` and `handleOpenDocPage` so slow prior requests never overwrite newer selections.
-3. **Fix H-3 & H-4 (`Sidebar.jsx:450, 503-559`):** Reserve proper right padding (or move row actions into a compact menu/second line when indexing) and keep row actions visible on touch devices (`opacity-100 lg:opacity-0 lg:group-hover:opacity-100`).
-4. **Fix H-2 (`App.jsx:68, 770-824`):** Track `askingByRepo` per `repoId` instead of a global `asking` boolean so Repo B remains usable while Repo A is generating.
-5. **Fix M-1, M-2, M-3, M-4, M-5 (WCAG 2.2 AA polish):** Raise selected-repo subtitle & light-theme Shiki contrast ≥ 4.5:1, align `aria-label` with visible text, add `tabIndex={0}` on `.shiki-container`, expand mobile touch targets for `All`/`None` and doc checkboxes to ≥ 44 px, and add descriptive `aria-label` to inline doc citation chips.
+1. **Fix `CITATION_TOKEN_RE` ReDoS in `frontend/src/lib/citations.js`** (High — trivial 1-file fix eliminating instant browser tab freeze).
+2. **Harden JWT verification in `backend/app/auth.py`** (High — pin `algorithms=["EdDSA"]` and enforce expected `aud` verification).
+3. **Escape XML prompt delimiters & lock down `found=false` + inline citation verification in RAG** (`rag.py`, `reranker.py`, `documents/rag.py`, `documents/search.py`) (High).
+4. **Gate `/documents/{id}/retry`, cap/meter map-reduce summaries, and restrict `/repos/{id}/embed/stop` to job starter + add startup stale-job recovery** (`router.py`, `main.py`, `embeddings.py`, `worker.py`, `DocumentSidebar.jsx`) (High).
+5. **Add HTTP security headers (`frontend/vercel.json`, FastAPI middleware), fix `+1` trailing-newline citation bounds (`parser.py:905`), and darken light-mode highlighted line numbers to `#065F46` (`styles.css:364`)** (High + Medium quick wins).
+
+> **CI & Rerunnable Tests:** See [`qa/coverage.md`](coverage.md), [`qa/test-plan.md`](test-plan.md), [`qa/backend_audit/`](backend_audit/), [`qa/tests/06-security-xss-and-back-audit.spec.js`](tests/06-security-xss-and-back-audit.spec.js), and secret-free [`qa/ci.yml`](ci.yml).

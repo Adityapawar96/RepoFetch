@@ -1,0 +1,223 @@
+"""Phase 1 & 2: Functional API tests across all 27 endpoints, cascades, restart state, and quota abuse."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+from conftest import USER_A, USER_B
+
+
+def test_health_and_db_endpoints(api):
+    client, _store, _keys, _headers = api
+    r1 = client.get("/health")
+    assert r1.status_code == 200
+    assert r1.json() == {"status": "ok", "auth": "neon_auth_jwt"}
+
+    r2 = client.get("/health/db")
+    assert r2.status_code == 200
+    # Finding: public endpoint discloses PostgreSQL & pgvector versions
+    assert "postgres_version" in r2.json()
+    assert "pgvector_version" in r2.json()
+
+
+def test_full_repo_lifecycle_and_validation(api):
+    client, store, _keys, headers = api
+    ha = headers(USER_A)
+
+    # /me
+    me = client.get("/me", headers=ha)
+    assert me.status_code == 200
+    assert "embeds_run" not in me.json()["usage"]  # Minor gap: embeds_run not exposed
+
+    # Ingest invalid URL -> 400
+    assert client.post("/repos/ingest", json={"url": "https://gitlab.com/a/b"}, headers=ha).status_code == 400
+    # Missing field -> 422
+    assert client.post("/repos/ingest", json={}, headers=ha).status_code == 422
+    # Wrong type -> 422
+    assert client.post("/repos/ingest", json={"url": 12345}, headers=ha).status_code == 422
+
+    # Valid ingest -> 200
+    r_ing = client.post("/repos/ingest", json={"url": "https://github.com/acme/alpha"}, headers=ha)
+    assert r_ing.status_code == 200
+    rid = r_ing.json()["repo_id"]
+    assert r_ing.json()["reused_shared_repo"] is False
+
+    # Embed -> 202
+    assert client.post(f"/repos/{rid}/embed", headers=ha).status_code == 202
+    # Status -> 200
+    assert client.get(f"/repos/{rid}/status", headers=ha).status_code == 200
+    # Stop -> 200
+    assert client.post(f"/repos/{rid}/embed/stop", headers=ha).status_code == 200
+    # Reindex -> 200
+    assert client.post(f"/repos/{rid}/reindex", headers=ha).status_code == 200
+
+    # Chunks query bounds
+    assert client.get(f"/repos/{rid}/chunks?limit=0", headers=ha).status_code == 422
+    assert client.get(f"/repos/{rid}/chunks?limit=501", headers=ha).status_code == 422
+    assert client.get(f"/repos/{rid}/chunks?limit=10&include_content=true", headers=ha).status_code == 200
+    assert client.get(f"/repos/{rid}/chunks/999999", headers=ha).status_code == 404
+    assert client.get(f"/repos/{rid}/chunks/1?context=101", headers=ha).status_code == 422
+
+    # Search validation
+    assert client.post(f"/repos/{rid}/search", json={"query": "   "}, headers=ha).status_code == 400
+    assert client.post(f"/repos/{rid}/search", json={"query": "x" * 1001}, headers=ha).status_code == 422
+    assert client.post(f"/repos/{rid}/search", json={"query": "hello", "mode": "bogus"}, headers=ha).status_code == 400
+    assert client.post(f"/repos/{rid}/search", json={"query": "hello", "top_k": 26}, headers=ha).status_code == 422
+    assert client.post(f"/repos/{rid}/search", json={"query": "hello", "mode": "hybrid"}, headers=ha).status_code == 200
+
+    # Ask validation & messages lifecycle
+    assert client.post(f"/repos/{rid}/ask", json={"question": "   "}, headers=ha).status_code == 400
+    assert client.post(f"/repos/{rid}/ask", json={"question": "q" * 1001}, headers=ha).status_code == 422
+    r_ask = client.post(f"/repos/{rid}/ask", json={"question": "What does alpha do?"}, headers=ha)
+    assert r_ask.status_code == 200
+    msgs = client.get(f"/repos/{rid}/messages", headers=ha).json()
+    assert len(msgs) == 2
+    assert client.delete(f"/repos/{rid}/messages", headers=ha).json()["deleted_count"] == 2
+
+    # Delete unlinks User A only; leaves orphan repo in repos table
+    assert client.delete(f"/repos/{rid}", headers=ha).status_code == 200
+    assert client.delete(f"/repos/{rid}", headers=ha).status_code == 404
+    assert rid in store.repos  # Orphan repo remains when 0 users link it
+
+
+def test_full_documents_lifecycle_and_validation(api):
+    client, store, _keys, headers = api
+    ha = headers(USER_A)
+
+    # Empty upload list / empty file
+    assert client.post("/documents/upload", files=[("files", ("empty.txt", b"", "text/plain"))], headers=ha).status_code == 400
+
+    # Valid upload
+    r_up = client.post(
+        "/documents/upload",
+        files=[("files", ("notes.txt", b"Hello Marathi \xe0\xa4\xa8\xe0\xa4\xae\xe0\xa4\xb8\xe0\xa5\x8d\xe0\xa4\x95\xe0\xa4\xbe\xe0\xa4\xb0", "text/plain"))],
+        headers=ha,
+    )
+    assert r_up.status_code == 200
+    did = r_up.json()["uploaded"][0]["doc_id"]
+    assert (USER_A["sub"], did) in store.started_doc_jobs
+
+    # Mark ready with page 1
+    store.documents[did]["status"] = "ready"
+    store.documents[did]["page_count"] = 1
+    store.doc_pages[(USER_A["sub"], did, 1)] = {
+        "doc_id": did, "page_number": 1, "method": "text", "warnings": [], "ocr_done": True, "has_image": True, "extracted_text": "Hello"
+    }
+    store.doc_blobs[(USER_A["sub"], did, "page_image", 1)] = (b"\x89PNG\r\n\x1a\nOK", "image/png")
+
+    # Detail, page, image, file
+    assert client.get(f"/documents/{did}", headers=ha).status_code == 200
+    assert client.get(f"/documents/{did}/pages/1", headers=ha).status_code == 200
+    assert client.get(f"/documents/{did}/pages/99", headers=ha).status_code == 404
+    r_img = client.get(f"/documents/{did}/pages/1/image", headers=ha)
+    assert r_img.status_code == 200
+    assert r_img.headers.get("x-content-type-options") == "nosniff"
+    r_file = client.get(f"/documents/{did}/file", headers=ha)
+    assert r_file.status_code == 200
+    assert r_file.headers.get("x-content-type-options") == "nosniff"
+    # Finding: serves untrusted upload with `inline` instead of `attachment`
+    assert r_file.headers.get("content-disposition", "").startswith("inline;")
+
+    # Ask validation
+    assert client.post("/documents/ask", json={"question": "  "}, headers=ha).status_code == 400
+    assert client.post("/documents/ask", json={"question": "x" * 1001}, headers=ha).status_code == 422
+    assert client.post("/documents/ask", json={"question": "hi", "mode": "bad"}, headers=ha).status_code == 400
+    assert client.post("/documents/ask", json={"question": "hi", "top_k": 13}, headers=ha).status_code == 422
+    assert client.post("/documents/ask", json={"question": "What is in notes?", "doc_ids": [did]}, headers=ha).status_code == 200
+
+    # Messages & clear
+    assert len(client.get("/documents/chat/messages", headers=ha).json()) == 2
+    assert client.delete("/documents/chat/messages", headers=ha).json()["deleted_count"] == 2
+
+    # Delete cascades blobs & pages
+    assert client.delete(f"/documents/{did}", headers=ha).status_code == 200
+    assert (USER_A["sub"], did, "original", 0) not in store.doc_blobs
+    assert (USER_A["sub"], did, 1) not in store.doc_pages
+
+
+def test_parallel_repo_quota_enforced_atomically(api):
+    client, _store, _keys, headers = api
+    ha = headers(USER_A)
+
+    def send_ingest(idx: int) -> int:
+        return client.post(
+            "/repos/ingest",
+            json={"url": f"https://github.com/acme/parallel-repo-{idx}"},
+            headers=ha,
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        codes = list(pool.map(send_ingest, range(10)))
+
+    assert codes.count(200) == 5, f"Expected 5 allowed repos/day, got codes={codes}"
+    assert codes.count(429) == 5
+
+
+def test_parallel_document_upload_single_worker_serializes_blocking_sync_io(api):
+    """Single-worker async upload_documents blocks the event loop with sync DB calls.
+    Multi-worker / concurrent DB calls still lack atomic max_docs enforcement (TOCTOU in SQL).
+    """
+    client, store, _keys, headers = api
+    ha = headers(USER_A)
+    import time
+    from unittest.mock import patch
+    from app.documents import router as doc_router_mod
+
+    orig_count = doc_router_mod.count_user_documents
+
+    def slow_count(uid: str) -> int:
+        val = orig_count(uid)
+        time.sleep(0.03)
+        return val
+
+    with patch.object(doc_router_mod, "count_user_documents", side_effect=slow_count):
+        def upload_one(idx: int) -> int:
+            return client.post(
+                "/documents/upload",
+                files=[("files", (f"race_{idx}.txt", b"safe test text", "text/plain"))],
+                headers=ha,
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            codes = list(pool.map(upload_one, range(12)))
+
+    created = sum(1 for d in store.documents.values() if d["user_id"] == USER_A["sub"])
+    # On single event loop, TestClient serializes sync calls inside `async def`, capping at 10 (at the cost of event-loop blocking).
+    assert created == 10
+    assert codes.count(200) == 10
+    assert codes.count(400) == 2
+
+
+def test_document_retry_has_no_rate_limit_and_reruns_ready_docs(api):
+    """Documents real abuse gap: /documents/{id}/retry has no quota and triggers threads on READY docs."""
+    client, store, _keys, headers = api
+    doc = store.seed_doc(USER_A["sub"], filename="ready.pdf", status="ready")
+    ha = headers(USER_A)
+
+    for _ in range(12):
+        r = client.post(f"/documents/{doc['doc_id']}/retry", headers=ha)
+        assert r.status_code == 200
+
+    assert len(store.started_doc_jobs) == 12
+
+
+def test_delete_document_with_null_doc_id_citation_raises_typeerror(api):
+    """Documents real bug in documents/schema.py:570: int(c.get('doc_id', -1)) crashes on doc_id=None."""
+    client, store, _keys, headers = api
+    doc = store.seed_doc(USER_A["sub"], filename="corrupt_cit.pdf", status="ready")
+    store.doc_messages[USER_A["sub"]] = [
+        {"id": "1", "role": "assistant", "text": "hi", "doc_ids": [doc["doc_id"]], "citations": [{"doc_id": None, "filename": "x.pdf"}]}
+    ]
+    r = client.delete(f"/documents/{doc['doc_id']}", headers=headers(USER_A))
+    assert r.status_code == 500
+
+
+def test_user_a_quota_isolated_from_user_b(api):
+    client, _store, _keys, headers = api
+    ha = headers(USER_A)
+    hb = headers(USER_B)
+    for i in range(5):
+        assert client.post("/repos/ingest", json={"url": f"https://github.com/alice/r{i}"}, headers=ha).status_code == 200
+    assert client.post("/repos/ingest", json={"url": "https://github.com/alice/r5"}, headers=ha).status_code == 429
+    # User B still has full quota
+    assert client.post("/repos/ingest", json={"url": "https://github.com/bob/r0"}, headers=hb).status_code == 200

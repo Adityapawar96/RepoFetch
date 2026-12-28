@@ -1,0 +1,176 @@
+"""Phase 2: Authentication (JWT) and cross-user Authorization (IDOR / tenant isolation) tests."""
+
+from __future__ import annotations
+
+import pytest
+
+from conftest import TEST_ISSUER, USER_A, USER_B
+
+
+PROTECTED_ENDPOINTS = [
+    ("GET", "/me", None),
+    ("GET", "/repos", None),
+    ("POST", "/repos/ingest", {"json": {"url": "https://github.com/acme/demo"}}),
+    ("DELETE", "/repos/1", None),
+    ("POST", "/repos/1/reindex", None),
+    ("GET", "/repos/1/status", None),
+    ("GET", "/repos/1/chunks", None),
+    ("GET", "/repos/1/chunks/1", None),
+    ("POST", "/repos/1/embed", None),
+    ("POST", "/repos/1/embed/stop", None),
+    ("POST", "/repos/1/search", {"json": {"query": "hello"}}),
+    ("GET", "/repos/1/messages", None),
+    ("DELETE", "/repos/1/messages", None),
+    ("POST", "/repos/1/ask", {"json": {"question": "hello"}}),
+    ("GET", "/documents", None),
+    ("POST", "/documents/upload", {"files": [("files", ("a.txt", b"hello world", "text/plain"))]}),
+    ("GET", "/documents/chat/messages", None),
+    ("DELETE", "/documents/chat/messages", None),
+    ("POST", "/documents/ask", {"json": {"question": "hello"}}),
+    ("GET", "/documents/1", None),
+    ("POST", "/documents/1/retry", None),
+    ("DELETE", "/documents/1", None),
+    ("GET", "/documents/1/pages/1", None),
+    ("GET", "/documents/1/pages/1/image", None),
+    ("GET", "/documents/1/file", None),
+]
+
+
+@pytest.mark.parametrize("method,path,kwargs", PROTECTED_ENDPOINTS)
+def test_unauthenticated_rejected_on_all_protected_endpoints(api, method, path, kwargs):
+    client, _store, _keys, _headers = api
+    resp = client.request(method, path, **(kwargs or {}))
+    assert resp.status_code == 401, f"{method} {path} returned {resp.status_code}"
+
+
+def test_jwt_attacks_rejected(api):
+    client, _store, keys, _headers = api
+
+    bad_headers = [
+        ("missing_scheme", {"Authorization": keys.make_token(USER_A)}),
+        ("basic_scheme", {"Authorization": "Basic dXNlcjpwYXNz"}),
+        ("empty_bearer", {"Authorization": "Bearer   "}),
+        ("malformed", {"Authorization": "Bearer not.a.jwt"}),
+        ("expired", {"Authorization": f"Bearer {keys.make_token(USER_A, exp_offset=-60)}"}),
+        ("wrong_sig", {"Authorization": f"Bearer {keys.make_token(USER_A, key=keys.ed_other)}"}),
+        ("wrong_issuer", {"Authorization": f"Bearer {keys.make_token(USER_A, iss='https://evil.example')}"}),
+        ("alg_none", {"Authorization": f"Bearer {keys.make_token(USER_A, alg='none')}"}),
+        ("hs256_confusion", {"Authorization": f"Bearer {keys.make_token(USER_A, alg='HS256')}"}),
+        ("missing_sub", {"Authorization": f"Bearer {keys.make_token(USER_A, drop_claims=('sub',))}"}),
+        ("blank_sub", {"Authorization": f"Bearer {keys.make_token(USER_A, extra={'sub': '   '})}"}),
+        ("missing_exp", {"Authorization": f"Bearer {keys.make_token(USER_A, drop_claims=('exp',))}"}),
+        ("missing_iss", {"Authorization": f"Bearer {keys.make_token(USER_A, drop_claims=('iss',))}"}),
+    ]
+    for label, hdr in bad_headers:
+        r = client.get("/me", headers=hdr)
+        assert r.status_code == 401, f"JWT attack '{label}' should return 401, got {r.status_code}"
+
+
+def test_jwt_missing_audience_verification_is_accepted_finding(api):
+    """Documents confirmed security gap: auth.py sets options={'verify_aud': False}."""
+    client, _store, keys, _headers = api
+    token = keys.make_token(USER_A, aud="https://completely-different-service.example")
+    r = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200
+    assert r.json()["user_id"] == USER_A["sub"]
+
+
+def test_jwt_multi_algorithm_es256_and_rs256_accepted(api):
+    """Documents finding: auth.py allows ES256 and RS256 even though Neon Auth uses EdDSA."""
+    client, _store, keys, _headers = api
+    for alg in ("EdDSA", "ES256", "RS256"):
+        tok = keys.make_token(USER_A, alg=alg, iss=TEST_ISSUER)
+        assert client.get("/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+
+
+def test_idor_user_a_cannot_access_user_b_repos(api):
+    client, store, _keys, headers = api
+    repo_a, chunks_a = store.seed_repo(USER_A["sub"], "https://github.com/alice/private-a", owner="alice", name="private-a")
+    repo_b, chunks_b = store.seed_repo(USER_B["sub"], "https://github.com/bob/private-b", owner="bob", name="private-b")
+
+    ha = headers(USER_A)
+    hb = headers(USER_B)
+
+    # List isolation
+    a_repos = [r["repo_id"] for r in client.get("/repos", headers=ha).json()]
+    assert a_repos == [repo_a["repo_id"]]
+
+    # User A tries EVERY repo endpoint with User B's repo_id
+    bid = repo_b["repo_id"]
+    bchunk = chunks_b[0]["id"]
+    attempts = [
+        ("GET", f"/repos/{bid}/status", None),
+        ("GET", f"/repos/{bid}/chunks", None),
+        ("GET", f"/repos/{bid}/chunks/{bchunk}", None),
+        ("POST", f"/repos/{bid}/embed", None),
+        ("POST", f"/repos/{bid}/embed/stop", None),
+        ("POST", f"/repos/{bid}/reindex", None),
+        ("POST", f"/repos/{bid}/search", {"json": {"query": "secret"}}),
+        ("GET", f"/repos/{bid}/messages", None),
+        ("DELETE", f"/repos/{bid}/messages", None),
+        ("POST", f"/repos/{bid}/ask", {"json": {"question": "secret"}}),
+        ("DELETE", f"/repos/{bid}", None),
+    ]
+    for method, path, kw in attempts:
+        resp = client.request(method, path, headers=ha, **(kw or {}))
+        assert resp.status_code == 404, f"IDOR {method} {path} returned {resp.status_code}: {resp.text}"
+
+    # Cross-repo chunk_id under User A's valid repo_id
+    r_cross = client.get(f"/repos/{repo_a['repo_id']}/chunks/{bchunk}", headers=ha)
+    assert r_cross.status_code == 404
+    assert "user-b" not in r_cross.text
+
+    # Sanity: User B still owns their repo and chunk
+    assert client.get(f"/repos/{bid}/chunks/{bchunk}", headers=hb).status_code == 200
+    assert chunks_a[0]["repo_id"] == repo_a["repo_id"]
+
+
+def test_idor_user_a_cannot_access_user_b_documents(api):
+    client, store, _keys, headers = api
+    doc_a = store.seed_doc(USER_A["sub"], filename="alice.pdf", text="Alice payroll 123")
+    doc_b = store.seed_doc(USER_B["sub"], filename="bob.pdf", text="Bob secret salary 999")
+
+    ha = headers(USER_A)
+
+    # List isolation
+    docs_a = client.get("/documents", headers=ha).json()["documents"]
+    assert [d["doc_id"] for d in docs_a] == [doc_a["doc_id"]]
+
+    # User A tries EVERY doc endpoint with User B's doc_id
+    bid = doc_b["doc_id"]
+    attempts = [
+        ("GET", f"/documents/{bid}", None),
+        ("POST", f"/documents/{bid}/retry", None),
+        ("DELETE", f"/documents/{bid}", None),
+        ("GET", f"/documents/{bid}/pages/1", None),
+        ("GET", f"/documents/{bid}/pages/1/image", None),
+        ("GET", f"/documents/{bid}/file", None),
+        ("POST", "/documents/ask", {"json": {"question": "salary", "doc_ids": [bid]}}),
+        # Mixed list containing A's doc and B's doc must reject with 404
+        ("POST", "/documents/ask", {"json": {"question": "salary", "doc_ids": [doc_a["doc_id"], bid]}}),
+    ]
+    for method, path, kw in attempts:
+        resp = client.request(method, path, headers=ha, **(kw or {}))
+        assert resp.status_code == 404, f"Doc IDOR {method} {path} returned {resp.status_code}: {resp.text}"
+
+    # Verify User B's document and blob are untouched
+    assert bid in store.documents
+    assert (USER_B["sub"], bid, "original", 0) in store.doc_blobs
+
+
+def test_shared_public_repo_allows_cross_user_stop_and_reindex_disruption(api):
+    """Documents confirmed design gap: once both A and B link public repo R, B can stop/reindex A's job."""
+    client, store, _keys, headers = api
+    repo_a, _ = store.seed_repo(USER_A["sub"], "https://github.com/oss/shared", owner="oss", name="shared", chunk_count=10, embed_done=3, index_status="embedding")
+
+    # User B links the same shared repo via /repos/ingest (free, no quota consumed)
+    r_link = client.post("/repos/ingest", json={"url": "https://github.com/oss/shared"}, headers=headers(USER_B))
+    assert r_link.status_code == 200
+    assert r_link.json()["repo_id"] == repo_a["repo_id"]
+    assert r_link.json()["reused_shared_repo"] is False  # Half-embedded
+
+    # User B stops the shared repo's active embedding job started for User A!
+    r_stop = client.post(f"/repos/{repo_a['repo_id']}/embed/stop", headers=headers(USER_B))
+    assert r_stop.status_code == 200
+    assert store.repos[repo_a["repo_id"]]["index_status"] == "stopped"
+    assert repo_a["repo_id"] in store.stopped_embed_jobs

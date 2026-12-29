@@ -203,7 +203,7 @@ export default function DocumentViewer({
       {/* Header — matches inset pane */}
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-surface)] pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2">
-          {page && citationNumber != null ? (
+          {citationNumber != null && (page || loading) ? (
             <span
               data-rf-doc-badge="true"
               className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[var(--rf-radius-chip)] border border-[var(--rf-cite)] bg-[var(--rf-cite)] px-1.5 font-mono text-[12px] font-medium tabular-nums text-[var(--rf-on-cite)]"

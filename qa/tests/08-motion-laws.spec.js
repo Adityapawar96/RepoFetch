@@ -536,10 +536,12 @@ test.describe("Animation principles & UX laws", () => {
     await page.getByRole("button", { name: /View citation 1:/i }).first().click();
     await page.getByText("extract_bearer").first().waitFor();
 
-    // Switch to a different file (6003, delayed 600ms) and assert skeleton appears IMMEDIATELY (no previous file).
+    // Switch to a different file (6003, delayed 600ms) and assert skeleton appears IMMEDIATELY (no previous file)
+    // while the gliding citation badge target stays mounted with the new number.
     await page.getByRole("button", { name: /View citation 3:/i }).first().click();
     const viewer = page.locator("aside[aria-label='Cited source code']");
     await expect(viewer.getByRole("status", { name: "Loading source code" })).toBeVisible({ timeout: 250 });
+    await expect(viewer.locator("[data-rf-code-badge='true']")).toHaveText("3");
     await expect(viewer).not.toContainText("extract_bearer");
     await expect(viewer).toContainText("get_conn", { timeout: 2000 });
   });

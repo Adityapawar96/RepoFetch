@@ -163,7 +163,7 @@ export default function UserMenu({
             <button
               type="button"
               role="menuitem"
-              onClick={() => onToggleTheme()}
+              onClick={(e) => onToggleTheme(e)}
               className="rf-pressable flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9"
             >
               <span className="flex items-center gap-2">

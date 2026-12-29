@@ -958,6 +958,17 @@ html.theme-switching * {
   view-transition-name: none;
 }
 
+/* Circular theme reveal opts root back into view transitions cleanly */
+html.theme-switch {
+  view-transition-name: root;
+}
+
+.theme-switch::view-transition-old(root),
+.theme-switch::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 ::view-transition {
   pointer-events: none;
 }

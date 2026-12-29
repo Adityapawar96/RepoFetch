@@ -26,6 +26,7 @@ from app.config import (
 )
 from app.documents.extractor import render_single_pdf_page_png, render_text_preview_png
 from app.documents.rag import answer_document_question
+from app.embedding_limiter import EmbeddingDailyLimitError
 from app.documents.schema import (
     clear_document_chat_messages,
     create_document_if_under_limit,
@@ -306,10 +307,28 @@ def ask_documents(
         }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except EmbeddingDailyLimitError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, consumed_units)
+        save_document_chat_message(
+            user.user_id,
+            role="assistant",
+            text=str(exc),
+            doc_ids=target_ids,
+            is_error=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
     except RuntimeError as exc:
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, consumed_units)
+        logging.getLogger("repofetch").error(
+            "Document ask RuntimeError (%s): %s", type(exc).__name__, exc
+        )
         raise HTTPException(
             status_code=500,
             detail=public_error_detail(str(exc), "Document answer failed due to a server error."),

@@ -228,6 +228,33 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
         with self.assertRaises(EmbeddingCancelledError):
             limiter.acquire(["y" * 100], priority="background", stop_event=stop_ev)
 
+    def test_ask_repo_returns_429_for_daily_embedding_limit(self):
+        from fastapi import HTTPException
+        from app.embedding_limiter import EmbeddingDailyLimitError
+
+        user = AuthUser(user_id="u1", email="u1@example.com", name="U1")
+        payload = main.AskRequest(question="is there any instruction for setting phone in pocket")
+        with (
+            patch.object(main, "_require_user_repo", return_value={"repo_id": 5}),
+            patch.object(main, "consume_question_quota", return_value=(True, 1)),
+            patch.object(main, "save_chat_message", return_value={"id": 1}) as mock_save,
+            patch.object(
+                main,
+                "answer_question",
+                side_effect=EmbeddingDailyLimitError(
+                    "Daily embedding limit reached. Resets at 2026-12-30T08:00:00+00:00.",
+                    reset_at="2026-12-30T08:00:00+00:00",
+                ),
+            ),
+            patch.object(main, "_safe_refund_question_quota") as mock_refund,
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                main.ask_repo(5, payload, user=user)
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertIn("Daily embedding limit reached", ctx.exception.detail)
+        mock_refund.assert_called_once_with("u1", 1)
+        self.assertTrue(mock_save.call_args.kwargs.get("is_error"))
+
 
 if __name__ == "__main__":
     unittest.main()

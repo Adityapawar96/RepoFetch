@@ -24,6 +24,7 @@ from app.config import (
 from app.db import check_database
 from app.documents.router import router as documents_router
 from app.documents.schema import recover_stale_document_jobs
+from app.embedding_limiter import EmbeddingDailyLimitError
 from app.embeddings import (
     embed_repo_chunks,
     get_repo_live_meta,
@@ -542,10 +543,21 @@ def search_repo(
         return {"repo_id": repo_id, "query": cleaned, "mode": payload.mode, "results": results}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except EmbeddingDailyLimitError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
     except RuntimeError as exc:
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, 1)
+        logging.getLogger("repofetch").error(
+            "Search RuntimeError for repo %s (%s): %s", repo_id, type(exc).__name__, exc
+        )
         raise HTTPException(
             status_code=500,
             detail=public_error_detail(str(exc), "Search failed due to a server error."),
@@ -624,10 +636,28 @@ def ask_repo(
         }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except EmbeddingDailyLimitError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
+        save_chat_message(
+            user.user_id,
+            repo_id,
+            role="assistant",
+            text=str(exc),
+            is_error=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
     except RuntimeError as exc:
         if not refunded:
             refunded = True
             _safe_refund_question_quota(user.user_id, 1)
+        logging.getLogger("repofetch").error(
+            "Ask RuntimeError for repo %s (%s): %s", repo_id, type(exc).__name__, exc
+        )
         raise HTTPException(
             status_code=500,
             detail=public_error_detail(str(exc), "Answer generation failed due to a server error."),

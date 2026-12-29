@@ -520,6 +520,10 @@ export default function App() {
     const docId = docOrCitation?.doc_id;
     if (!docId) return;
     const reqId = ++docPageReqRef.current;
+    const changingPage =
+      !activeDocPage ||
+      activeDocPage.doc_id !== docId ||
+      activeDocPage.page_number !== pageNumber;
     let fetchSettled = false;
     const openUI = () => {
       setShow((v) => ({ ...v, code: true }));
@@ -528,7 +532,8 @@ export default function App() {
         setMobileCodeOpen(true);
       }
       // WebKit may invoke the startViewTransition callback after a fast fetch already settled.
-      if (!fetchSettled) {
+      if (!fetchSettled && changingPage) {
+        setActiveDocPage(null);
         setDocPageLoading(true);
         setDocPageError("");
       }
@@ -928,9 +933,20 @@ export default function App() {
     const sameFile = Boolean(
       viewerOpenNow && activeChunk && activeChunk.file_path === citation.file_path
     );
+    const activeLines = sameFile
+      ? (activeChunk.context_content ?? activeChunk.content ?? "").split("\n").length
+      : 0;
+    const activeStart = sameFile
+      ? activeChunk.context_start_line ?? activeChunk.start_line ?? 1
+      : 0;
+    const citationAlreadyInView = Boolean(
+      sameFile &&
+        citation.start_line >= activeStart &&
+        citation.end_line <= activeStart + activeLines - 1
+    );
     let fetchSettled = false;
     const openUI = () => {
-      setIsSameFileCitation(sameFile);
+      setIsSameFileCitation(citationAlreadyInView);
       setShow((v) => ({ ...v, code: true }));
       setActiveCitationNumber(citationNumber);
       if (window.matchMedia("(max-width: 1023px)").matches) {
@@ -938,7 +954,12 @@ export default function App() {
       }
       // WebKit may invoke the startViewTransition callback after a fast fetch already settled.
       if (!fetchSettled) {
-        setChunkLoading(!sameFile);
+        if (!citationAlreadyInView) {
+          setActiveChunk(null);
+          setChunkLoading(true);
+        } else {
+          setChunkLoading(false);
+        }
         setChunkError("");
       }
     };

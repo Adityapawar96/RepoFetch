@@ -11,7 +11,6 @@ import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { Skeleton } from "@/components/ui/skeleton";
 import { safeGitHubUrl } from "@/lib/safeUrl";
-import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
 function getBasename(filePath) {
@@ -193,7 +192,6 @@ export default function CodeViewer({
   const firstHighlightedRef = useRef(null);
   const lastHighlightedRef = useRef(null);
   const preRef = useRef(null);
-  const showSkeleton = useDelayedVisible(loading, 300);
 
   const displayContent = chunk?.context_content ?? chunk?.content ?? "";
   const displayStartLine = chunk?.context_start_line ?? chunk?.start_line ?? 1;
@@ -312,6 +310,8 @@ export default function CodeViewer({
               <span className="sm:hidden">{getBasename(chunk.file_path)}</span>
               <span className="hidden sm:inline">{formatMiddlePath(chunk.file_path, 48)}</span>
             </span>
+          ) : loading ? (
+            <Skeleton className="h-3.5 w-36" aria-hidden="true" />
           ) : (
             <span className="text-[14px] font-medium text-[var(--rf-text)]">
               Code viewer
@@ -365,22 +365,19 @@ export default function CodeViewer({
 
       {/* Body */}
       {loading ? (
-        showSkeleton ? (
-          <div
-            className="rf-fade-enter flex flex-col gap-2.5 p-4"
-            role="status"
-            aria-label="Loading source code"
-          >
-            {[68, 84, 52, 90, 44, 76, 60, 82, 50, 70].map((width, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <Skeleton className="h-3 w-7 shrink-0" />
-                <Skeleton className="h-3" style={{ width: `${width}%` }} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex-1" />
-        )
+        <div
+          className="rf-fade-enter flex flex-col gap-2.5 p-4"
+          role="status"
+          aria-label="Loading source code"
+        >
+          <Skeleton className="mb-2 h-8 w-full rounded-[var(--rf-radius-btn)]" />
+          {[68, 84, 52, 90, 44, 76, 60, 82, 50, 70].map((width, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="h-3 w-7 shrink-0" />
+              <Skeleton className="h-3" style={{ width: `${width}%` }} />
+            </div>
+          ))}
+        </div>
       ) : error ? (
         <div className="p-4">
           <div

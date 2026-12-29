@@ -165,7 +165,6 @@ export default function DocumentViewer({
   const [zoom, setZoom] = useState(1);
   const [imgUrl, setImgUrl] = useState("");
   const [imgLoading, setImgLoading] = useState(false);
-  const showSkeleton = useDelayedVisible(loading, 300);
   const showImgSkeleton = useDelayedVisible(imgLoading, 300);
 
   useEffect(() => {
@@ -214,12 +213,20 @@ export default function DocumentViewer({
           ) : (
             <FileText className="h-4 w-4 shrink-0 text-[var(--rf-text-muted)]" strokeWidth={1.7} />
           )}
-          <span
-            className="min-w-0 truncate text-[14px] font-medium text-[var(--rf-text)]"
-            title={page ? `${page.filename} — Page ${page.page_number}` : "Document viewer"}
-          >
-            {page ? page.filename : "Document viewer"}
-          </span>
+          {page ? (
+            <span
+              className="min-w-0 truncate text-[14px] font-medium text-[var(--rf-text)]"
+              title={`${page.filename} — Page ${page.page_number}`}
+            >
+              {page.filename}
+            </span>
+          ) : loading ? (
+            <Skeleton className="h-3.5 w-36" aria-hidden="true" />
+          ) : (
+            <span className="min-w-0 truncate text-[14px] font-medium text-[var(--rf-text)]">
+              Document viewer
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -341,15 +348,11 @@ export default function DocumentViewer({
 
       {/* Body */}
       {loading ? (
-        showSkeleton ? (
-          <div className="rf-fade-enter space-y-3 p-4" role="status" aria-label="Loading document page">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-4 w-4/5" />
-          </div>
-        ) : (
-          <div className="flex-1" />
-        )
+        <div className="rf-fade-enter space-y-3 p-4" role="status" aria-label="Loading document page">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-4 w-4/5" />
+        </div>
       ) : error ? (
         <div className="p-4">
           <div key={error} data-state="error" className="rf-error-shake rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]" role="alert">

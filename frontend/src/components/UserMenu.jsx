@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { LogOut, Moon, MoreHorizontal, Sun } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MenuPopover } from "@/components/ui/menu-popover";
@@ -20,15 +21,58 @@ export default function UserMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [menuStyle, setMenuStyle] = useState(null);
+  const [portalTarget, setPortalTarget] = useState(null);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
 
   useBackToClose(open, () => setOpen(false));
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const dialogHost = trigger.closest('[role="dialog"]');
+    const host = dialogHost || document.body;
+    setPortalTarget(host);
+
+    const rect = trigger.getBoundingClientRect();
+    const bounds = dialogHost
+      ? dialogHost.getBoundingClientRect()
+      : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+
+    const maxW = Math.max(200, bounds.width - 16);
+    const width = Math.min(256, maxW);
+    const relLeft = rect.left - bounds.left;
+    const left = Math.max(8, Math.min(relLeft, bounds.width - width - 8));
+    const bottom = Math.max(8, bounds.top + bounds.height - rect.top + 8);
+
+    setMenuStyle({
+      position: "fixed",
+      left: `${Math.round(left)}px`,
+      bottom: `${Math.round(bottom)}px`,
+      width: `${Math.round(width)}px`,
+      maxHeight: `${Math.max(200, Math.round(rect.top - bounds.top - 16))}px`,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, collapsed, updatePosition]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) {
+      const inTrigger = rootRef.current && rootRef.current.contains(e.target);
+      const inPopover = popoverRef.current && popoverRef.current.contains(e.target);
+      if (!inTrigger && !inPopover) {
         setOpen(false);
       }
     };
@@ -65,24 +109,31 @@ export default function UserMenu({
         collapsed && "flex justify-center"
       )}
     >
-      <MenuPopover
-        open={open}
-        origin="bottom-left"
-        className={cn(
-          "absolute bottom-full z-50 mb-2 space-y-3 rounded-[var(--rf-radius-dialog)] p-4 text-[var(--rf-text)]",
-          collapsed ? "left-0 w-64" : "right-2 left-2 w-auto min-w-[228px]"
-        )}
-      >
-        <div className="border-b border-[var(--rf-hairline)] pb-2.5">
-          <div className="truncate text-[14px] font-semibold text-[var(--rf-text)]">
-            {displayName}
-          </div>
-          {user.email && (
-            <div className="mt-0.5 truncate text-[12px] text-[var(--rf-text-muted)]">
-              {user.email}
+      {portalTarget &&
+        createPortal(
+          <MenuPopover
+            ref={popoverRef}
+            open={open}
+            origin="bottom-left"
+            style={menuStyle || undefined}
+            className="rf-scroll z-[60] space-y-3 overflow-y-auto rounded-[var(--rf-radius-dialog)] p-4 text-[var(--rf-text)]"
+          >
+            <div className="border-b border-[var(--rf-hairline)] pb-2.5">
+              <div
+                className="truncate text-[14px] font-semibold text-[var(--rf-text)]"
+                title={displayName}
+              >
+                {displayName}
+              </div>
+              {user.email && (
+                <div
+                  className="mt-0.5 truncate text-[12px] text-[var(--rf-text-muted)]"
+                  title={user.email}
+                >
+                  {user.email}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
         <section className="space-y-2.5 text-[12px]" aria-label="Daily usage">
           <h3 className="font-medium text-[var(--rf-text-muted)]">Daily usage</h3>
@@ -142,7 +193,9 @@ export default function UserMenu({
             <span>Sign out</span>
           </button>
         </section>
-      </MenuPopover>
+          </MenuPopover>,
+          portalTarget
+        )}
 
       <button
         ref={triggerRef}

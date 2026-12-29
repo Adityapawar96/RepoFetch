@@ -470,4 +470,77 @@ test.describe("Animation principles & UX laws", () => {
     expect(anim).toBe("none");
     await reducedPage.close();
   });
+
+  test("UserMenu popover is never clipped at narrow sidebar width and mobile sheet stays interactive", async ({ page, browser }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("rf-minimal-sidebar-chat", JSON.stringify({ sidebar: 15, chat: 85 }));
+      } catch {}
+    });
+    await installMockBackend(page, { signedIn: true });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    // Force sidebar panel to its 220px minimum via localStorage/layout or direct style check.
+    await page.locator('button[title="QA Tester menu"]').click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+
+    const clipCheck = await page.evaluate(() => {
+      const m = document.querySelector('[role="menu"]');
+      const aside = document.querySelector('aside[aria-label="Repositories"]');
+      const mr = m.getBoundingClientRect();
+      const ar = aside.getBoundingClientRect();
+      return {
+        menuRight: mr.right,
+        menuWidth: mr.width,
+        asideRight: ar.right,
+        asideScrollW: aside.scrollWidth,
+        asideClientW: aside.clientWidth,
+        inBody: m.parentElement === document.body,
+        viewportW: window.innerWidth,
+      };
+    });
+
+    expect(clipCheck.inBody).toBe(true);
+    expect(clipCheck.menuRight).toBeLessThanOrEqual(clipCheck.viewportW);
+    expect(clipCheck.asideScrollW).toBeLessThanOrEqual(clipCheck.asideClientW + 1);
+
+    // Ensure menu items are actually visible and clickable even when overflowing past asideRight.
+    await page.getByRole("menuitem", { name: "Dark theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+
+    // Verify mobile sheet UserMenu stays interactive inside Radix Dialog.
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileCtx.newPage();
+    await installMockBackend(mobilePage, { signedIn: true });
+    await mobilePage.goto("/", { waitUntil: "networkidle" });
+    await mobilePage.getByRole("button", { name: "Open repositories sidebar" }).click();
+    await mobilePage.getByRole("dialog").waitFor();
+    await mobilePage.locator('button[title="QA Tester menu"]').click();
+    await mobilePage.getByRole("menuitem", { name: "Dark theme" }).click();
+    await expect(mobilePage.locator("html")).toHaveClass(/dark/);
+    await mobileCtx.close();
+  });
+
+  test("changing cited file immediately shows skeleton instead of previous file", async ({ page }) => {
+    await installMockBackend(page, {
+      signedIn: true,
+      messages: { 101: SAME_FILE_MSGS, 102: [] },
+      handlers: { chunk: makeChunkHandler({ 6001: 0, 6003: 600 }) },
+    });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.locator('button[title="qa-org/demo-python-app"]').click();
+    await page.getByText(/Requests pass through the verifier/).waitFor();
+
+    await page.getByRole("button", { name: /View citation 1:/i }).first().click();
+    await page.getByText("extract_bearer").first().waitFor();
+
+    // Switch to a different file (6003, delayed 600ms) and assert skeleton appears IMMEDIATELY (no previous file).
+    await page.getByRole("button", { name: /View citation 3:/i }).first().click();
+    const viewer = page.locator("aside[aria-label='Cited source code']");
+    await expect(viewer.getByRole("status", { name: "Loading source code" })).toBeVisible({ timeout: 250 });
+    await expect(viewer).not.toContainText("extract_bearer");
+    await expect(viewer).toContainText("get_conn", { timeout: 2000 });
+  });
 });

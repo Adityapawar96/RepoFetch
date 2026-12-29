@@ -1,17 +1,14 @@
-import { useEffect, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
  * Trigger-anchored menu surface using @starting-style for entry and
  * data-closing + animationend for reliable exit across Chromium, Firefox, and WebKit.
  */
-export function MenuPopover({
-  open,
-  origin = "top-right",
-  className,
-  children,
-  ...props
-}) {
+export const MenuPopover = forwardRef(function MenuPopover(
+  { open, origin = "top-right", className, children, ...props },
+  ref
+) {
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
 
@@ -28,6 +25,7 @@ export function MenuPopover({
 
   return (
     <div
+      ref={ref}
       role="menu"
       data-origin={origin}
       data-closing={closing ? "true" : undefined}
@@ -46,4 +44,4 @@ export function MenuPopover({
       {children}
     </div>
   );
-}
+});

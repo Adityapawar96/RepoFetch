@@ -545,4 +545,61 @@ test.describe("Animation principles & UX laws", () => {
     await expect(viewer).not.toContainText("extract_bearer");
     await expect(viewer).toContainText("get_conn", { timeout: 2000 });
   });
+
+  test("hitting Enter shows PixelLoader and scrolls chat down to it", async ({ page }) => {
+    const longHistory = Array.from({ length: 16 }, (_, idx) => ({
+      id: `lh-${idx}`,
+      role: idx % 2 === 0 ? "user" : "assistant",
+      found: true,
+      text: `Earlier message ${idx + 1}: ` + "Detailed repository context explanation. ".repeat(10),
+      citations: [],
+    }));
+    let resolveAsk;
+    await installMockBackend(page, {
+      signedIn: true,
+      messages: { 101: longHistory, 102: [] },
+      handlers: {
+        ask: async (route, _rid, _body, _st, cors) => {
+          await new Promise((r) => { resolveAsk = r; });
+          return route.fulfill({
+            status: 200,
+            headers: cors,
+            json: {
+              assistant_message: { id: "a-new", role: "assistant", found: true, text: "Done answering.", citations: [] },
+              questions_used_today: 4,
+              questions_limit: 30,
+            },
+          });
+        },
+      },
+    });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.locator('button[title="qa-org/demo-python-app"]').click();
+    await page.getByText(/Earlier message 1:/).waitFor();
+
+    // Scroll all the way to the top before submitting a new question.
+    const scroller = page.locator("main div.overflow-y-auto").first();
+    await scroller.evaluate((el) => { el.scrollTop = 0; });
+    const startScroll = await scroller.evaluate((el) => el.scrollTop);
+    expect(startScroll).toBe(0);
+
+    const textarea = page.locator("main textarea");
+    await textarea.fill("How does torch trigger work?");
+    await textarea.press("Enter");
+
+    const loader = page.locator("[data-rf-pixel-loader='true']");
+    await expect(loader).toBeVisible();
+    // Should render 9 pixel cells and no circular progressbar in the thinking row.
+    await expect(loader.locator("[data-on]")).toHaveCount(9);
+    await expect(page.locator("[aria-label='Generating answer'] progress")).toHaveCount(0);
+
+    // Wait for smooth scroll to settle and verify the loader is visible in the viewport.
+    await expect.poll(() =>
+      scroller.evaluate((el) => el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 40)
+    , { timeout: 3000 }).toBe(true);
+    await expect(loader).toBeInViewport();
+
+    resolveAsk?.();
+    await expect(page.getByText("Done answering.")).toBeVisible();
+  });
 });

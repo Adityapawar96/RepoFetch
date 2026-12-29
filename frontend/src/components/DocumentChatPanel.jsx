@@ -15,6 +15,7 @@ import { formatCopyText } from "@/lib/formatCopyText";
 import { MenuPopover } from "@/components/ui/menu-popover";
 import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PixelLoader } from "@/components/ui/xevrion-pixel-loader";
 import { useBackToClose } from "@/lib/useBackToClose";
 import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
@@ -402,7 +403,6 @@ export default function DocumentChatPanel({
   const prevLenRef = useRef(messages.length);
   const prevAskingRef = useRef(asking);
   const showMessagesSkeleton = useDelayedVisible(messagesLoading, 300);
-  const showWorking = useDelayedVisible(asking, 150);
 
   const readyDocs = documents.filter((d) => d.status === "ready");
   const activeScopeCount =
@@ -444,7 +444,21 @@ export default function DocumentChatPanel({
 
   useEffect(() => {
     if (!messagesLoading && (messages.length > prevLenRef.current || (asking && !prevAskingRef.current))) {
-      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const scrollEl = scrollContainerRef.current;
+      requestAnimationFrame(() => {
+        if (scrollEl) {
+          scrollEl.scrollTo({
+            top: scrollEl.scrollHeight,
+            behavior: reduce ? "auto" : "smooth",
+          });
+        } else {
+          endRef.current?.scrollIntoView({
+            behavior: reduce ? "auto" : "smooth",
+            block: "end",
+          });
+        }
+      });
     }
     prevLenRef.current = messages.length;
     prevAskingRef.current = asking;
@@ -613,13 +627,12 @@ export default function DocumentChatPanel({
               )
             )}
 
-            {asking && showWorking && (
+            {asking && (
               <div
-                className="rf-fade-enter flex items-center gap-2.5 py-1 text-[14px] text-[var(--rf-text-muted)]"
-                role="status"
+                className="rf-fade-enter flex items-center gap-3 py-1 text-[14px] text-[var(--rf-text-muted)]"
                 aria-label="Generating answer"
               >
-                <Spinner size={14} label="Reading selected documents" />
+                <PixelLoader size={3} label="Reading selected documents" />
                 <span>Reading selected documents…</span>
               </div>
             )}

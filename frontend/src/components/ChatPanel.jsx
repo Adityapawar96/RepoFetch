@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { MenuPopover } from "@/components/ui/menu-popover";
-import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PixelLoader } from "@/components/ui/xevrion-pixel-loader";
 import { resolveCitationTokens } from "@/lib/citations";
 import { formatCopyText } from "@/lib/formatCopyText";
 import { normalizeRepoUrl } from "@/lib/normalizeRepoUrl";
@@ -511,7 +511,6 @@ export default function ChatPanel({
   const prevAskingRef = useRef(asking);
   const activeFilePath = activeChunk?.file_path || null;
   const showMessagesSkeleton = useDelayedVisible(messagesLoading, 300);
-  const showWorking = useDelayedVisible(asking, 150);
 
   useEffect(() => {
     setConfirmClear(false);
@@ -558,7 +557,21 @@ export default function ChatPanel({
     const startedAsking = asking && !prevAskingRef.current;
 
     if (sameRepo && !messagesLoading && (addedMessage || startedAsking)) {
-      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const scrollEl = scrollContainerRef.current;
+      requestAnimationFrame(() => {
+        if (scrollEl) {
+          scrollEl.scrollTo({
+            top: scrollEl.scrollHeight,
+            behavior: reduce ? "auto" : "smooth",
+          });
+        } else {
+          endRef.current?.scrollIntoView({
+            behavior: reduce ? "auto" : "smooth",
+            block: "end",
+          });
+        }
+      });
     }
     prevRepoIdRef.current = repoId;
     prevMsgCountRef.current = messages.length;
@@ -796,13 +809,12 @@ export default function ChatPanel({
               )
             )}
 
-            {asking && showWorking && (
+            {asking && (
               <div
-                className="rf-fade-enter flex items-center gap-2.5 py-1 text-[14px] text-[var(--rf-text-muted)]"
-                role="status"
+                className="rf-fade-enter flex items-center gap-3 py-1 text-[14px] text-[var(--rf-text-muted)]"
                 aria-label="Generating answer"
               >
-                <Spinner size={14} label="Searching indexed code" />
+                <PixelLoader size={3} label="Searching indexed code" />
                 <span>Searching indexed code…</span>
               </div>
             )}

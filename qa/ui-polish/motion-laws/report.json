@@ -1,0 +1,58 @@
+[
+  {
+    "label": "normal-1440",
+    "width": 1440,
+    "height": 900,
+    "reducedMotion": "no-preference",
+    "perf": {
+      "cls": 0.0010341458293145576,
+      "maxEvent": 48,
+      "loafCount": 1
+    },
+    "consoleErrors": [],
+    "cspErrors": [],
+    "video": "E:\\RepoFetch\\qa\\ui-polish\\motion-laws\\recordings\\normal-1440.webm"
+  },
+  {
+    "label": "reduced-1440",
+    "width": 1440,
+    "height": 900,
+    "reducedMotion": "reduce",
+    "perf": {
+      "cls": 0.0010341458293145576,
+      "maxEvent": 32,
+      "loafCount": 2
+    },
+    "consoleErrors": [],
+    "cspErrors": [],
+    "video": "E:\\RepoFetch\\qa\\ui-polish\\motion-laws\\recordings\\reduced-1440.webm"
+  },
+  {
+    "label": "normal-390",
+    "width": 390,
+    "height": 844,
+    "reducedMotion": "no-preference",
+    "perf": {
+      "cls": 0.002340845035352087,
+      "maxEvent": 32,
+      "loafCount": 1
+    },
+    "consoleErrors": [],
+    "cspErrors": [],
+    "video": "E:\\RepoFetch\\qa\\ui-polish\\motion-laws\\recordings\\normal-390.webm"
+  },
+  {
+    "label": "reduced-390",
+    "width": 390,
+    "height": 844,
+    "reducedMotion": "reduce",
+    "perf": {
+      "cls": 0.002340845035352087,
+      "maxEvent": 40,
+      "loafCount": 0
+    },
+    "consoleErrors": [],
+    "cspErrors": [],
+    "video": "E:\\RepoFetch\\qa\\ui-polish\\motion-laws\\recordings\\reduced-390.webm"
+  }
+]

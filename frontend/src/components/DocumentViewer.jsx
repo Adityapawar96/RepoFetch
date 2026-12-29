@@ -230,7 +230,7 @@ export default function DocumentViewer({
                 disabled={page.page_number <= 1}
                 onClick={() => onNavigatePage?.(page.doc_id, page.page_number - 1)}
                 aria-label="Previous page"
-                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
+                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-8 lg:w-8"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -242,7 +242,7 @@ export default function DocumentViewer({
                 disabled={page.page_number >= page.page_count}
                 onClick={() => onNavigatePage?.(page.doc_id, page.page_number + 1)}
                 aria-label="Next page"
-                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-7 lg:w-7"
+                className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] disabled:opacity-40 lg:h-8 lg:w-8"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -293,7 +293,7 @@ export default function DocumentViewer({
                 type="button"
                 onClick={() => setViewMode(m.id)}
                 className={cn(
-                  "min-h-11 cursor-pointer rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors lg:min-h-7",
+                  "min-h-11 cursor-pointer rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors lg:min-h-8",
                   viewMode === m.id
                     ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
                     : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
@@ -309,7 +309,7 @@ export default function DocumentViewer({
                   type="button"
                   onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
                   aria-label="Zoom out"
-                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-7 lg:w-7"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-8 lg:w-8"
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
@@ -317,7 +317,7 @@ export default function DocumentViewer({
                   type="button"
                   onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
                   aria-label="Zoom in"
-                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-7 lg:w-7"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-8 lg:w-8"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
@@ -352,7 +352,7 @@ export default function DocumentViewer({
         )
       ) : error ? (
         <div className="p-4">
-          <div className="rf-fade-enter rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]" role="alert">
+          <div key={error} data-state="error" className="rf-error-shake rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]" role="alert">
             {error}
           </div>
         </div>

@@ -52,6 +52,7 @@ const Button = forwardRef(
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      data-state={loading ? "loading" : disabled ? "disabled" : "idle"}
       className={cn(buttonVariants({ variant, size, className }), loading && "relative")}
       {...props}
     >

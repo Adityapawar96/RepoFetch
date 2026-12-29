@@ -384,7 +384,9 @@ export default function CodeViewer({
       ) : error ? (
         <div className="p-4">
           <div
-            className="rf-fade-enter flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
+            key={error}
+            data-state="error"
+            className="rf-error-shake flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
             role="alert"
           >
             <AlertCircle

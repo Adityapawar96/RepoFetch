@@ -37,6 +37,12 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
   const [pending, setPending] = useState(false);
   const [socialPending, setSocialPending] = useState(null);
   const [error, setError] = useState("");
+  const [errorSeq, setErrorSeq] = useState(0);
+
+  function showError(msg) {
+    setError(msg);
+    setErrorSeq((n) => n + 1);
+  }
 
   const nameId = useId();
   const emailId = useId();
@@ -56,7 +62,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           name: name.trim() || email.trim().split("@")[0],
         });
         if (authErr) {
-          setError(authErr.message || "Could not create account.");
+          showError(authErr.message || "Could not create account.");
           return;
         }
         if (data?.user && onAuthenticated) {
@@ -68,7 +74,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           password,
         });
         if (authErr) {
-          setError(authErr.message || "Invalid email or password.");
+          showError(authErr.message || "Invalid email or password.");
           return;
         }
         if (data?.user && onAuthenticated) {
@@ -76,7 +82,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         }
       }
     } catch (err) {
-      setError(err?.message || "Authentication failed. Please try again.");
+      showError(err?.message || "Authentication failed. Please try again.");
     } finally {
       setPending(false);
     }
@@ -92,10 +98,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         callbackURL: window.location.origin,
       });
       if (result?.error) {
-        setError(result.error.message || `Could not start ${provider} sign-in.`);
+        showError(result.error.message || `Could not start ${provider} sign-in.`);
       }
     } catch (err) {
-      setError(err?.message || `Could not start ${provider} sign-in.`);
+      showError(err?.message || `Could not start ${provider} sign-in.`);
     } finally {
       setSocialPending(null);
     }
@@ -149,7 +155,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rf-pressable min-h-10 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
+                "rf-pressable min-h-11 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
                 mode === "signin"
                   ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
@@ -164,7 +170,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 setError("");
               }}
               className={cn(
-                "rf-pressable min-h-10 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
+                "rf-pressable min-h-11 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
                 mode === "signup"
                   ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
                   : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
@@ -206,7 +212,9 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
           {error && (
             <div
-              className="rf-fade-enter flex items-start gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[13px] leading-relaxed text-[var(--rf-danger-text)]"
+              key={errorSeq}
+              data-state="error"
+              className="rf-error-shake flex items-start gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[13px] leading-relaxed text-[var(--rf-danger-text)]"
               role="alert"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.9} />
@@ -244,6 +252,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={Boolean(error) || undefined}
                 required
                 disabled={busy}
               />
@@ -261,6 +270,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 minLength={mode === "signup" ? 8 : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(error) || undefined}
                 required
                 disabled={busy}
               />

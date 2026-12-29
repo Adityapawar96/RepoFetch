@@ -69,16 +69,18 @@
   --rf-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --rf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  --rf-dur-press: 110ms;
+  --rf-dur-press: 100ms;
   --rf-dur-fast: 140ms;
-  --rf-dur-menu: 190ms;
+  --rf-dur-menu: 180ms;
   --rf-dur-exit: 130ms;
-  --rf-dur-dialog: 230ms;
-  --rf-dur-drawer: 260ms;
+  --rf-dur-dialog: 220ms;
+  --rf-dur-drawer: 250ms;
   --rf-dur-drawer-exit: 180ms;
-  --rf-dur-panel: 260ms;
-  --rf-dur-cite: 280ms;
-  --rf-dur-pulse: 600ms;
+  --rf-dur-panel: 250ms;
+  --rf-dur-cite: 220ms;
+  --rf-dur-pulse: 380ms;
+  --rf-dur-shake: 280ms;
+  --rf-dur-celebrate: 380ms;
 }
 
 /* DEFAULT: Light Theme (Graphite Emerald — Instrument tonal workbench) */
@@ -92,6 +94,7 @@ html.light {
   --rf-surface-hover: #E7ECE9;
   --rf-code: #FFFFFF;
   --rf-code-gutter: #F6F8F7;
+  --rf-code-context: #F7FAF8;
   --rf-primary: #047857;
   --rf-primary-hover: #065F46;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 10%, transparent);
@@ -125,7 +128,7 @@ html.light {
   --rf-danger-bg: color-mix(in srgb, var(--rf-danger) 10%, transparent);
   --rf-danger-text: #8B1D1D;
   --rf-line-num: #5B6761;
-  /* Instrument tactile keycap lip + floating surface shadows */
+  /* Solid drawing: single top-down light direction (0 +Y) for keycap lips & floating layers */
   --rf-shadow-key: 0 1px 0 var(--rf-hairline-strong);
   --rf-shadow-row-active: 0 1px 2px rgba(17, 24, 21, 0.06), inset 0 0 0 1px var(--rf-hairline);
   --rf-shadow-float: 0 6px 24px -6px rgba(17, 24, 21, 0.14), 0 1px 3px rgba(17, 24, 21, 0.06);
@@ -150,6 +153,7 @@ html.dark {
   --rf-surface-hover: #1D2722;
   --rf-code: #111715;
   --rf-code-gutter: #0D1210;
+  --rf-code-context: #0E1311;
   --rf-primary: #34D399;
   --rf-primary-hover: #4EDBA8;
   --rf-primary-muted: color-mix(in srgb, var(--rf-primary) 14%, transparent);
@@ -286,10 +290,24 @@ html.dark {
 
 @media (prefers-reduced-motion: no-preference) {
   .rf-pressable:active:not(:disabled) {
-    scale: 0.96;
+    scale: 0.97;
   }
   .rf-pressable-chip:active:not(:disabled) {
-    scale: 0.92;
+    scale: 0.97;
+  }
+}
+
+/* Anticipation: instant drop-zone feedback on dragged files with zero added wait */
+.rf-drop-zone {
+  transition:
+    background-color var(--rf-dur-fast) var(--rf-ease-standard),
+    border-color var(--rf-dur-fast) var(--rf-ease-standard),
+    scale var(--rf-dur-press) var(--rf-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-drop-zone[data-dragging="true"] {
+    scale: 0.99;
   }
 }
 
@@ -453,6 +471,47 @@ html.dark {
   to {
     opacity: 0;
     translate: 0 -4px;
+  }
+}
+
+@keyframes rf-error-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  22% {
+    translate: -4px 0;
+  }
+  52% {
+    translate: 4px 0;
+  }
+  78% {
+    translate: -2px 0;
+  }
+}
+
+@keyframes rf-first-index-celebrate {
+  0% {
+    scale: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--rf-success) 52%, transparent);
+  }
+  45% {
+    scale: 1.012;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--rf-success) 20%, transparent);
+  }
+  100% {
+    scale: 1;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* One-shot error feedback shake and rare first-index confirmation pulse (never looping) */
+@media (prefers-reduced-motion: no-preference) {
+  .rf-error-shake {
+    animation: rf-error-shake var(--rf-dur-shake) var(--rf-ease-out) both;
+  }
+  .rf-first-index-celebrate {
+    animation: rf-first-index-celebrate var(--rf-dur-celebrate) var(--rf-ease-ledger) both;
   }
 }
 
@@ -648,7 +707,11 @@ html.dark {
 }
 
 .shiki-container .code-line-context {
-  opacity: 1;
+  background-color: var(--rf-code-context);
+}
+
+html.dark .shiki-container .code-line-context .code-line-content {
+  opacity: 0.88;
 }
 
 .shiki-container .code-line-highlighted {
@@ -908,15 +971,20 @@ html.theme-switching * {
   view-transition-class: rf-list-item;
 }
 
+::view-transition-group(.rf-list-move),
+::view-transition-group(.rf-list-enter),
+::view-transition-group(.rf-list-exit),
 ::view-transition-group(.rf-list-item) {
   animation-duration: var(--rf-dur-dialog);
   animation-timing-function: var(--rf-ease-ledger);
 }
 
+::view-transition-new(.rf-list-enter),
 ::view-transition-new(.rf-list-item):only-child {
   animation: rf-list-enter var(--rf-dur-dialog) var(--rf-ease-ledger) both;
 }
 
+::view-transition-old(.rf-list-exit),
 ::view-transition-old(.rf-list-item):only-child {
   animation: rf-list-exit var(--rf-dur-exit) var(--rf-ease-exit) both;
 }

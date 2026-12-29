@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCitationTokens } from "@/lib/citations";
 import { formatCopyText } from "@/lib/formatCopyText";
+import { normalizeRepoUrl } from "@/lib/normalizeRepoUrl";
 import { safeGitHubUrl } from "@/lib/safeUrl";
 import { useBackToClose } from "@/lib/useBackToClose";
 import { useDelayedVisible } from "@/lib/useDelayedVisible";
@@ -131,10 +132,11 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
         onOpenCitation(citation, number, e.currentTarget);
       }}
       aria-pressed={isActive}
+      data-state={isActive ? "active" : isSameFile ? "same-file" : "idle"}
       title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "rf-pressable rf-pressable-chip rf-keycap relative mx-0.5 inline-flex h-[21px] min-w-[21px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+        "rf-pressable rf-pressable-chip rf-keycap relative mx-1.5 inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
         isActive
           ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
           : isSameFile
@@ -359,7 +361,8 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
   if (msg.isError) {
     return (
       <article
-        className="rf-fade-enter flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
+        data-state="error"
+        className="rf-error-shake flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] leading-relaxed text-[var(--rf-danger-text)]"
         role="alert"
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.8} aria-hidden="true" />
@@ -578,12 +581,9 @@ export default function ChatPanel({
 
   async function handleEmptyAdd(e) {
     e.preventDefault();
-    let trimmed = emptyUrl.trim();
-    if (!trimmed || ingesting || !onIngestAndEmbed) return;
-    if (/^(www\.)?github\.com\//i.test(trimmed)) {
-      trimmed = `https://${trimmed.replace(/^www\./i, "")}`;
-    }
-    const ok = await onIngestAndEmbed(trimmed);
+    const normalized = normalizeRepoUrl(emptyUrl);
+    if (!normalized || ingesting || !onIngestAndEmbed) return;
+    const ok = await onIngestAndEmbed(normalized);
     if (ok) setEmptyUrl("");
   }
 
@@ -676,7 +676,9 @@ export default function ChatPanel({
       {/* Connection Retry Banner */}
       {connectionError && (
         <div
-          className="mx-auto mb-2 flex w-full max-w-[720px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-[13px] text-[var(--rf-danger-text)]"
+          key={connectionError}
+          data-state="error"
+          className="rf-error-shake mx-auto mb-2 flex w-full max-w-[720px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-[13px] text-[var(--rf-danger-text)]"
           role="alert"
         >
           <span className="flex items-center gap-2 rounded-[8px] bg-[var(--rf-danger-bg)] px-3 py-2">

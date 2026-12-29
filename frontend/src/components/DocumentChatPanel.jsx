@@ -154,6 +154,7 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
               key={`${keyPrefix}-c-${idx}-${eIdx}`}
               type="button"
               aria-pressed={isActive}
+              data-state={isActive ? "active" : "idle"}
               aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.filename} page ${citation.page_number}`}
               onClick={(e) => {
                 onPulse?.();
@@ -161,7 +162,7 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
               }}
               title={`${citation.filename}, page ${citation.page_number}`}
               className={cn(
-                "rf-pressable rf-pressable-chip rf-keycap relative mx-0.5 inline-flex h-[21px] min-w-[21px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:hidden",
+                "rf-pressable rf-pressable-chip rf-keycap relative mx-1.5 inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
                 isActive
                   ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
                   : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:text-[var(--rf-cite)]"
@@ -595,7 +596,8 @@ export default function DocumentChatPanel({
               ) : msg.isError ? (
                 <article
                   key={msg.id}
-                  className="rf-fade-enter flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] text-[var(--rf-danger-text)]"
+                  data-state="error"
+                  className="rf-error-shake flex items-start gap-2.5 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] px-4 py-3 text-[14px] text-[var(--rf-danger-text)]"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" />

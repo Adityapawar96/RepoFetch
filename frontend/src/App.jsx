@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Spinner } from "./components/ui/progress.jsx";
 import { useDelayedVisible } from "./lib/useDelayedVisible.js";
@@ -10,23 +10,33 @@ function prefersReducedMotion() {
   );
 }
 
-function runListTransition(updateFn) {
-  if (
-    typeof document === "undefined" ||
-    !document.startViewTransition ||
-    prefersReducedMotion()
-  ) {
-    updateFn();
-    return;
+let activeBadgeVt = null;
+let activeBadgeSourceEl = null;
+
+function clearBadgeTransitionNames() {
+  if (typeof document === "undefined") return;
+  document
+    .querySelectorAll("[data-rf-code-badge], [data-rf-doc-badge], [data-rf-source-idx]")
+    .forEach((el) => {
+      el.style.viewTransitionName = "";
+    });
+  if (activeBadgeSourceEl) {
+    activeBadgeSourceEl.style.viewTransitionName = "";
+    activeBadgeSourceEl = null;
   }
-  const vt = document.startViewTransition(() => {
-    flushSync(updateFn);
-  });
-  vt.finished.catch(() => {});
-  vt.ready.catch(() => {});
 }
 
 function runBadgeTransition(sourceEl, targetSelector, applyState) {
+  if (activeBadgeVt) {
+    try {
+      activeBadgeVt.skipTransition();
+    } catch {
+      // Transition may already be finishing.
+    }
+    activeBadgeVt = null;
+  }
+  clearBadgeTransitionNames();
+
   if (
     typeof document === "undefined" ||
     !document.startViewTransition ||
@@ -36,25 +46,30 @@ function runBadgeTransition(sourceEl, targetSelector, applyState) {
     applyState();
     return;
   }
-  document
-    .querySelectorAll("[data-rf-code-badge], [data-rf-doc-badge]")
-    .forEach((el) => {
-      el.style.viewTransitionName = "none";
-    });
+  activeBadgeSourceEl = sourceEl;
   sourceEl.style.viewTransitionName = "rf-active-cite-badge";
-  const vt = document.startViewTransition(() => {
-    sourceEl.style.viewTransitionName = "none";
-    flushSync(applyState);
-    const target = document.querySelector(targetSelector);
-    if (target) target.style.viewTransitionName = "rf-active-cite-badge";
-  });
+  let vt;
+  try {
+    vt = document.startViewTransition(() => {
+      if (sourceEl) sourceEl.style.viewTransitionName = "";
+      flushSync(applyState);
+      const target = document.querySelector(targetSelector);
+      if (target) target.style.viewTransitionName = "rf-active-cite-badge";
+    });
+  } catch {
+    clearBadgeTransitionNames();
+    applyState();
+    return;
+  }
+  activeBadgeVt = vt;
   vt.ready.catch(() => {});
   vt.finished
     .catch(() => {})
     .finally(() => {
-      sourceEl.style.viewTransitionName = "";
-      const target = document.querySelector(targetSelector);
-      if (target) target.style.viewTransitionName = "";
+      if (activeBadgeVt === vt) {
+        activeBadgeVt = null;
+        clearBadgeTransitionNames();
+      }
     });
 }
 import {
@@ -117,8 +132,19 @@ export default function App() {
   const [ingestStatus, setIngestStatus] = useState("");
   const [ingestError, setIngestError] = useState("");
   const [embedProgress, setEmbedProgress] = useState(null);
+  const [celebratedRepoId, setCelebratedRepoId] = useState(null);
   const pollTimerRef = useRef(null);
   const pollMetaRef = useRef(null);
+
+  function triggerFirstIndexCelebration(repoId) {
+    try {
+      if (localStorage.getItem("rf-first-index-celebrated") === "true") return;
+      localStorage.setItem("rf-first-index-celebrated", "true");
+    } catch {
+      // Storage blocked; still show the single pulse this session.
+    }
+    setCelebratedRepoId(repoId);
+  }
 
   const [askingByRepo, setAskingByRepo] = useState({});
   const chatScrollPositionsRef = useRef({});
@@ -233,6 +259,7 @@ export default function App() {
           setIngestStatus(
             st.index_message || "Repository is ready."
           );
+          triggerFirstIndexCelebration(repoId);
           await refreshProfileAndUsage();
         } else if (status === "daily_limit") {
           stopStatusPolling();
@@ -433,7 +460,7 @@ export default function App() {
   async function handleDeleteDoc(docId) {
     try {
       await deleteDocument(docId);
-      runListTransition(() => {
+      startTransition(() => {
         setDocuments((prev) => prev.filter((d) => d.doc_id !== docId));
       });
       setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
@@ -698,6 +725,7 @@ export default function App() {
         setIngestStatus(
           `Ready: ${ingestResult.name} — ${ingestResult.files_indexed ?? ingestResult.files_scanned} files (${langCount} languages).`
         );
+        triggerFirstIndexCelebration(ingestResult.repo_id);
         setEmbedProgress(null);
         setIngesting(false);
         setMobileSidebarOpen(false);
@@ -798,7 +826,7 @@ export default function App() {
     try {
       await deleteRepo(repoId);
       const updated = await listRepos();
-      runListTransition(() => {
+      startTransition(() => {
         setRepos(updated);
       });
       setMessagesByRepo((prev) => {
@@ -1023,6 +1051,8 @@ export default function App() {
     ingestError,
     onRetryLoad: apiUnavailable ? loadWorkspace : null,
     embedProgress,
+    celebratedRepoId,
+    onCelebrationEnd: () => setCelebratedRepoId(null),
     section,
     onSwitchSection: handleSwitchSection,
     collapsed: sidebarCollapsed,

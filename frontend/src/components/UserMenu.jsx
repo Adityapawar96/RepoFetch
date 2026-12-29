@@ -84,7 +84,8 @@ export default function UserMenu({
           )}
         </div>
 
-        <div className="space-y-2.5 text-[12px]">
+        <section className="space-y-2.5 text-[12px]" aria-label="Daily usage">
+          <h3 className="font-medium text-[var(--rf-text-muted)]">Daily usage</h3>
           <div>
             <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
               <span>Repos today</span>
@@ -103,9 +104,10 @@ export default function UserMenu({
             </div>
             <Progress value={Math.min(100, (qUsed / qLimit) * 100)} />
           </div>
-        </div>
+        </section>
 
-        <div className="space-y-1 border-t border-[var(--rf-hairline)] pt-2">
+        <section className="space-y-1 border-t border-[var(--rf-hairline)] pt-2" aria-label="Appearance">
+          <h3 className="px-2.5 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Appearance</h3>
           {onToggleTheme && (
             <button
               type="button"
@@ -123,7 +125,10 @@ export default function UserMenu({
               </span>
             </button>
           )}
+        </section>
 
+        <section className="space-y-1 border-t border-[var(--rf-hairline)] pt-2" aria-label="Account">
+          <h3 className="px-2.5 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Account</h3>
           <button
             type="button"
             role="menuitem"
@@ -136,7 +141,7 @@ export default function UserMenu({
             <LogOut className="h-4 w-4" strokeWidth={1.8} />
             <span>Sign out</span>
           </button>
-        </div>
+        </section>
       </MenuPopover>
 
       <button

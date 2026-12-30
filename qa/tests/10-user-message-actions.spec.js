@@ -237,4 +237,65 @@ test.describe("User message actions (ChatPanel & DocumentChatPanel)", () => {
     expect(small).toEqual([]);
     await ctx.close();
   });
+
+  test("Retry and Edit pass replace_after_id and erase previous answer on success only", async ({ page }) => {
+    const seen = [];
+    let shouldFail = true;
+    await installMockBackend(page, {
+      signedIn: true,
+      messages: {
+        101: [
+          { id: "10", role: "user", text: "Original Q", created_at: new Date().toISOString() },
+          { id: "11", role: "assistant", found: true, text: "OLD ANSWER TEXT", citations: [] },
+        ],
+        102: [],
+      },
+      handlers: {
+        ask: async (route, rid, body, st, cors) => {
+          seen.push(body);
+          if (shouldFail) {
+            shouldFail = false;
+            return route.fulfill({ status: 500, headers: cors, json: { detail: "Temporary error" } });
+          }
+          const uMsg = { id: "12", role: "user", text: body.question, created_at: new Date().toISOString() };
+          const aMsg = { id: "13", role: "assistant", found: true, text: "NEW ANSWER TEXT", citations: [] };
+          st.messages[rid] = [st.messages[rid][0], uMsg, aMsg];
+          return route.fulfill({
+            status: 200,
+            headers: cors,
+            json: {
+              ...aMsg,
+              user_message: uMsg,
+              assistant_message: aMsg,
+              replaced_message_id: "11",
+              questions_used_today: 5,
+              questions_limit: 30,
+            },
+          });
+        },
+      },
+    });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.locator('button[title="qa-org/demo-python-app"]').click();
+    await page.getByText("OLD ANSWER TEXT").waitFor();
+
+    // First Retry fails -> old answer must stay intact.
+    const firstGroup = page.locator(".rf-msg-group").first();
+    await firstGroup.hover();
+    await firstGroup.getByRole("button", { name: "Retry question" }).click();
+    await expect(page.getByText("Temporary error")).toBeVisible();
+    await expect(page.getByText("OLD ANSWER TEXT")).toBeVisible();
+    expect(seen[0].replace_after_id).toBe(10);
+
+    // Second attempt succeeds -> old answer is erased and new answer appears.
+    await firstGroup.hover();
+    await firstGroup.getByRole("button", { name: "Edit question" }).click();
+    const editor = firstGroup.getByRole("textbox", { name: "Edit question" });
+    await editor.fill("Edited Q");
+    await editor.press("Enter");
+
+    await expect(page.getByText("NEW ANSWER TEXT")).toBeVisible();
+    await expect(page.getByText("OLD ANSWER TEXT")).toHaveCount(0);
+    expect(seen[1].replace_after_id).toBe(10);
+  });
 });

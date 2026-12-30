@@ -99,7 +99,8 @@ export default function UserMessage({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await onAsk(msg.text);
+      const replaceAfterId = /^\d+$/.test(String(msg.id)) ? Number(msg.id) : null;
+      await onAsk(msg.text, replaceAfterId ? { replaceAfterId } : undefined);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -125,7 +126,8 @@ export default function UserMessage({
     setSubmitting(true);
     setEditing(false);
     try {
-      await onAsk(trimmed);
+      const replaceAfterId = /^\d+$/.test(String(msg.id)) ? Number(msg.id) : null;
+      await onAsk(trimmed, replaceAfterId ? { replaceAfterId } : undefined);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

@@ -475,17 +475,22 @@ export default function App() {
     }
   }
 
-  async function handleAskDocs(question) {
+  async function handleAskDocs(question, opts = {}) {
     if (docAsking) return;
     const tempUser = { id: `du-${Date.now()}`, role: "user", text: question };
     setDocMessages((prev) => [...prev, tempUser]);
     setDocAsking(true);
     try {
-      const res = await askDocuments(question, selectedDocIds);
+      const res = await askDocuments(question, selectedDocIds, 6, {
+        replaceAfterId: opts.replaceAfterId ?? null,
+      });
       setDocMessages((prev) => {
-        const replaced = res.user_message
-          ? prev.map((m) => (m.id === tempUser.id ? res.user_message : m))
+        const withoutOldReply = res.replaced_message_id
+          ? prev.filter((m) => String(m.id) !== String(res.replaced_message_id))
           : prev;
+        const replaced = res.user_message
+          ? withoutOldReply.map((m) => (m.id === tempUser.id ? res.user_message : m))
+          : withoutOldReply;
         return [...replaced, res.assistant_message];
       });
       if (res.questions_used_today != null) {
@@ -864,7 +869,7 @@ export default function App() {
     }
   }
 
-  async function handleAsk(question) {
+  async function handleAsk(question, opts = {}) {
     if (!selectedRepoId) return;
     const repoId = selectedRepoId;
     if (askingByRepo[repoId]) return;
@@ -877,7 +882,9 @@ export default function App() {
     setAskingByRepo((prev) => ({ ...prev, [repoId]: true }));
 
     try {
-      const data = await askRepo(repoId, question);
+      const data = await askRepo(repoId, question, 5, {
+        replaceAfterId: opts.replaceAfterId ?? null,
+      });
       const botMsg = data.assistant_message || {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -888,9 +895,12 @@ export default function App() {
       };
       setMessagesByRepo((prev) => {
         const existing = prev[repoId] || [];
-        const replaced = data.user_message
-          ? existing.map((m) => (m.id === tempUserMsg.id ? data.user_message : m))
+        const withoutOldReply = data.replaced_message_id
+          ? existing.filter((m) => String(m.id) !== String(data.replaced_message_id))
           : existing;
+        const replaced = data.user_message
+          ? withoutOldReply.map((m) => (m.id === tempUserMsg.id ? data.user_message : m))
+          : withoutOldReply;
         return {
           ...prev,
           [repoId]: [...replaced, botMsg],

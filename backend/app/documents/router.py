@@ -31,6 +31,7 @@ from app.documents.schema import (
     clear_document_chat_messages,
     create_document_if_under_limit,
     delete_document_and_citations,
+    delete_document_assistant_reply_after,
     get_document_page,
     get_user_document,
     list_document_chat_messages,
@@ -109,6 +110,22 @@ class DocumentAskRequest(BaseModel):
     doc_ids: list[int] | None = None
     top_k: int = Field(default=6, ge=1, le=12)
     mode: str = Field(default="hybrid_rerank", description="vector, hybrid, or hybrid_rerank")
+    replace_after_id: int | None = Field(default=None, ge=1)
+
+
+def _strip_doc_reply_after(history: list[dict], after_id: int | None) -> list[dict]:
+    if after_id is None or not history:
+        return history
+    target = str(after_id)
+    out = []
+    skip_next_assistant = False
+    for msg in history:
+        if skip_next_assistant and msg.get("role") == "assistant":
+            skip_next_assistant = False
+            continue
+        skip_next_assistant = str(msg.get("id")) == target
+        out.append(msg)
+    return out
 
 
 @router.get("")
@@ -264,7 +281,10 @@ def ask_documents(
             detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
         )
 
-    history = list_document_chat_messages(user.user_id, limit=12)
+    history = _strip_doc_reply_after(
+        list_document_chat_messages(user.user_id, limit=12),
+        payload.replace_after_id,
+    )
     user_msg = save_document_chat_message(user.user_id, role="user", text=cleaned, doc_ids=target_ids)
     used_now = used
     consumed_units = 1
@@ -297,11 +317,17 @@ def ask_documents(
             model=data["model"],
             citations=data.get("citations") or [],
         )
+        replaced_message_id = None
+        if payload.replace_after_id is not None:
+            replaced_message_id = delete_document_assistant_reply_after(
+                user.user_id, payload.replace_after_id
+            )
         return {
             **data,
             "doc_ids": target_ids,
             "user_message": user_msg,
             "assistant_message": bot_msg,
+            "replaced_message_id": replaced_message_id,
             "questions_used_today": used_now,
             "questions_limit": limit,
         }

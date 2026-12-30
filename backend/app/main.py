@@ -40,6 +40,7 @@ from app.schema import (
     consume_embed_quota,
     consume_question_quota,
     consume_repo_quota,
+    delete_assistant_reply_after,
     get_chunk_by_id,
     get_daily_usage,
     get_repo_by_id,
@@ -173,6 +174,22 @@ class AskRequest(BaseModel):
     question: str = Field(..., max_length=1000)
     top_k: int = Field(default=5, ge=1, le=15)
     mode: str = Field(default="hybrid_rerank", description="vector, hybrid, or hybrid_rerank")
+    replace_after_id: int | None = Field(default=None, ge=1)
+
+
+def _strip_reply_after(history: list[dict], after_id: int | None) -> list[dict]:
+    if after_id is None or not history:
+        return history
+    target = str(after_id)
+    out = []
+    skip_next_assistant = False
+    for msg in history:
+        if skip_next_assistant and msg.get("role") == "assistant":
+            skip_next_assistant = False
+            continue
+        skip_next_assistant = str(msg.get("id")) == target
+        out.append(msg)
+    return out
 
 
 def _require_user_repo(user: AuthUser, repo_id: int) -> dict:
@@ -614,7 +631,10 @@ def ask_repo(
             detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
         )
 
-    history = list_chat_messages(user.user_id, repo_id, limit=12)
+    history = _strip_reply_after(
+        list_chat_messages(user.user_id, repo_id, limit=12),
+        payload.replace_after_id,
+    )
     user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
     refunded = False
     try:
@@ -628,10 +648,16 @@ def ask_repo(
             model=data["model"],
             citations=data.get("citations") or [],
         )
+        replaced_message_id = None
+        if payload.replace_after_id is not None:
+            replaced_message_id = delete_assistant_reply_after(
+                user.user_id, repo_id, payload.replace_after_id
+            )
         return {
             **data,
             "user_message": user_msg,
             "assistant_message": bot_msg,
+            "replaced_message_id": replaced_message_id,
             "questions_used_today": used,
             "questions_limit": limit,
         }

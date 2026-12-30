@@ -765,3 +765,26 @@ def clear_document_chat_messages(user_id: str) -> int:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM document_chat_messages WHERE user_id = %s;", (user_id,))
             return cur.rowcount
+
+
+def delete_document_assistant_reply_after(user_id: str, after_message_id: int) -> str | None:
+    """Delete only the immediate next assistant reply after a user's document question (RLS-enforced)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM document_chat_messages
+                WHERE id = (
+                    SELECT id FROM document_chat_messages
+                    WHERE user_id = %s AND id > %s
+                    ORDER BY id ASC
+                    LIMIT 1
+                )
+                  AND role = 'assistant'
+                  AND user_id = %s
+                RETURNING id;
+                """,
+                (user_id, after_message_id, user_id),
+            )
+            row = cur.fetchone()
+    return str(row[0]) if row else None

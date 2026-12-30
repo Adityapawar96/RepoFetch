@@ -900,6 +900,29 @@ def clear_chat_messages(user_id: str, repo_id: int) -> int:
             return cur.rowcount
 
 
+def delete_assistant_reply_after(user_id: str, repo_id: int, after_message_id: int) -> str | None:
+    """Delete only the immediate next assistant reply after a user's question (RLS-enforced)."""
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM chat_messages
+                WHERE id = (
+                    SELECT id FROM chat_messages
+                    WHERE user_id = %s AND repo_id = %s AND id > %s
+                    ORDER BY id ASC
+                    LIMIT 1
+                )
+                  AND role = 'assistant'
+                  AND user_id = %s AND repo_id = %s
+                RETURNING id;
+                """,
+                (user_id, repo_id, after_message_id, user_id, repo_id),
+            )
+            row = cur.fetchone()
+    return str(row[0]) if row else None
+
+
 def list_repos() -> list[dict]:
     """Return all ingested repositories ordered by most recent first."""
     with get_connection() as conn:

@@ -105,10 +105,14 @@ export function clearMessages(repoId) {
   });
 }
 
-export function askRepo(repoId, question, topK = 5) {
+export function askRepo(repoId, question, topK = 5, { replaceAfterId = null } = {}) {
+  const payload = { question, top_k: topK };
+  if (replaceAfterId != null) {
+    payload.replace_after_id = replaceAfterId;
+  }
   return request(`/repos/${repoId}/ask`, {
     method: "POST",
-    body: JSON.stringify({ question, top_k: topK }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -199,13 +203,17 @@ export function clearDocumentMessages() {
   });
 }
 
-export function askDocuments(question, docIds = null, topK = 6) {
+export function askDocuments(question, docIds = null, topK = 6, { replaceAfterId = null } = {}) {
+  const payload = {
+    question,
+    doc_ids: docIds && docIds.length > 0 ? docIds : null,
+    top_k: topK,
+  };
+  if (replaceAfterId != null) {
+    payload.replace_after_id = replaceAfterId;
+  }
   return request("/documents/ask", {
     method: "POST",
-    body: JSON.stringify({
-      question,
-      doc_ids: docIds && docIds.length > 0 ? docIds : null,
-      top_k: topK,
-    }),
+    body: JSON.stringify(payload),
   });
 }

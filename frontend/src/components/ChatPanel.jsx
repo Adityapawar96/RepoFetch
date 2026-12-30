@@ -28,34 +28,72 @@ import { useBackToClose } from "@/lib/useBackToClose";
 import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
+const ENTRY_FILE_RE = /^(main|app|server|index|cli|wsgi|asgi)\.(py|js|jsx|ts|tsx|go|rs|java|kt|cpp|c)$|^MainActivity\.(kt|java)$/i;
+const CONFIG_FILE_RE = /^(package\.json|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(\.kts)?|Cargo\.toml|go\.mod|Dockerfile|docker-compose\.ya?ml|Makefile|CMakeLists\.txt)$/i;
+const README_FILE_RE = /^readme(\.[a-z0-9]+)?$/i;
+
 function getSampleQuestions(repo) {
+  const sampleFiles = Array.isArray(repo?.sample_files) ? repo.sample_files : [];
+  const derived = [];
+  const used = new Set();
+
+  const pushUnique = (q) => {
+    const low = q.toLowerCase();
+    if (!used.has(low) && derived.length < 3) {
+      used.add(low);
+      derived.push(q);
+    }
+  };
+
+  if (sampleFiles.length > 0) {
+    const entry = sampleFiles.find((fp) => ENTRY_FILE_RE.test(getBaseFilename(fp)));
+    if (entry) {
+      pushUnique(`How does ${getBaseFilename(entry)} start up and wire the core flow?`);
+    }
+    const config = sampleFiles.find((fp) => CONFIG_FILE_RE.test(getBaseFilename(fp)));
+    if (config) {
+      pushUnique(`What dependencies and scripts are defined in ${getBaseFilename(config)}?`);
+    }
+    const readme = sampleFiles.find((fp) => README_FILE_RE.test(getBaseFilename(fp)));
+    if (readme) {
+      pushUnique(`What is the main purpose and setup in ${getBaseFilename(readme)}?`);
+    }
+    for (const fp of sampleFiles) {
+      if (derived.length >= 3) break;
+      const base = getBaseFilename(fp);
+      if (README_FILE_RE.test(base) || CONFIG_FILE_RE.test(base) || ENTRY_FILE_RE.test(base)) continue;
+      if (base.startsWith(".")) continue;
+      pushUnique(`What does ${base} handle?`);
+    }
+  }
+
   const langs = Object.keys(repo?.languages || {});
-  if (langs.includes("python")) {
-    return [
-      "What are the main entry points and modules?",
-      "How is configuration or environment setup handled?",
-      "What are the core classes and how do they interact?",
-    ];
-  }
-  if (langs.includes("java") || langs.includes("kotlin")) {
-    return [
-      "What is the main entry point class and structure?",
-      "How are dependencies and builds configured?",
-      "How are errors or exceptions handled?",
-    ];
-  }
-  if (langs.includes("cpp") || langs.includes("c")) {
-    return [
-      "Where is the main entry point and build config?",
-      "What are the primary classes or structs?",
-      "How is core logic split across source and headers?",
-    ];
-  }
-  return [
-    "How is this repository structured?",
-    "How are configuration and dependencies handled?",
-    "How is routing or core logic implemented?",
-  ];
+  const fallbacks = langs.includes("python")
+    ? [
+        "What are the main entry points and modules?",
+        "How is configuration or environment setup handled?",
+        "What are the core classes and how do they interact?",
+      ]
+    : langs.includes("java") || langs.includes("kotlin")
+    ? [
+        "What is the main entry point class and structure?",
+        "How are dependencies and builds configured?",
+        "How are errors or exceptions handled?",
+      ]
+    : langs.includes("cpp") || langs.includes("c")
+    ? [
+        "Where is the main entry point and build config?",
+        "What are the primary classes or structs?",
+        "How is core logic split across source and headers?",
+      ]
+    : [
+        "How is this repository structured?",
+        "How are configuration and dependencies handled?",
+        "How is routing or core logic implemented?",
+      ];
+
+  for (const f of fallbacks) pushUnique(f);
+  return derived.slice(0, 3);
 }
 
 function getBaseFilename(filePath) {
@@ -340,7 +378,15 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
   );
 }
 
-function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }) {
+function AssistantMessage({
+  msg,
+  activeChunkId,
+  activeFilePath,
+  onOpenCitation,
+  followUps = [],
+  followUpsDisabled = false,
+  onAskFollowUp = null,
+}) {
   const [copied, setCopied] = useState(false);
   const [pulseCount, setPulseCount] = useState(0);
 
@@ -472,6 +518,25 @@ function AssistantMessage({ msg, activeChunkId, activeFilePath, onOpenCitation }
           </button>
         )}
       </div>
+
+      {followUps.length > 0 && onAskFollowUp && (
+        <div
+          className="flex flex-wrap gap-2 pt-1"
+          aria-label="Suggested follow-up questions"
+        >
+          {followUps.slice(0, 3).map((q) => (
+            <button
+              key={q}
+              type="button"
+              disabled={followUpsDisabled}
+              onClick={() => onAskFollowUp(q)}
+              className="rf-pressable min-h-11 cursor-pointer rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] px-3 py-1.5 text-left text-[13px] text-[var(--rf-text)] hover:border-[var(--rf-primary-border)] hover:bg-[var(--rf-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-8"
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
@@ -812,25 +877,38 @@ export default function ChatPanel({
           </div>
         ) : (
           <div className="mx-auto flex max-w-[66ch] flex-col gap-7 pb-4">
-            {messages.map((msg) =>
-              msg.role === "user" ? (
-                <UserMessage
-                  key={msg.id}
-                  msg={msg}
-                  onAsk={onAsk}
-                  disabled={userActionDisabled}
-                  disabledReason={userActionReason}
-                />
-              ) : (
-                <AssistantMessage
-                  key={msg.id}
-                  msg={msg}
-                  activeChunkId={activeChunkId}
-                  activeFilePath={activeFilePath}
-                  onOpenCitation={onOpenCitation}
-                />
-              )
-            )}
+            {(() => {
+              const lastAssistant = [...messages]
+                .reverse()
+                .find((m) => m.role === "assistant" && !m.isError);
+              const lastAssistantId = lastAssistant?.id ?? null;
+              return messages.map((msg) =>
+                msg.role === "user" ? (
+                  <UserMessage
+                    key={msg.id}
+                    msg={msg}
+                    onAsk={onAsk}
+                    disabled={userActionDisabled}
+                    disabledReason={userActionReason}
+                  />
+                ) : (
+                  <AssistantMessage
+                    key={msg.id}
+                    msg={msg}
+                    activeChunkId={activeChunkId}
+                    activeFilePath={activeFilePath}
+                    onOpenCitation={onOpenCitation}
+                    followUps={
+                      msg.id === lastAssistantId && msg.found !== false && Array.isArray(msg.follow_ups)
+                        ? msg.follow_ups
+                        : []
+                    }
+                    followUpsDisabled={userActionDisabled}
+                    onAskFollowUp={onAsk}
+                  />
+                )
+              );
+            })()}
 
             {asking && (
               <div

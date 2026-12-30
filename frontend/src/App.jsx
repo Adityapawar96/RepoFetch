@@ -963,6 +963,7 @@ export default function App() {
         found: data.found,
         model: data.model,
         citations: data.citations || [],
+        follow_ups: data.follow_ups || [],
       };
       setMessagesByRepo((prev) => {
         const existing = prev[repoId] || [];

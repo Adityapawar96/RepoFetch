@@ -130,8 +130,11 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     model TEXT,
     citations_json TEXT,
     is_error BOOLEAN NOT NULL DEFAULT FALSE,
+    follow_ups_json TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS follow_ups_json TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_user_repo
     ON chat_messages(user_id, repo_id, id);
@@ -528,6 +531,7 @@ def get_repo_by_id(repo_id: int) -> dict | None:
 
 def _row_to_repo(row: tuple) -> dict:
     heartbeat = row[16] if len(row) > 16 else None
+    sample_files = row[17] if len(row) > 17 and row[17] else []
     return {
         "repo_id": row[0],
         "url": row[1],
@@ -546,6 +550,7 @@ def _row_to_repo(row: tuple) -> dict:
         "embed_total": row[14] or row[6] or 0,
         "ingested_at": row[15].isoformat(),
         "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
+        "sample_files": list(sample_files),
     }
 
 
@@ -690,9 +695,20 @@ def list_user_repos(user_id: str) -> list[dict]:
                 SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
                        r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
                        r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at,
-                       r.heartbeat_at
+                       r.heartbeat_at,
+                       COALESCE(sf.sample_files, ARRAY[]::TEXT[]) AS sample_files
                 FROM user_repos ur
                 JOIN repos r ON r.id = ur.repo_id
+                LEFT JOIN LATERAL (
+                    SELECT ARRAY(
+                        SELECT c.file_path
+                        FROM code_chunks c
+                        WHERE c.repo_id = r.id
+                        GROUP BY c.file_path
+                        ORDER BY array_length(string_to_array(c.file_path, '/'), 1) ASC, c.file_path ASC
+                        LIMIT 40
+                    ) AS sample_files
+                ) sf ON TRUE
                 WHERE ur.user_id = %s
                 ORDER BY ur.added_at DESC, r.id DESC;
                 """,
@@ -824,9 +840,9 @@ def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, role, text, found, model, citations_json, is_error, created_at
+                SELECT id, role, text, found, model, citations_json, is_error, created_at, follow_ups_json
                 FROM (
-                    SELECT id, role, text, found, model, citations_json, is_error, created_at
+                    SELECT id, role, text, found, model, citations_json, is_error, created_at, follow_ups_json
                     FROM chat_messages
                     WHERE user_id = %s AND repo_id = %s
                     ORDER BY id DESC
@@ -847,6 +863,7 @@ def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[
             "citations": _safe_json_loads(row[5], []),
             "isError": bool(row[6]),
             "created_at": row[7].isoformat(),
+            "follow_ups": _safe_json_loads(row[8], []) if len(row) > 8 else [],
         }
         for row in rows
     ]
@@ -862,19 +879,22 @@ def save_chat_message(
     model: str | None = None,
     citations: list[dict] | None = None,
     is_error: bool = False,
+    follow_ups: list[str] | None = None,
 ) -> dict:
     """Persist one chat message for (user_id, repo_id) (RLS-enforced)."""
     citations_json = json.dumps(citations or [])
+    clean_follow_ups = list(follow_ups or [])
+    follow_ups_json = json.dumps(clean_follow_ups)
     with get_user_connection(user_id) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO chat_messages
-                    (user_id, repo_id, role, text, found, model, citations_json, is_error)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    (user_id, repo_id, role, text, found, model, citations_json, is_error, follow_ups_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id, created_at;
                 """,
-                (user_id, repo_id, role, text, found, model, citations_json, is_error),
+                (user_id, repo_id, role, text, found, model, citations_json, is_error, follow_ups_json),
             )
             msg_id, created_at = cur.fetchone()
     return {
@@ -885,6 +905,7 @@ def save_chat_message(
         "model": model,
         "citations": citations or [],
         "isError": is_error,
+        "follow_ups": clean_follow_ups,
         "created_at": created_at.isoformat(),
     }
 

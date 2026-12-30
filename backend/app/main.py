@@ -647,6 +647,7 @@ def ask_repo(
             found=data["found"],
             model=data["model"],
             citations=data.get("citations") or [],
+            follow_ups=data.get("follow_ups") or [],
         )
         replaced_message_id = None
         if payload.replace_after_id is not None:

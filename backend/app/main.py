@@ -2,6 +2,7 @@
 
 from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 import logging
 import threading
 import time
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.auth import AuthUser, get_current_user
 from app.config import (
     get_allowed_origins,
+    get_commit_check_cache_minutes,
     get_max_embeds_per_day,
     get_max_questions_per_day,
     get_max_repos_per_day,
@@ -31,7 +33,7 @@ from app.embeddings import (
     start_repo_embed_job,
     stop_repo_embed_job,
 )
-from app.ingestion.git_loader import parse_github_url
+from app.ingestion.git_loader import fetch_latest_default_branch_commit, parse_github_url
 from app.ingestion.pipeline import ingest_repository
 from app.rag import answer_question
 from app.reranker import rerank_chunks
@@ -56,6 +58,7 @@ from app.schema import (
     refund_question_quota,
     save_chat_message,
     unlink_user_repo,
+    update_repo_latest_commit,
     user_has_repo,
 )
 from app.search import hybrid_search, vector_search
@@ -147,6 +150,7 @@ class _SlidingWindowRateLimiter:
 
 _STOP_LIMITER = _SlidingWindowRateLimiter(max_requests=6, window_seconds=60.0)
 _REINDEX_LIMITER = _SlidingWindowRateLimiter(max_requests=3, window_seconds=60.0)
+_UPDATES_LIMITER = _SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
 _ACTIVE_INDEX_STATUSES = {"embedding", "cooling_down", "cloning", "parsing"}
 _logger = logging.getLogger(__name__)
 
@@ -414,6 +418,80 @@ def repo_status(
     if meta["cooldown_seconds"] > 0 and st["index_status"] == "embedding":
         st["index_status"] = "cooling_down"
     return st
+
+
+def _commits_differ(indexed_sha: str | None, latest_sha: str | None) -> bool:
+    a = (indexed_sha or "").strip().lower()
+    b = (latest_sha or "").strip().lower()
+    if not a or not b:
+        return False
+    return not (a.startswith(b) or b.startswith(a))
+
+
+@api_router.get("/repos/{repo_id}/updates")
+def check_repo_updates(
+    repo_id: int,
+    refresh: bool = Query(default=False),
+    user: Annotated[AuthUser, Depends(get_current_user)] = ...,
+) -> dict:
+    """Check whether newer commits exist on the default branch (cached, never auto-reindexes)."""
+    repo = _require_user_repo(user, repo_id)
+    indexed_sha = (repo.get("commit_sha") or "").strip().lower() or None
+    cached_sha = (repo.get("latest_commit_sha") or "").strip().lower() or None
+    cached_at_raw = repo.get("latest_commit_checked_at")
+    ttl_seconds = get_commit_check_cache_minutes() * 60
+
+    cache_fresh = False
+    if cached_sha and cached_at_raw and not refresh:
+        try:
+            checked_dt = datetime.fromisoformat(cached_at_raw.replace("Z", "+00:00"))
+            if checked_dt.tzinfo is None:
+                checked_dt = checked_dt.replace(tzinfo=timezone.utc)
+            age_seconds = (datetime.now(timezone.utc) - checked_dt).total_seconds()
+            cache_fresh = 0 <= age_seconds < ttl_seconds
+        except ValueError:
+            cache_fresh = False
+
+    if cache_fresh:
+        return {
+            "repo_id": repo_id,
+            "indexed_commit_sha": indexed_sha,
+            "latest_commit_sha": cached_sha,
+            "has_updates": _commits_differ(indexed_sha, cached_sha),
+            "checked_at": cached_at_raw,
+            "cached": True,
+            "error": None,
+        }
+
+    if not _UPDATES_LIMITER.allow(user.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many update checks. Please wait a minute before trying again.",
+        )
+
+    try:
+        latest_sha = fetch_latest_default_branch_commit(repo["owner"], repo["name"])
+        checked_at = update_repo_latest_commit(repo_id, latest_sha)
+        return {
+            "repo_id": repo_id,
+            "indexed_commit_sha": indexed_sha,
+            "latest_commit_sha": latest_sha,
+            "has_updates": _commits_differ(indexed_sha, latest_sha),
+            "checked_at": checked_at,
+            "cached": False,
+            "error": None,
+        }
+    except Exception as exc:
+        _logger.warning("GitHub commit check failed for repo %s (%s).", repo_id, type(exc).__name__)
+        return {
+            "repo_id": repo_id,
+            "indexed_commit_sha": indexed_sha,
+            "latest_commit_sha": cached_sha,
+            "has_updates": _commits_differ(indexed_sha, cached_sha),
+            "checked_at": cached_at_raw,
+            "cached": bool(cached_sha),
+            "error": "Could not check GitHub for new commits right now.",
+        }
 
 
 @api_router.get("/repos/{repo_id}/chunks")

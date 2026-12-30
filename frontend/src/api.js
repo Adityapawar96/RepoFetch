@@ -95,6 +95,11 @@ export function getRepoStatus(repoId) {
   return request(`/repos/${repoId}/status`);
 }
 
+export function checkRepoUpdates(repoId, { refresh = false } = {}) {
+  const qs = refresh ? "?refresh=true" : "";
+  return request(`/repos/${repoId}/updates${qs}`);
+}
+
 export function listMessages(repoId) {
   return request(`/repos/${repoId}/messages`);
 }

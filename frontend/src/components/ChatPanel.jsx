@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
 import UserMessage from "@/components/UserMessage";
@@ -558,6 +559,8 @@ export default function ChatPanel({
   stoppedNotice = "",
   onClearChat,
   onIngestAndEmbed,
+  onReindexRepo = null,
+  repoUpdate = null,
   ingesting = false,
   asking,
   usage = null,
@@ -576,6 +579,8 @@ export default function ChatPanel({
   const [emptyUrl, setEmptyUrl] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmReindex, setConfirmReindex] = useState(false);
+  const [dismissedUpdateKeys, setDismissedUpdateKeys] = useState({});
 
   useBackToClose(menuOpen, () => setMenuOpen(false));
   const menuRef = useRef(null);
@@ -600,6 +605,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     setConfirmClear(false);
+    setConfirmReindex(false);
     setMenuOpen(false);
   }, [selectedRepo?.repo_id]);
 
@@ -792,6 +798,56 @@ export default function ChatPanel({
           )}
         </div>
       </header>
+
+      {/* New commits notice (never re-indexes automatically) */}
+      {selectedRepo &&
+        repoUpdate?.has_updates &&
+        selectedRepo.index_status === "ready" &&
+        !dismissedUpdateKeys[`${selectedRepo.repo_id}:${repoUpdate.latest_commit_sha}`] && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-4 py-2 text-[13px] text-[var(--rf-text)]"
+          >
+            <span className="min-w-0">
+              New commits available on GitHub
+              {repoUpdate.indexed_commit_sha && repoUpdate.latest_commit_sha ? (
+                <span className="ml-1.5 font-mono text-[12px] text-[var(--rf-text-muted)]">
+                  ({repoUpdate.indexed_commit_sha.slice(0, 7)} → {repoUpdate.latest_commit_sha.slice(0, 7)})
+                </span>
+              ) : null}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onReindexRepo && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={ingesting}
+                  onClick={() => setConfirmReindex(true)}
+                  className="min-h-11 lg:min-h-7"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  <span>Re-index</span>
+                </Button>
+              )}
+              <button
+                type="button"
+                aria-label="Dismiss new commits notice"
+                title="Dismiss"
+                onClick={() =>
+                  setDismissedUpdateKeys((prev) => ({
+                    ...prev,
+                    [`${selectedRepo.repo_id}:${repoUpdate.latest_commit_sha}`]: true,
+                  }))
+                }
+                className="rf-pressable inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-7 lg:w-7"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.8} />
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Connection Retry Banner */}
       {connectionError && (
@@ -1018,6 +1074,16 @@ export default function ChatPanel({
         cancelLabel="Cancel"
         destructive
         onConfirm={() => onClearChat?.()}
+      />
+
+      <ConfirmDialog
+        open={confirmReindex}
+        onOpenChange={setConfirmReindex}
+        title={selectedRepo ? `Re-index ${selectedRepo.name}?` : "Re-index repository?"}
+        description="This fetches the latest commit from GitHub, keeps unchanged embeddings, and counts toward your daily repo limit."
+        confirmLabel="Re-index"
+        cancelLabel="Cancel"
+        onConfirm={() => selectedRepo && onReindexRepo?.(selectedRepo.repo_id)}
       />
     </main>
   );

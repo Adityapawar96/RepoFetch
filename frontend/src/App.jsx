@@ -75,6 +75,7 @@ function runBadgeTransition(sourceEl, targetSelector, applyState) {
 import {
   askDocuments,
   askRepo,
+  checkRepoUpdates,
   clearDocumentMessages,
   clearMessages,
   deleteDocument,
@@ -133,6 +134,8 @@ export default function App() {
   const [ingestError, setIngestError] = useState("");
   const [embedProgress, setEmbedProgress] = useState(null);
   const [celebratedRepoId, setCelebratedRepoId] = useState(null);
+  const [repoUpdatesById, setRepoUpdatesById] = useState({});
+  const checkedUpdatesRef = useRef({});
   const pollTimerRef = useRef(null);
   const pollMetaRef = useRef(null);
 
@@ -665,6 +668,8 @@ export default function App() {
       setRepos([]);
       setSelectedRepoId(null);
       setMessagesByRepo({});
+      setRepoUpdatesById({});
+      checkedUpdatesRef.current = {};
       setUsage(null);
       setApiUnavailable(false);
       return;
@@ -675,6 +680,28 @@ export default function App() {
       stopStatusPolling();
     };
   }, [user?.id, loadWorkspace]);
+
+  // Check for newer commits on the selected repo (cached server-side; never auto-reindexes).
+  useEffect(() => {
+    if (!user?.id || !selectedRepo || selectedRepo.index_status !== "ready") return;
+    const repoId = selectedRepo.repo_id;
+    const key = `${repoId}:${selectedRepo.commit_sha || ""}`;
+    if (checkedUpdatesRef.current[key]) return;
+    checkedUpdatesRef.current[key] = true;
+    let cancelled = false;
+    checkRepoUpdates(repoId)
+      .then((info) => {
+        if (!cancelled && info) {
+          setRepoUpdatesById((prev) => ({ ...prev, [repoId]: info }));
+        }
+      })
+      .catch(() => {
+        // Silent best-effort check; never interrupts chat.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, selectedRepo?.repo_id, selectedRepo?.commit_sha, selectedRepo?.index_status]);
 
   // Load persisted per-user chat history when selecting a repo.
   useEffect(() => {
@@ -824,6 +851,14 @@ export default function App() {
         setSelectedRepoId(repoId);
         setActiveChunk(null);
         setActiveCitationNumber(null);
+        setRepoUpdatesById((prev) => {
+          const next = { ...prev };
+          delete next[repoId];
+          return next;
+        });
+        Object.keys(checkedUpdatesRef.current).forEach((k) => {
+          if (k.startsWith(`${repoId}:`)) delete checkedUpdatesRef.current[k];
+        });
         setEmbedProgress(null);
         setIngesting(false);
         setReindexingRepoId(null);
@@ -1195,6 +1230,8 @@ export default function App() {
       stoppedNotice={selectedRepoId ? stoppedNoticeByRepo[selectedRepoId] || "" : ""}
       onClearChat={handleClearChat}
       onIngestAndEmbed={handleIngestAndEmbed}
+      onReindexRepo={handleReindexRepo}
+      repoUpdate={selectedRepoId ? repoUpdatesById[selectedRepoId] || null : null}
       ingesting={ingesting}
       asking={Boolean(selectedRepoId && askingByRepo[selectedRepoId])}
       usage={usage}

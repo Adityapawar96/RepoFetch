@@ -30,6 +30,40 @@ GITHUB_URL_RE = re.compile(
 
 MAX_REPO_BYTES = max(1, int(os.getenv("MAX_REPO_SIZE_MB", "200"))) * 1024 * 1024
 MAX_REPO_FILES = max(1, int(os.getenv("MAX_REPO_FILES", "5000")))
+_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+
+
+def fetch_latest_default_branch_commit(owner: str, name: str, *, timeout: float = 5.0) -> str:
+    """Fetch the latest commit SHA on a public GitHub repo's default branch via strict HTTPS API."""
+    clean_owner = (owner or "").strip()
+    clean_name = (name or "").strip()
+    if (
+        not _SLUG_RE.match(clean_owner)
+        or not _SLUG_RE.match(clean_name)
+        or clean_owner in {".", ".."}
+        or clean_name in {".", ".."}
+        or ".." in clean_owner
+        or ".." in clean_name
+    ):
+        raise ValueError("Invalid repository owner or name.")
+
+    api_url = f"https://api.github.com/repos/{clean_owner}/{clean_name}/commits/HEAD"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "RepoFetch/1.0",
+    }
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(api_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 - strict https://api.github.com URL
+        payload = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
+    sha = str(payload.get("sha", "")).strip() if isinstance(payload, dict) else ""
+    if not _COMMIT_SHA_RE.match(sha):
+        raise RuntimeError("GitHub API returned an invalid commit SHA.")
+    return sha.lower()
 
 _REPO_LOCKS_GUARD = threading.Lock()
 _REPO_LOCKS: dict[str, threading.Lock] = {}

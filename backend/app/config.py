@@ -180,6 +180,11 @@ def get_stale_job_minutes() -> int:
     return _get_int_env("STALE_JOB_MINUTES", 15, minimum=1)
 
 
+def get_commit_check_cache_minutes() -> int:
+    """Minutes to cache GitHub default-branch HEAD commit checks per repo (default 60)."""
+    return _get_int_env("COMMIT_CHECK_CACHE_MINUTES", 60, minimum=1)
+
+
 def is_production() -> bool:
     """Return True when running in production (`ENV=prod` or `ENV=production`)."""
     return os.getenv("ENV", "").strip().lower() in {"prod", "production"}

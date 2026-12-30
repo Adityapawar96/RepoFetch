@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS repos (
     heartbeat_at TIMESTAMPTZ,
     embed_done INTEGER NOT NULL DEFAULT 0,
     embed_total INTEGER NOT NULL DEFAULT 0,
+    latest_commit_sha TEXT,
+    latest_commit_checked_at TIMESTAMPTZ,
     ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -54,6 +56,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS index_started_by TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_done INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_total INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS latest_commit_sha TEXT;
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS latest_commit_checked_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS code_chunks (
     id BIGSERIAL PRIMARY KEY,
@@ -340,9 +344,9 @@ def save_repo_chunks(
                 INSERT INTO repos (
                     url, owner, name, commit_sha, file_count, chunk_count,
                     languages_json, skipped_count, skipped_summary_json, skipped_files_json,
-                    index_status, ingested_at
+                    index_status, latest_commit_sha, latest_commit_checked_at, ingested_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'parsing', NOW())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'parsing', NULLIF(%s, ''), CASE WHEN %s <> '' THEN NOW() ELSE NULL END, NOW())
                 ON CONFLICT (url) DO UPDATE SET
                     owner = EXCLUDED.owner,
                     name = EXCLUDED.name,
@@ -354,6 +358,8 @@ def save_repo_chunks(
                     skipped_summary_json = EXCLUDED.skipped_summary_json,
                     skipped_files_json = EXCLUDED.skipped_files_json,
                     index_status = 'parsing',
+                    latest_commit_sha = EXCLUDED.latest_commit_sha,
+                    latest_commit_checked_at = EXCLUDED.latest_commit_checked_at,
                     ingested_at = NOW()
                 RETURNING id;
                 """,
@@ -368,6 +374,8 @@ def save_repo_chunks(
                     skipped_count,
                     skip_sum_json,
                     skip_files_json,
+                    commit_sha or "",
+                    commit_sha or "",
                 ),
             )
             repo_id = cur.fetchone()[0]
@@ -517,7 +525,8 @@ def get_repo_by_id(repo_id: int) -> dict | None:
                 SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
                        languages_json, skipped_count, skipped_summary_json, skipped_files_json,
                        index_status, index_message, embed_done, embed_total, ingested_at,
-                       heartbeat_at
+                       heartbeat_at, ARRAY[]::TEXT[] AS sample_files,
+                       latest_commit_sha, latest_commit_checked_at
                 FROM repos
                 WHERE id = %s;
                 """,
@@ -529,9 +538,30 @@ def get_repo_by_id(repo_id: int) -> dict | None:
     return _row_to_repo(row)
 
 
+def update_repo_latest_commit(repo_id: int, latest_sha: str) -> str:
+    """Persist the latest checked default-branch commit SHA and return its ISO timestamp."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE repos
+                SET latest_commit_sha = %s,
+                    latest_commit_checked_at = NOW()
+                WHERE id = %s
+                RETURNING latest_commit_checked_at;
+                """,
+                (latest_sha.lower(), repo_id),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    return row[0].isoformat() if row and row[0] is not None else ""
+
+
 def _row_to_repo(row: tuple) -> dict:
     heartbeat = row[16] if len(row) > 16 else None
     sample_files = row[17] if len(row) > 17 and row[17] else []
+    latest_sha = row[18] if len(row) > 18 else None
+    latest_checked_at = row[19] if len(row) > 19 else None
     return {
         "repo_id": row[0],
         "url": row[1],
@@ -551,6 +581,10 @@ def _row_to_repo(row: tuple) -> dict:
         "ingested_at": row[15].isoformat(),
         "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
         "sample_files": list(sample_files),
+        "latest_commit_sha": latest_sha or None,
+        "latest_commit_checked_at": (
+            latest_checked_at.isoformat() if latest_checked_at is not None else None
+        ),
     }
 
 
@@ -563,7 +597,8 @@ def get_repo_by_url(url: str) -> dict | None:
                 SELECT id, url, owner, name, commit_sha, file_count, chunk_count,
                        languages_json, skipped_count, skipped_summary_json, skipped_files_json,
                        index_status, index_message, embed_done, embed_total, ingested_at,
-                       heartbeat_at
+                       heartbeat_at, ARRAY[]::TEXT[] AS sample_files,
+                       latest_commit_sha, latest_commit_checked_at
                 FROM repos
                 WHERE url = %s;
                 """,
@@ -696,7 +731,9 @@ def list_user_repos(user_id: str) -> list[dict]:
                        r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
                        r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at,
                        r.heartbeat_at,
-                       COALESCE(sf.sample_files, ARRAY[]::TEXT[]) AS sample_files
+                       COALESCE(sf.sample_files, ARRAY[]::TEXT[]) AS sample_files,
+                       r.latest_commit_sha,
+                       r.latest_commit_checked_at
                 FROM user_repos ur
                 JOIN repos r ON r.id = ur.repo_id
                 LEFT JOIN LATERAL (

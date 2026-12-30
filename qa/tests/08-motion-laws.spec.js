@@ -348,6 +348,7 @@ test.describe("Animation principles & UX laws", () => {
     // 1. Auth screen error shake runs once under normal motion.
     await installMockBackend(page, { signedIn: false });
     await page.goto("/", { waitUntil: "networkidle" });
+    await page.locator("header").getByRole("button", { name: "Sign in" }).click();
     await page.getByLabel("Email").fill("qa@example.com");
     await page.getByLabel("Password").fill("wrong-pass");
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
@@ -459,8 +460,12 @@ test.describe("Animation principles & UX laws", () => {
     // Verify reduced motion suppresses movement while retaining state feedback.
     const reducedPage = await context.newPage();
     await reducedPage.emulateMedia({ reducedMotion: "reduce" });
+    await reducedPage.addInitScript(() => {
+      try { localStorage.removeItem("repofetch-has-session"); } catch {}
+    });
     await installMockBackend(reducedPage, { signedIn: false });
     await reducedPage.goto("/", { waitUntil: "networkidle" });
+    await reducedPage.locator("header").getByRole("button", { name: "Sign in" }).click();
     await reducedPage.getByLabel("Email").fill("qa@example.com");
     await reducedPage.getByLabel("Password").fill("wrong-pass");
     await reducedPage.getByRole("button", { name: "Sign in", exact: true }).last().click();

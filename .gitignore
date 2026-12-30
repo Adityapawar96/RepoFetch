@@ -31,6 +31,11 @@ tmp_repos/
 # Generated document test fixtures
 backend/tests/doc_fixtures/
 
+# Landing page reference captures (never commit videos/screenshots/telemetry)
+qa/landing/videos/
+qa/landing/screenshots/
+qa/landing/reference-telemetry.json
+
 # OS / IDE
 .DS_Store
 Thumbs.db

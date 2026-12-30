@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { AlertCircle, Moon, Sun } from "lucide-react";
+import { AlertCircle, ArrowLeft, Moon, Sun } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,8 +29,14 @@ function GoogleIcon() {
   );
 }
 
-export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTheme }) {
-  const [mode, setMode] = useState("signin");
+export default function AuthScreen({
+  onAuthenticated,
+  isDark = false,
+  onToggleTheme,
+  initialMode = "signin",
+  onBack = null,
+}) {
+  const [mode, setMode] = useState(initialMode === "signup" ? "signup" : "signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -130,10 +136,20 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
       <div className="w-full max-w-[400px] overflow-hidden rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
-        <div className="flex items-center border-b border-[var(--rf-hairline)] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--rf-hairline)] px-6 py-4">
           <span className="text-[16px] font-semibold tracking-tight text-[var(--rf-text)]">
             RepoFetch
           </span>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="rf-pressable inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-[var(--rf-radius-btn)] px-2 text-[13px] font-medium text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:min-h-8"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
+              <span>Back</span>
+            </button>
+          )}
         </div>
 
         <div className="space-y-4 p-6">
@@ -142,7 +158,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               {mode === "signin" ? "Sign in to your workspace" : "Create your account"}
             </h1>
             <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--rf-text-muted)]">
-              Your repositories and documents stay private to your account.
+              Your repositories and documents are isolated between RepoFetch accounts.
             </p>
           </div>
 

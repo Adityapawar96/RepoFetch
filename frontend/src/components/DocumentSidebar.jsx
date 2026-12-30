@@ -326,8 +326,8 @@ export default function DocumentSidebar({
           </div>
         )}
 
-        <p className="px-0.5 text-[12px] text-[var(--rf-text-muted)]">
-          Don&apos;t upload sensitive documents.
+        <p className="px-0.5 text-[12px] leading-snug text-[var(--rf-text-muted)]">
+          Isolated between users, processed by Google&apos;s Gemini API. On the free tier, Google may use or review content — don&apos;t upload sensitive or personal files.
         </p>
         <div
           className="flex items-center justify-between gap-2 px-0.5 text-[12px] text-[var(--rf-text-muted)]"

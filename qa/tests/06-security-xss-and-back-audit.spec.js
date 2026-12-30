@@ -217,7 +217,7 @@ test.describe("Security, XSS, Mobile Back Button & WCAG 2.2 AA Audit", () => {
         });
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto("/");
-        await expect(page.locator("main")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Add a public GitHub repo" })).toBeVisible();
 
         // Check overflow on initial Add Repo view
         const overflow1 = await page.evaluate(

@@ -1024,3 +1024,165 @@ html.theme-switch {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Landing page (scoped; inspired by reference layout rhythm & easing)
+   ========================================================================== */
+.rf-landing-shell {
+  --rf-lp-ease: cubic-bezier(0.21, 0.47, 0.32, 0.98);
+  --rf-lp-bg: var(--rf-surface);
+  --rf-lp-surface: #ffffff;
+  --rf-lp-surface-soft: #f6f8f7;
+  --rf-lp-border: #e0e6e3;
+  --rf-lp-ink: #111815;
+  --rf-lp-muted: #525d57;
+  --rf-lp-eyebrow: #525d57;
+  --rf-lp-accent: #047857;
+  --rf-lp-accent-hover: #065f46;
+  --rf-lp-accent-ink: #047857;
+  --rf-lp-accent-soft: #eaf7f3;
+  --rf-lp-on-accent: #ffffff;
+  --rf-lp-nav-bg: rgba(255, 255, 255, 0.88);
+  --rf-lp-dark-bg: #111114;
+  --rf-lp-dark-card: #1b1b20;
+  --rf-lp-dark-border: #2b2b32;
+  --rf-lp-dark-ink: #f4f4f5;
+  --rf-lp-dark-muted: #b4b4bd;
+  --rf-lp-dark-accent: #34d399;
+  --rf-lp-card-amber: #fef6ea;
+  --rf-lp-card-amber-ink: #92400e;
+  --rf-lp-card-mint: #eaf7f3;
+  --rf-lp-card-mint-ink: #065f46;
+  --rf-lp-card-slate: #f1f5f4;
+  --rf-lp-card-slate-ink: #334155;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: clip;
+  background-color: var(--rf-lp-bg);
+  color: var(--rf-lp-ink);
+  font-family: var(--font-sans);
+}
+
+html.dark .rf-landing-shell {
+  --rf-lp-bg: #0f1412;
+  --rf-lp-surface: #151c19;
+  --rf-lp-surface-soft: #1a231f;
+  --rf-lp-border: #29352f;
+  --rf-lp-ink: #e8eeeb;
+  --rf-lp-muted: #9eb0a7;
+  --rf-lp-eyebrow: #9eb0a7;
+  --rf-lp-accent: #34d399;
+  --rf-lp-accent-hover: #4edba8;
+  --rf-lp-accent-ink: #34d399;
+  --rf-lp-accent-soft: #13251e;
+  --rf-lp-on-accent: #0a0e0c;
+  --rf-lp-nav-bg: rgba(15, 20, 18, 0.88);
+  --rf-lp-dark-bg: #090c0b;
+  --rf-lp-dark-card: #121815;
+  --rf-lp-dark-border: #24302a;
+  --rf-lp-dark-ink: #f4f4f5;
+  --rf-lp-dark-muted: #a6b4ad;
+  --rf-lp-dark-accent: #34d399;
+  --rf-lp-card-amber: #1f1911;
+  --rf-lp-card-amber-ink: #f5d9a0;
+  --rf-lp-card-mint: #11201a;
+  --rf-lp-card-mint-ink: #6ee7b7;
+  --rf-lp-card-slate: #161d1b;
+  --rf-lp-card-slate-ink: #cbd5e1;
+}
+
+.rf-lp-nav {
+  background-color: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out, backdrop-filter 180ms ease-out;
+}
+
+.rf-lp-nav[data-scrolled="true"] {
+  background-color: var(--rf-lp-nav-bg);
+  border-bottom-color: var(--rf-lp-border);
+  backdrop-filter: blur(8px);
+}
+
+/* Reveal safety: visible by default unless JS explicitly enables pre-reveal state. */
+[data-reveal] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition: opacity 500ms var(--rf-lp-ease), transform 500ms var(--rf-lp-ease), filter 500ms var(--rf-lp-ease);
+  transition-delay: var(--rf-reveal-delay, 0ms);
+}
+
+[data-reveal-ready="true"] [data-reveal="hidden"] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+[data-reveal-ready="true"] [data-reveal="hidden"][data-reveal-blur="true"] {
+  filter: blur(4px);
+}
+
+[data-reveal-ready="true"] [data-reveal="hidden"][data-reveal-kind="pill"] {
+  transform: translateY(8px);
+  transition-duration: 300ms;
+  transition-timing-function: ease-out;
+}
+
+@keyframes rf-lp-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.rf-lp-caret {
+  animation: rf-lp-caret 1.1s steps(1, end) infinite;
+}
+
+.rf-lp-caret[data-paused="true"] {
+  animation: none;
+  opacity: 1;
+}
+
+.rf-lp-panel-fade {
+  animation: rf-lp-fade-in 240ms var(--rf-lp-ease) both;
+}
+
+@keyframes rf-lp-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.rf-lp-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms ease-in-out, opacity 220ms ease-in-out;
+}
+
+.rf-lp-accordion-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.rf-lp-accordion-inner {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-landing-shell [data-reveal],
+  [data-reveal-ready="true"] [data-reveal="hidden"],
+  [data-reveal-ready="true"] [data-reveal="hidden"][data-reveal-blur="true"],
+  [data-reveal-ready="true"] [data-reveal="hidden"][data-reveal-kind="pill"] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .rf-lp-caret,
+  .rf-lp-panel-fade,
+  .rf-lp-accordion-panel,
+  .rf-lp-nav,
+  .rf-lp-tab-indicator {
+    animation: none !important;
+    transition: none !important;
+  }
+}

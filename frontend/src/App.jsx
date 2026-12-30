@@ -147,6 +147,12 @@ export default function App() {
   }
 
   const [askingByRepo, setAskingByRepo] = useState({});
+  const [stoppedNoticeByRepo, setStoppedNoticeByRepo] = useState({});
+  const [restoredQuestionByRepo, setRestoredQuestionByRepo] = useState({});
+  const askControllersRef = useRef({});
+  const docAskControllerRef = useRef(null);
+  const [docStoppedNotice, setDocStoppedNotice] = useState("");
+  const [docRestoredQuestion, setDocRestoredQuestion] = useState(null);
   const chatScrollPositionsRef = useRef({});
   const chunkReqRef = useRef(0);
   const docPageReqRef = useRef(0);
@@ -327,6 +333,12 @@ export default function App() {
 
   const handleSignOut = useCallback(async () => {
     stopStatusPolling();
+    Object.values(askControllersRef.current).forEach((entry) => {
+      try { entry.controller.abort(); } catch {}
+    });
+    askControllersRef.current = {};
+    try { docAskControllerRef.current?.controller.abort(); } catch {}
+    docAskControllerRef.current = null;
     clearCachedToken();
     try {
       await authClient.signOut();
@@ -475,15 +487,34 @@ export default function App() {
     }
   }
 
+  function handleStopAskDocs() {
+    const active = docAskControllerRef.current;
+    if (!active) return;
+    docAskControllerRef.current = null;
+    try { active.controller.abort(); } catch {}
+    setDocMessages((prev) => prev.filter((m) => m.id !== active.tempId));
+    setDocAsking(false);
+    setDocRestoredQuestion({ text: active.question, seq: Date.now() });
+    setDocStoppedNotice(
+      "Stopped here — the server may still finish and count this question toward your daily limit."
+    );
+  }
+
   async function handleAskDocs(question, opts = {}) {
     if (docAsking) return;
-    const tempUser = { id: `du-${Date.now()}`, role: "user", text: question };
+    const tempId = `du-${Date.now()}`;
+    const tempUser = { id: tempId, role: "user", text: question };
+    const controller = new AbortController();
+    docAskControllerRef.current = { controller, tempId, question };
+    setDocStoppedNotice("");
     setDocMessages((prev) => [...prev, tempUser]);
     setDocAsking(true);
     try {
       const res = await askDocuments(question, selectedDocIds, 6, {
         replaceAfterId: opts.replaceAfterId ?? null,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       setDocMessages((prev) => {
         const withoutOldReply = res.replaced_message_id
           ? prev.filter((m) => String(m.id) !== String(res.replaced_message_id))
@@ -502,12 +533,16 @@ export default function App() {
         }));
       }
     } catch (err) {
+      if (err?.name === "AbortError" || controller.signal.aborted) return;
       setDocMessages((prev) => [
         ...prev,
         { id: `de-${Date.now()}`, role: "assistant", text: err.message, isError: true, citations: [] },
       ]);
     } finally {
-      setDocAsking(false);
+      if (docAskControllerRef.current?.controller === controller) {
+        docAskControllerRef.current = null;
+        setDocAsking(false);
+      }
     }
   }
 
@@ -869,12 +904,46 @@ export default function App() {
     }
   }
 
+  function handleStopAsk(repoId) {
+    if (!repoId) return;
+    const active = askControllersRef.current[repoId];
+    if (!active) return;
+    delete askControllersRef.current[repoId];
+    try { active.controller.abort(); } catch {}
+    setMessagesByRepo((prev) => ({
+      ...prev,
+      [repoId]: (prev[repoId] || []).filter((m) => m.id !== active.tempId),
+    }));
+    setAskingByRepo((prev) => {
+      const next = { ...prev };
+      delete next[repoId];
+      return next;
+    });
+    setRestoredQuestionByRepo((prev) => ({
+      ...prev,
+      [repoId]: { text: active.question, seq: Date.now() },
+    }));
+    setStoppedNoticeByRepo((prev) => ({
+      ...prev,
+      [repoId]: "Stopped here — the server may still finish and count this question toward your daily limit.",
+    }));
+  }
+
   async function handleAsk(question, opts = {}) {
     if (!selectedRepoId) return;
     const repoId = selectedRepoId;
     if (askingByRepo[repoId]) return;
-    const tempUserMsg = { id: `u-${Date.now()}`, role: "user", text: question };
+    const tempId = `u-${Date.now()}`;
+    const tempUserMsg = { id: tempId, role: "user", text: question };
+    const controller = new AbortController();
+    askControllersRef.current[repoId] = { controller, tempId, question };
 
+    setStoppedNoticeByRepo((prev) => {
+      if (!prev[repoId]) return prev;
+      const next = { ...prev };
+      delete next[repoId];
+      return next;
+    });
     setMessagesByRepo((prev) => ({
       ...prev,
       [repoId]: [...(prev[repoId] || []), tempUserMsg],
@@ -884,7 +953,9 @@ export default function App() {
     try {
       const data = await askRepo(repoId, question, 5, {
         replaceAfterId: opts.replaceAfterId ?? null,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       const botMsg = data.assistant_message || {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -915,6 +986,7 @@ export default function App() {
         }));
       }
     } catch (err) {
+      if (err?.name === "AbortError" || controller.signal.aborted) return;
       const errMsg = {
         id: `e-${Date.now()}`,
         role: "assistant",
@@ -927,11 +999,14 @@ export default function App() {
         [repoId]: [...(prev[repoId] || []), errMsg],
       }));
     } finally {
-      setAskingByRepo((prev) => {
-        const next = { ...prev };
-        delete next[repoId];
-        return next;
-      });
+      if (askControllersRef.current[repoId]?.controller === controller) {
+        delete askControllersRef.current[repoId];
+        setAskingByRepo((prev) => {
+          const next = { ...prev };
+          delete next[repoId];
+          return next;
+        });
+      }
     }
   }
 
@@ -1114,6 +1189,9 @@ export default function App() {
       messages={messages}
       messagesLoading={messagesLoading}
       onAsk={handleAsk}
+      onStopAsking={() => handleStopAsk(selectedRepoId)}
+      restoredQuestion={selectedRepoId ? restoredQuestionByRepo[selectedRepoId] || null : null}
+      stoppedNotice={selectedRepoId ? stoppedNoticeByRepo[selectedRepoId] || "" : ""}
       onClearChat={handleClearChat}
       onIngestAndEmbed={handleIngestAndEmbed}
       ingesting={ingesting}
@@ -1189,6 +1267,9 @@ export default function App() {
       activeDocPage={activeDocPage}
       activeCitationNumber={activeDocCitationNum}
       onAsk={handleAskDocs}
+      onStopAsking={handleStopAskDocs}
+      restoredQuestion={docRestoredQuestion}
+      stoppedNotice={docStoppedNotice}
       onClearChat={handleClearDocChat}
       onOpenCitation={(c, num, el) => handleOpenDocPage(c, c.page_number, num, el)}
       onOpenSidebar={() => setMobileSidebarOpen(true)}

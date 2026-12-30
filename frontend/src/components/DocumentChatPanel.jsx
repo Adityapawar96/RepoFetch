@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   PanelRight,
   Plus,
+  Square,
   Trash2,
 } from "lucide-react";
 import UserMessage from "@/components/UserMessage";
@@ -382,6 +383,9 @@ export default function DocumentChatPanel({
   usage = null,
   activeDocPage = null,
   onAsk,
+  onStopAsking = null,
+  restoredQuestion = null,
+  stoppedNotice = "",
   onClearChat,
   onOpenCitation,
   onOpenSidebar,
@@ -422,6 +426,12 @@ export default function DocumentChatPanel({
     : asking
     ? "Wait for the current answer"
     : "";
+
+  useEffect(() => {
+    if (restoredQuestion?.seq && restoredQuestion.text) {
+      setQuestion((prev) => (prev.trim() ? prev : restoredQuestion.text));
+    }
+  }, [restoredQuestion?.seq, restoredQuestion?.text]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -664,6 +674,15 @@ export default function DocumentChatPanel({
         }}
         className="rf-pb-safe shrink-0 px-4 pt-2"
       >
+        {stoppedNotice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="mx-auto mb-2 max-w-[66ch] rounded-[var(--rf-radius-row)] border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] px-3 py-1.5 text-[12px] text-[var(--rf-warning-text)]"
+          >
+            {stoppedNotice}
+          </p>
+        )}
         <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
           {onUploadFiles && (
             <>
@@ -716,15 +735,27 @@ export default function DocumentChatPanel({
               {question.length}/1000
             </span>
           )}
-          <button
-            type="submit"
-            disabled={activeScopeCount === 0 || asking || !question.trim()}
-            aria-label="Send question"
-            title="Send"
-            className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
-          >
-            <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
-          </button>
+          {asking && onStopAsking ? (
+            <button
+              type="button"
+              onClick={onStopAsking}
+              aria-label="Stop generating"
+              title="Stop generating"
+              className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface-hover)] text-[var(--rf-text)] hover:border-[var(--rf-danger)] hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-8 lg:w-8"
+            >
+              <Square className="h-3 w-3 fill-current" strokeWidth={2} />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={activeScopeCount === 0 || asking || !question.trim()}
+              aria-label="Send question"
+              title="Send"
+              className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
+            </button>
+          )}
         </div>
       </form>
 

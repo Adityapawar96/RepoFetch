@@ -762,24 +762,41 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                           role="region"
                           tabIndex={0}
                           aria-label="Example code snippet"
-                          className="overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-2.5 font-mono text-[12px] leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                          className="overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
                         >
-                          {activeStep.codeLines.map((line) => (
-                            <div
-                              key={line.n}
-                              className={cn(
-                                "flex gap-3 rounded-[4px] px-2 py-0.5 whitespace-pre",
-                                showHighlight && line.hi
-                                  ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
-                                  : "text-[var(--rf-lp-muted)]"
-                              )}
-                            >
-                              <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
-                                {line.n}
-                              </span>
-                              <span>{line.text}</span>
-                            </div>
-                          ))}
+                          <div className="w-max min-w-full p-2.5">
+                            {activeStep.codeLines.map((line, i) => {
+                              const isHi = showHighlight && Boolean(line.hi);
+                              const prevHi = showHighlight && Boolean(activeStep.codeLines[i - 1]?.hi);
+                              const nextHi = showHighlight && Boolean(activeStep.codeLines[i + 1]?.hi);
+                              const radiusClass = isHi
+                                ? !prevHi && !nextHi
+                                  ? "rounded-[4px]"
+                                  : !prevHi
+                                    ? "rounded-t-[4px]"
+                                    : !nextHi
+                                      ? "rounded-b-[4px]"
+                                      : "rounded-none"
+                                : "";
+                              return (
+                                <div
+                                  key={line.n}
+                                  className={cn(
+                                    "flex gap-3 px-2 py-0.5 whitespace-pre",
+                                    radiusClass,
+                                    isHi
+                                      ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
+                                      : "text-[var(--rf-lp-muted)]"
+                                  )}
+                                >
+                                  <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                                    {line.n}
+                                  </span>
+                                  <span>{line.text}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1048,7 +1065,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   onClick={() => setActiveEvidenceIdx(0)}
                   aria-pressed={activeEvidenceIdx === 0}
                   className={cn(
-                    "rf-pressable mx-0.5 inline-flex min-h-11 min-w-7 cursor-pointer items-center justify-center rounded-[5px] px-1.5 font-mono text-[12px] font-medium lg:min-h-6",
+                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[5px] px-1.5 align-middle font-mono text-[12px] leading-none font-medium after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
                     activeEvidenceIdx === 0
                       ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
                       : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
@@ -1062,7 +1079,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   onClick={() => setActiveEvidenceIdx(1)}
                   aria-pressed={activeEvidenceIdx === 1}
                   className={cn(
-                    "rf-pressable mx-0.5 inline-flex min-h-11 min-w-7 cursor-pointer items-center justify-center rounded-[5px] px-1.5 font-mono text-[12px] font-medium lg:min-h-6",
+                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[5px] px-1.5 align-middle font-mono text-[12px] leading-none font-medium after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
                     activeEvidenceIdx === 1
                       ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
                       : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
@@ -1077,22 +1094,29 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 role="region"
                 tabIndex={0}
                 aria-label="Cited code snippet"
-                className="mt-4 overflow-x-auto rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-3 font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                className="mt-4 overflow-x-auto rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
               >
-                <div className="mb-2 border-b border-[var(--rf-lp-border)] pb-1.5 text-[12px] text-[var(--rf-lp-muted)]">
-                  {activeEvidence.symbol}
-                </div>
-                {activeEvidence.lines.map((l) => (
-                  <div
-                    key={`${activeEvidence.num}-${l.n}`}
-                    className="flex gap-3 rounded-[4px] bg-[color-mix(in_srgb,var(--rf-lp-accent)_11%,transparent)] px-2 py-0.5 whitespace-pre text-[var(--rf-lp-ink)]"
-                  >
-                    <span className="w-7 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
-                      {l.n}
-                    </span>
-                    <span>{l.text}</span>
+                <div className="w-max min-w-full p-3">
+                  <div className="mb-2 border-b border-[var(--rf-lp-border)] pb-1.5 text-[12px] text-[var(--rf-lp-muted)]">
+                    {activeEvidence.symbol}
                   </div>
-                ))}
+                  <div
+                    data-rf-evidence-highlight="true"
+                    className="rounded-[6px] bg-[color-mix(in_srgb,var(--rf-lp-accent)_11%,transparent)] py-1"
+                  >
+                    {activeEvidence.lines.map((l) => (
+                      <div
+                        key={`${activeEvidence.num}-${l.n}`}
+                        className="flex gap-3 px-2 py-0.5 whitespace-pre text-[var(--rf-lp-ink)]"
+                      >
+                        <span className="w-7 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                          {l.n}
+                        </span>
+                        <span>{l.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

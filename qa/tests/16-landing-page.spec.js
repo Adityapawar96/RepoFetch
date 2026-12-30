@@ -203,4 +203,44 @@ test.describe("Landing page & auth routing", () => {
       expect(serious, `Axe violations in ${theme}: ${JSON.stringify(serious.map((v) => v.id))}`).toEqual([]);
     }
   });
+
+  test("Mobile evidence card keeps citation chips compact and highlights full scrollable line width", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installMockBackend(page, { signedIn: false });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const section = page.locator("section").filter({ hasText: "Every citation links back to retrieved lines" });
+    await section.scrollIntoViewIfNeeded();
+    const chip1 = section.getByRole("button", { name: "1" });
+    const chip2 = section.getByRole("button", { name: "2" });
+    const b1 = await chip1.boundingBox();
+    const b2 = await chip2.boundingBox();
+    expect(b1.height).toBeLessThanOrEqual(26);
+    expect(b2.height).toBeLessThanOrEqual(26);
+
+    const snippet = section.getByRole("region", { name: "Cited code snippet" });
+    await snippet.screenshot({ path: "landing/screenshots/mobile-evidence-card-left.png" });
+    const card = chip1.locator("xpath=ancestor::div[@data-reveal][1]");
+    await card.screenshot({ path: "landing/screenshots/mobile-evidence-fixed.png" });
+
+    const metrics = await snippet.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+      const hi = el.querySelector('[data-rf-evidence-highlight="true"]');
+      const lines = Array.from(hi.children);
+      return {
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        hiWidth: hi.getBoundingClientRect().width,
+        hiRight: hi.getBoundingClientRect().right,
+        elRight: el.getBoundingClientRect().right,
+        lineRadii: lines.map((l) => getComputedStyle(l).borderRadius),
+      };
+    });
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+    // Highlight covers full scrollable inner width (minus 24px container padding + 2px border slack).
+    expect(metrics.hiWidth).toBeGreaterThanOrEqual(metrics.scrollWidth - 26);
+    expect(metrics.hiRight).toBeGreaterThanOrEqual(metrics.elRight - 14);
+    expect(metrics.lineRadii.every((r) => r === "0px")).toBe(true);
+    await snippet.screenshot({ path: "landing/screenshots/mobile-evidence-scrolled.png" });
+  });
 });

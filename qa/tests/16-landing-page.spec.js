@@ -10,6 +10,9 @@ test.describe("Landing page & auth routing", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Ask your code. Check the source." })).toBeVisible();
     await expect(page.getByText(/Example/).first()).toBeVisible();
 
+    // No Pause/Play button per user feedback.
+    await expect(page.getByRole("button", { name: /Pause example animation|Resume example animation/i })).toHaveCount(0);
+
     // Verify truthful copy guardrails (no banned claims).
     const bodyText = await page.locator("body").innerText();
     expect(bodyText).not.toMatch(/\bSee the proof\b/i);
@@ -37,7 +40,41 @@ test.describe("Landing page & auth routing", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Ask your code. Check the source." })).toHaveCount(0);
   });
 
-  test("360px header fits logo, theme toggle, Sign in, and Get started with zero overflow", async ({ page }) => {
+  test("demo steps match Paste/Index/Ask/Verify content with zero height fluctuation", async ({ page }) => {
+    await installMockBackend(page, { signedIn: false });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const stepsTablist = page.getByRole("tablist", { name: "Workflow steps" });
+    const card = page.locator("[data-rf-demo-card='true']");
+    const heights = [];
+
+    for (const { label, expectText } of [
+      { label: "Paste", expectText: "Paste a public GitHub URL" },
+      { label: "Index", expectText: "Parse structure, keep top-level code" },
+      { label: "Ask", expectText: "Ask in plain language" },
+      { label: "Verify", expectText: "Open the cited lines yourself" },
+    ]) {
+      await stepsTablist.getByRole("tab", { name: label }).click();
+      await expect(card.getByText(expectText)).toBeVisible();
+      const h = (await card.boundingBox()).height;
+      heights.push(h);
+      await page.waitForTimeout(350);
+      heights.push((await card.boundingBox()).height);
+    }
+
+    const spread = Math.max(...heights) - Math.min(...heights);
+    expect(spread).toBeLessThanOrEqual(1);
+
+    // Distinct visual content per step (Paste shows URL preview, Index shows progress bar, Verify shows code snippet).
+    await stepsTablist.getByRole("tab", { name: "Paste" }).click();
+    await expect(card.getByText("Index repo")).toBeVisible({ timeout: 5000 });
+    await stepsTablist.getByRole("tab", { name: "Index" }).click();
+    await expect(card.getByText("78%")).toBeVisible({ timeout: 5000 });
+    await stepsTablist.getByRole("tab", { name: "Verify" }).click();
+    await expect(card.getByRole("region", { name: "Example code snippet" })).toBeVisible({ timeout: 5000 });
+  });
+
+  test("360px header fits cleanly and mobile Use Cases tab indicator tracks wrapped rows without overlap", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await installMockBackend(page, { signedIn: false });
     await page.goto("/", { waitUntil: "networkidle" });
@@ -75,30 +112,45 @@ test.describe("Landing page & auth routing", () => {
     expect(metrics.scrollW).toBeLessThanOrEqual(metrics.innerW + 1);
     expect(metrics.headerOverflow).toBe(false);
     expect(metrics.overlaps).toEqual([]);
-    expect(metrics.count).toBe(4); // Logo, theme toggle, Sign in, Get started
+    expect(metrics.count).toBe(4);
+
+    // Check wrapped Use Cases tab indicator aligns precisely on every tab at 360px.
+    const tablist = page.getByRole("tablist", { name: "RepoFetch use cases" });
+    await tablist.scrollIntoViewIfNeeded();
+    for (const label of ["Students", "Developers", "Interview preparation"]) {
+      const tab = tablist.getByRole("tab", { name: label });
+      await tab.click();
+      await page.waitForTimeout(260);
+      const tabBox = await tab.boundingBox();
+      const indBox = await page.locator("[data-rf-tab-indicator='true']").boundingBox();
+      expect(Math.abs(indBox.x - tabBox.x)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(indBox.y - tabBox.y)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(indBox.width - tabBox.width)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(indBox.height - tabBox.height)).toBeLessThanOrEqual(1.5);
+    }
   });
 
-  test("Pause stops typing & caret blink; reduced motion renders static finished demo", async ({ page, context }) => {
+  test("nav links smooth-scroll to sections and reduced motion renders static finished demo", async ({ page, context }) => {
     await installMockBackend(page, { signedIn: false });
     await page.goto("/", { waitUntil: "networkidle" });
 
-    const pauseBtn = page.getByRole("button", { name: /Pause example animation/i });
-    await pauseBtn.click();
-    await expect(page.getByRole("button", { name: /Resume example animation/i })).toBeVisible();
-    const caretAnim = await page.locator(".rf-lp-caret").evaluate((el) => ({
+    // Clicking FAQ scrolls smoothly down instead of remaining at top.
+    await page.locator("header nav").getByRole("link", { name: "FAQ" }).click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1500);
+    await expect(page).toHaveURL(/#faq$/);
+
+    // Reduced motion renders static Verify state with all sections visible and caret paused.
+    const rmPage = await context.newPage();
+    await rmPage.emulateMedia({ reducedMotion: "reduce" });
+    await installMockBackend(rmPage, { signedIn: false });
+    await rmPage.goto("/", { waitUntil: "networkidle" });
+    await expect(rmPage.getByRole("region", { name: "Example code snippet" })).toBeVisible();
+    const caretAnim = await rmPage.locator(".rf-lp-caret").evaluate((el) => ({
       paused: el.dataset.paused,
       animationName: getComputedStyle(el).animationName,
     }));
     expect(caretAnim.paused).toBe("true");
     expect(caretAnim.animationName).toBe("none");
-
-    // Reduced motion starts static and finished with all sections visible.
-    const rmPage = await context.newPage();
-    await rmPage.emulateMedia({ reducedMotion: "reduce" });
-    await installMockBackend(rmPage, { signedIn: false });
-    await rmPage.goto("/", { waitUntil: "networkidle" });
-    await expect(rmPage.getByRole("button", { name: /Animation disabled for reduced motion/i })).toBeVisible();
-    await expect(rmPage.getByText(/save_repo_chunks matches each chunk/i)).toBeVisible();
     const hiddenCount = await rmPage.evaluate(() =>
       Array.from(document.querySelectorAll("[data-reveal]")).filter((el) => Number(getComputedStyle(el).opacity) < 1).length
     );
@@ -110,7 +162,6 @@ test.describe("Landing page & auth routing", () => {
     await installMockBackend(page, { signedIn: false });
     await page.goto("/", { waitUntil: "networkidle" });
 
-    // Arrow key support on use cases tablist.
     const tablist = page.getByRole("tablist", { name: "RepoFetch use cases" });
     const studentsTab = tablist.getByRole("tab", { name: "Students" });
     await studentsTab.scrollIntoViewIfNeeded();
@@ -123,19 +174,16 @@ test.describe("Landing page & auth routing", () => {
     await page.keyboard.press("Home");
     await expect(studentsTab).toHaveAttribute("aria-selected", "true");
 
-    // Evidence card switches citation target.
     const evBtn2 = page.locator("section").filter({ hasText: "Every citation links back to retrieved lines" }).getByRole("button", { name: "2" });
     await evBtn2.scrollIntoViewIfNeeded();
     await evBtn2.click();
     await expect(page.getByText("chat_messages_owner").first()).toBeVisible();
 
-    // FAQ privacy disclosure.
     const faqPrivacy = page.getByRole("button", { name: /How are uploaded documents handled/i });
     await faqPrivacy.scrollIntoViewIfNeeded();
     await faqPrivacy.click();
     await expect(page.locator("#faq").getByText(/free \(unpaid\) tier/i)).toBeVisible();
 
-    // Reveal all blocks before axe check so contrast scans every section in both themes.
     for (const theme of ["light", "dark"]) {
       if (theme === "dark") {
         await page.evaluate(() => window.scrollTo(0, 0));

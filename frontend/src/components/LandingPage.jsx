@@ -9,8 +9,6 @@ import {
   Languages,
   Lock,
   Moon,
-  Pause,
-  Play,
   Plus,
   Quote,
   SearchCheck,
@@ -59,33 +57,24 @@ const DEMO_STEPS = [
     label: "Paste",
     title: "Paste a public GitHub URL",
     body: "RepoFetch shallow-clones the default branch safely without running repo code, disabling symlinks and submodules.",
-    question: "Where is bearer token verification handled?",
-    answer: "Tokens are validated in verify_bearer_token, which fetches the JWKS key and checks issuer and audience claims.",
-    file: "backend/app/auth.py",
-    lines: "L28-L42",
-    citeActive: false,
-    codeLines: [
-      { n: 28, text: "def verify_bearer_token(token: str) -> AuthUser:" },
-      { n: 29, text: "    key = _get_signing_key(token)", hi: true },
-      { n: 30, text: "    claims = jwt.decode(token, key, algorithms=['EdDSA'])", hi: true },
-      { n: 31, text: "    return AuthUser(user_id=claims['sub'])" },
-    ],
+    typedText: "https://github.com/Adityapawar96/RepoFetch",
+    badgeMeta: "github.com · public repo",
+    repoName: "Adityapawar96/RepoFetch",
+    checks: ["Shallow clone (--depth 1)", "Symlinks & submodules off", "No code executed"],
   },
   {
     id: "index",
     label: "Index",
     title: "Parse structure, keep top-level code",
     body: "14 Tree-sitter parsers plus a line-window fallback index functions, classes, routes, configs, and notebook cells.",
-    question: "Which routes enforce the daily question limit?",
-    answer: "The ask and search endpoints check consume_question_quota before calling Gemini, and refund on server errors.",
-    file: "backend/app/main.py",
-    lines: "L626-L640",
-    citeActive: false,
-    codeLines: [
-      { n: 626, text: "limit = get_max_questions_per_day()" },
-      { n: 627, text: "allowed, used = consume_question_quota(user.user_id, limit)", hi: true },
-      { n: 628, text: "if not allowed:", hi: true },
-      { n: 629, text: "    raise HTTPException(status_code=429, detail='Limit reached')" },
+    typedText: "Parsing 42 files with Tree-sitter…",
+    badgeMeta: "AST + line-window fallback",
+    progressPct: 78,
+    parsedItems: [
+      { file: "backend/app/auth.py", symbol: "verify_bearer_token", tag: "python" },
+      { file: "backend/app/main.py", symbol: "ask_repo", tag: "python" },
+      { file: "backend/app/schema.py", symbol: "save_repo_chunks", tag: "python" },
+      { file: "README.md", symbol: "Architecture", tag: "markdown" },
     ],
   },
   {
@@ -93,31 +82,25 @@ const DEMO_STEPS = [
     label: "Ask",
     title: "Ask in plain language",
     body: "Hybrid vector + keyword search and reranking find relevant snippets. Unsupported questions get an honest \"I don't know\".",
-    question: "Does this repo include Stripe billing webhooks?",
-    answer: "I don't know based on the provided code.",
-    file: "No matching source",
-    lines: "Refused",
-    citeActive: false,
-    codeLines: [
-      { n: 1, text: "// Retrieved snippets did not pass relevance threshold." },
-      { n: 2, text: "// Returned refusal instead of guessing." },
-    ],
+    typedText: "Where is bearer token verification handled?",
+    badgeMeta: "Hybrid search + rerank",
+    answer:
+      "Tokens are validated in verify_bearer_token, which fetches the JWKS signing key and checks issuer and audience claims.",
+    followupHint: "Try asking: \"Does this repo include Stripe webhooks?\" → replies \"I don't know\".",
   },
   {
     id: "verify",
     label: "Verify",
     title: "Open the cited lines yourself",
     body: "Server checks confirm every citation points to a retrieved chunk. Click a chip to inspect the exact lines in context.",
-    question: "How are unchanged chunks reused on re-index?",
-    answer: "save_repo_chunks matches each chunk by content_hash and keeps existing row IDs and embeddings intact.",
-    file: "backend/app/schema.py",
-    lines: "L424-L430",
-    citeActive: true,
+    typedText: "backend/app/auth.py · L28-L31",
+    badgeMeta: "backend/app/auth.py · L28-L31",
+    answer: "Tokens are validated in verify_bearer_token using the EdDSA signing key.",
     codeLines: [
-      { n: 424, text: "bucket = existing_by_hash.get(c_hash)" },
-      { n: 425, text: "if bucket:", hi: true },
-      { n: 426, text: "    kept_id, has_emb = bucket.pop(0)", hi: true },
-      { n: 427, text: "    keep_ids.append(kept_id)", hi: true },
+      { n: 28, text: "def verify_bearer_token(token: str) -> AuthUser:" },
+      { n: 29, text: "    key = _get_signing_key(token)", hi: true },
+      { n: 30, text: "    claims = jwt.decode(token, key, algorithms=['EdDSA'])", hi: true },
+      { n: 31, text: "    return AuthUser(user_id=claims['sub'])" },
     ],
   },
 ];
@@ -256,19 +239,18 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
   const [revealReady, setRevealReady] = useState(false);
 
   // Interactive demo state
-  const [stepIdx, setStepIdx] = useState(3); // Start on Verify when reduced motion; reset to 0 on mount if motion allowed
-  const [paused, setPaused] = useState(false);
-  const [typedLen, setTypedLen] = useState(DEMO_STEPS[3].question.length);
+  const [stepIdx, setStepIdx] = useState(3); // Static finished Verify state for reduced motion; reset to 0 on mount if motion allowed
+  const [typedLen, setTypedLen] = useState(DEMO_STEPS[3].typedText.length);
   const [demoPhase, setDemoPhase] = useState("done"); // typing | answering | done
 
   // Evidence interactive card state
   const [activeEvidenceIdx, setActiveEvidenceIdx] = useState(0);
 
-  // Persona tabs + sliding indicator
+  // Persona tabs + sliding indicator (x, y, w, h for wrapped mobile rows)
   const [activeCaseIdx, setActiveCaseIdx] = useState(0);
   const tabListRef = useRef(null);
   const tabRefs = useRef([]);
-  const [indicator, setIndicator] = useState({ x: 0, w: 0, ready: false });
+  const [indicator, setIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
 
   // FAQ accordion
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
@@ -337,29 +319,28 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     };
   }, [reducedMotion]);
 
-  // Demo state machine (typing -> answer -> highlight -> next step), pausable & reduced-motion aware.
+  // Demo state machine (typing -> reveal -> next step), reduced-motion aware.
   useEffect(() => {
     if (reducedMotion) {
       setDemoPhase("done");
-      setTypedLen(DEMO_STEPS[stepIdx].question.length);
+      setTypedLen(DEMO_STEPS[stepIdx].typedText.length);
       return undefined;
     }
-    if (paused) return undefined;
 
     const current = DEMO_STEPS[stepIdx];
-    const fullLen = current.question.length;
+    const fullLen = current.typedText.length;
 
     if (demoPhase === "typing") {
       if (typedLen < fullLen) {
-        const t = setTimeout(() => setTypedLen((n) => n + 1), 34);
+        const t = setTimeout(() => setTypedLen((n) => n + 1), 20);
         return () => clearTimeout(t);
       }
-      const t = setTimeout(() => setDemoPhase("answering"), 280);
+      const t = setTimeout(() => setDemoPhase("answering"), 180);
       return () => clearTimeout(t);
     }
 
     if (demoPhase === "answering") {
-      const t = setTimeout(() => setDemoPhase("done"), 500);
+      const t = setTimeout(() => setDemoPhase("done"), 450);
       return () => clearTimeout(t);
     }
 
@@ -368,9 +349,9 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
       setStepIdx(next);
       setTypedLen(0);
       setDemoPhase("typing");
-    }, 2900);
+    }, 3000);
     return () => clearTimeout(t);
-  }, [demoPhase, paused, reducedMotion, stepIdx, typedLen]);
+  }, [demoPhase, reducedMotion, stepIdx, typedLen]);
 
   // Initialize demo cleanly on first mount when motion is allowed.
   useEffect(() => {
@@ -381,14 +362,16 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     }
   }, [reducedMotion]);
 
-  // Update sliding indicator position for persona tabs.
+  // Update sliding indicator position (both X & Y so wrapped mobile tabs stay aligned).
   const syncIndicator = useCallback(() => {
     const activeEl = tabRefs.current[activeCaseIdx];
     const listEl = tabListRef.current;
     if (!activeEl || !listEl) return;
     setIndicator({
       x: activeEl.offsetLeft,
+      y: activeEl.offsetTop,
       w: activeEl.offsetWidth,
+      h: activeEl.offsetHeight,
       ready: true,
     });
   }, [activeCaseIdx]);
@@ -398,14 +381,40 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
   }, [syncIndicator]);
 
   useEffect(() => {
+    const listEl = tabListRef.current;
     window.addEventListener("resize", syncIndicator);
-    return () => window.removeEventListener("resize", syncIndicator);
+    let ro = null;
+    if (listEl && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(syncIndicator);
+      ro.observe(listEl);
+    }
+    document.fonts?.ready?.then(syncIndicator).catch(() => {});
+    return () => {
+      window.removeEventListener("resize", syncIndicator);
+      ro?.disconnect();
+    };
   }, [syncIndicator]);
+
+  function handleNavClick(e, targetId) {
+    e.preventDefault();
+    if (targetId === "top") {
+      window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+      return;
+    }
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    try {
+      window.history.replaceState(null, "", `#${targetId}`);
+    } catch {
+      // Ignore history restriction.
+    }
+  }
 
   function selectDemoStep(idx) {
     setStepIdx(idx);
-    if (reducedMotion || paused) {
-      setTypedLen(DEMO_STEPS[idx].question.length);
+    if (reducedMotion) {
+      setTypedLen(DEMO_STEPS[idx].typedText.length);
       setDemoPhase("done");
     } else {
       setTypedLen(0);
@@ -437,11 +446,11 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
   }
 
   const activeStep = DEMO_STEPS[stepIdx];
-  const visibleQuestion =
+  const visibleTypedText =
     reducedMotion || demoPhase !== "typing"
-      ? activeStep.question
-      : activeStep.question.slice(0, typedLen);
-  const showAnswer = reducedMotion || demoPhase === "answering" || demoPhase === "done";
+      ? activeStep.typedText
+      : activeStep.typedText.slice(0, typedLen);
+  const showDetail = reducedMotion || demoPhase === "answering" || demoPhase === "done";
   const showHighlight = reducedMotion || demoPhase === "done";
   const activeEvidence = EVIDENCE_ITEMS[activeEvidenceIdx];
   const activeCase = USE_CASES[activeCaseIdx];
@@ -468,6 +477,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         <div className="mx-auto flex h-[64px] max-w-[1160px] items-center justify-between gap-2 px-3 sm:h-[72px] sm:px-6">
           <a
             href="#top"
+            onClick={(e) => handleNavClick(e, "top")}
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] pr-1 text-[15px] font-semibold tracking-tight text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:gap-2 sm:text-[16px]"
           >
             <BrandMark />
@@ -477,18 +487,21 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
             <a
               href="#how-it-works"
+              onClick={(e) => handleNavClick(e, "how-it-works")}
               className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
             >
               How it works
             </a>
             <a
               href="#features"
+              onClick={(e) => handleNavClick(e, "features")}
               className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
             >
               Features
             </a>
             <a
               href="#faq"
+              onClick={(e) => handleNavClick(e, "faq")}
               className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
             >
               FAQ
@@ -585,99 +598,155 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             style={{ "--rf-reveal-delay": "240ms" }}
             className="mt-10 flex flex-col items-center gap-3"
           >
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <div
-                role="tablist"
-                aria-label="Workflow steps"
-                className="inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
-              >
-                {DEMO_STEPS.map((step, idx) => {
-                  const selected = idx === stepIdx;
-                  return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      tabIndex={selected ? 0 : -1}
-                      onClick={() => selectDemoStep(idx)}
-                      onKeyDown={(e) => handleStepKeyDown(e, idx)}
-                      className={cn(
-                        "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 sm:px-4.5",
-                        selected
-                          ? "bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                          : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
-                      )}
-                    >
-                      {step.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                aria-pressed={paused}
-                disabled={reducedMotion}
-                onClick={() => {
-                  if (reducedMotion) return;
-                  setPaused((p) => {
-                    const next = !p;
-                    if (next) {
-                      setTypedLen(DEMO_STEPS[stepIdx].question.length);
-                      setDemoPhase("done");
-                    }
-                    return next;
-                  });
-                }}
-                aria-label={
-                  reducedMotion
-                    ? "Animation disabled for reduced motion"
-                    : paused
-                    ? "Resume example animation"
-                    : "Pause example animation"
-                }
-                className="rf-pressable inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-3 text-[12px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)] disabled:cursor-default disabled:opacity-55 sm:min-h-9"
-              >
-                {paused || reducedMotion ? (
-                  <Play className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                ) : (
-                  <Pause className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                )}
-                <span>{reducedMotion ? "Static" : paused ? "Play" : "Pause"}</span>
-              </button>
+            <div
+              role="tablist"
+              aria-label="Workflow steps"
+              className="inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
+            >
+              {DEMO_STEPS.map((step, idx) => {
+                const selected = idx === stepIdx;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => selectDemoStep(idx)}
+                    onKeyDown={(e) => handleStepKeyDown(e, idx)}
+                    className={cn(
+                      "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 sm:px-4.5",
+                      selected
+                        ? "bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                        : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
+                    )}
+                  >
+                    {step.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Interactive split Demo Card (explicitly labeled Example) */}
-            <div className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[0_1px_3px_rgba(17,24,21,0.04)]">
+            {/* Interactive split Demo Card — fixed pane height prevents layout jumps across steps */}
+            <div
+              data-rf-demo-card="true"
+              className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[0_1px_3px_rgba(17,24,21,0.04)]"
+            >
               <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
-                <div className="space-y-4 border-b border-[var(--rf-lp-border)] p-5 sm:p-6 md:border-r md:border-b-0">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="flex h-[320px] flex-col gap-3.5 overflow-hidden border-b border-[var(--rf-lp-border)] p-5 sm:h-[296px] sm:p-6 md:border-r md:border-b-0">
+                  <div className="flex shrink-0 items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
                       Example
                     </span>
                     <span className="truncate font-mono text-[12px] text-[var(--rf-lp-muted)]">
-                      {activeStep.file} · {activeStep.lines}
+                      {activeStep.badgeMeta}
                     </span>
                   </div>
 
-                  <div className="flex min-h-[46px] items-center gap-2 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-3.5 py-2 font-mono text-[13px] text-[var(--rf-lp-ink)]">
-                    <SearchCheck className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
-                    <span className="min-w-0 break-words">
-                      {visibleQuestion}
+                  {/* Step-specific input / status bar */}
+                  <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-3.5 font-mono text-[12.5px] text-[var(--rf-lp-ink)] sm:text-[13px]">
+                    {activeStep.id === "paste" ? (
+                      <GitHubMark className="h-4 w-4 shrink-0 text-[var(--rf-lp-ink)]" />
+                    ) : activeStep.id === "index" ? (
+                      <Code2 className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
+                    ) : (
+                      <SearchCheck className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
+                    )}
+                    <span className="min-w-0 truncate">
+                      {visibleTypedText}
                       <span
-                        data-paused={paused || reducedMotion ? "true" : "false"}
+                        data-paused={reducedMotion ? "true" : "false"}
                         aria-hidden="true"
                         className="rf-lp-caret ml-0.5 inline-block h-4 w-[2px] align-middle bg-[var(--rf-lp-accent-ink)]"
                       />
                     </span>
                   </div>
 
-                  {showAnswer ? (
-                    <div className="rf-lp-panel-fade space-y-3">
-                      <p className="text-[14px] leading-relaxed text-[var(--rf-lp-ink)]">
-                        {activeStep.answer}
-                        {activeStep.id !== "ask" && (
+                  {/* Step-specific body inside fixed remaining height */}
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    {showDetail && activeStep.id === "paste" && (
+                      <div className="rf-lp-panel-fade space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate font-mono text-[13px] font-medium text-[var(--rf-lp-ink)]">
+                              {activeStep.repoName}
+                            </p>
+                            <p className="text-[12px] text-[var(--rf-lp-muted)]">
+                              Ready to shallow-clone default branch
+                            </p>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center rounded-[8px] bg-[var(--rf-lp-accent)] px-2.5 py-1 text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                            Index repo
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          {activeStep.checks.map((chk) => (
+                            <span
+                              key={chk}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-2.5 py-1 text-[12px] text-[var(--rf-lp-muted)]"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={2} aria-hidden="true" />
+                              <span>{chk}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {showDetail && activeStep.id === "index" && (
+                      <div className="rf-lp-panel-fade space-y-2.5">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[12px] text-[var(--rf-lp-muted)]">
+                            <span>Indexing AST chunks &amp; embeddings</span>
+                            <span className="tabular-nums font-medium text-[var(--rf-lp-ink)]">
+                              {activeStep.progressPct}%
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--rf-lp-surface-soft)]">
+                            <div
+                              style={{ width: `${activeStep.progressPct}%` }}
+                              className="h-full rounded-full bg-[var(--rf-lp-accent)]"
+                            />
+                          </div>
+                        </div>
+                        <ul className="space-y-1.5 font-mono text-[12px]">
+                          {activeStep.parsedItems.slice(0, 3).map((item) => (
+                            <li
+                              key={item.file}
+                              className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3 py-1.5"
+                            >
+                              <span className="truncate text-[var(--rf-lp-ink)]">
+                                {item.file} <span className="text-[var(--rf-lp-muted)]">· {item.symbol}</span>
+                              </span>
+                              <span className="shrink-0 text-[12px] text-[var(--rf-lp-accent-ink)]">
+                                {item.tag}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {showDetail && activeStep.id === "ask" && (
+                      <div className="rf-lp-panel-fade space-y-3">
+                        <div className="rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 p-3.5">
+                          <p className="text-[14px] leading-relaxed text-[var(--rf-lp-ink)]">
+                            {activeStep.answer}
+                            <span className="ml-1.5 inline-flex items-center rounded-[5px] bg-[var(--rf-lp-accent)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                              1
+                            </span>
+                          </p>
+                        </div>
+                        <p className="text-[12.5px] leading-relaxed text-[var(--rf-lp-muted)]">
+                          {activeStep.followupHint}
+                        </p>
+                      </div>
+                    )}
+
+                    {showDetail && activeStep.id === "verify" && (
+                      <div className="rf-lp-panel-fade space-y-2">
+                        <p className="truncate text-[13.5px] text-[var(--rf-lp-ink)]">
+                          {activeStep.answer}
                           <span
                             className={cn(
                               "ml-1.5 inline-flex items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[12px] font-medium",
@@ -688,39 +757,36 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                           >
                             1
                           </span>
-                        )}
-                      </p>
-
-                      <div
-                        role="region"
-                        tabIndex={0}
-                        aria-label="Example code snippet"
-                        className="overflow-x-auto rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-3 font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
-                      >
-                        {activeStep.codeLines.map((line) => (
-                          <div
-                            key={line.n}
-                            className={cn(
-                              "flex gap-3 rounded-[4px] px-2 py-0.5 whitespace-pre",
-                              showHighlight && line.hi
-                                ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
-                                : "text-[var(--rf-lp-muted)]"
-                            )}
-                          >
-                            <span className="w-7 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
-                              {line.n}
-                            </span>
-                            <span>{line.text}</span>
-                          </div>
-                        ))}
+                        </p>
+                        <div
+                          role="region"
+                          tabIndex={0}
+                          aria-label="Example code snippet"
+                          className="overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-2.5 font-mono text-[12px] leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                        >
+                          {activeStep.codeLines.map((line) => (
+                            <div
+                              key={line.n}
+                              className={cn(
+                                "flex gap-3 rounded-[4px] px-2 py-0.5 whitespace-pre",
+                                showHighlight && line.hi
+                                  ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
+                                  : "text-[var(--rf-lp-muted)]"
+                              )}
+                            >
+                              <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                                {line.n}
+                              </span>
+                              <span>{line.text}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="h-[138px]" aria-hidden="true" />
-                  )}
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 sm:p-6">
+                <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 sm:p-6 md:h-[296px]">
                   <span className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
                     Step {stepIdx + 1} of 4
                   </span>
@@ -818,7 +884,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         </section>
 
         {/* PROBLEMS (3 tonal pastel cards) */}
-        <section id="how-it-works" className="mx-auto max-w-[1160px] px-4 py-20 sm:px-6 sm:py-[88px]">
+        <section id="how-it-works" className="mx-auto max-w-[1160px] scroll-mt-16 px-4 py-20 sm:scroll-mt-[72px] sm:px-6 sm:py-[88px]">
           <div data-reveal="shown" className="mx-auto mb-12 max-w-[560px] text-center">
             <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
               Why we built this
@@ -874,7 +940,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         {/* WHY REPOFETCH (4 borderless feature columns) */}
         <section
           id="features"
-          className="border-t border-[var(--rf-lp-border)] py-20 sm:py-[88px]"
+          className="scroll-mt-16 border-t border-[var(--rf-lp-border)] py-20 sm:scroll-mt-[72px] sm:py-[88px]"
         >
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
             <div data-reveal="shown" className="mx-auto mb-12 max-w-[560px] text-center">
@@ -1049,16 +1115,18 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 ref={tabListRef}
                 role="tablist"
                 aria-label="RepoFetch use cases"
-                className="relative inline-flex max-w-full flex-wrap justify-center gap-1 rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
+                className="relative inline-flex max-w-full flex-wrap justify-center gap-1 rounded-[20px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1 sm:rounded-full"
               >
                 {indicator.ready && (
                   <span
                     aria-hidden="true"
+                    data-rf-tab-indicator="true"
                     style={{
-                      transform: `translateX(${indicator.x}px)`,
+                      transform: `translate(${indicator.x}px, ${indicator.y}px)`,
                       width: `${indicator.w}px`,
+                      height: `${indicator.h}px`,
                     }}
-                    className="rf-lp-tab-indicator pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-[var(--rf-lp-ink)] transition-[transform,width] duration-200 ease-out"
+                    className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-ink)] transition-[transform,width,height] duration-200 ease-out"
                   />
                 )}
                 {USE_CASES.map((uc, idx) => {
@@ -1078,7 +1146,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       onClick={() => setActiveCaseIdx(idx)}
                       onKeyDown={(e) => handleTabKeyDown(e, idx)}
                       className={cn(
-                        "relative z-10 min-h-11 cursor-pointer rounded-full px-4 text-[13.5px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9",
+                        "relative z-10 min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9 sm:px-4",
                         selected
                           ? "text-[var(--rf-lp-bg)]"
                           : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
@@ -1227,7 +1295,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="border-t border-[var(--rf-lp-border)] py-20 sm:py-[88px]">
+        <section id="faq" className="scroll-mt-16 border-t border-[var(--rf-lp-border)] py-20 sm:scroll-mt-[72px] sm:py-[88px]">
           <div className="mx-auto max-w-[740px] px-4 sm:px-6">
             <div data-reveal="shown" className="mb-10 text-center">
               <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
@@ -1311,17 +1379,17 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
               </p>
               <ul className="space-y-2 text-[14px]">
                 <li>
-                  <a href="#how-it-works" className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a href="#how-it-works" onClick={(e) => handleNavClick(e, "how-it-works")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
                     How it works
                   </a>
                 </li>
                 <li>
-                  <a href="#features" className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a href="#features" onClick={(e) => handleNavClick(e, "features")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
                     Features
                   </a>
                 </li>
                 <li>
-                  <a href="#faq" className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a href="#faq" onClick={(e) => handleNavClick(e, "faq")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
                     FAQ
                   </a>
                 </li>

@@ -10,6 +10,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import UserMessage from "@/components/UserMessage";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatCopyText } from "@/lib/formatCopyText";
 import { MenuPopover } from "@/components/ui/menu-popover";
@@ -378,6 +379,7 @@ export default function DocumentChatPanel({
   messages = [],
   messagesLoading = false,
   asking = false,
+  usage = null,
   activeDocPage = null,
   onAsk,
   onClearChat,
@@ -409,6 +411,17 @@ export default function DocumentChatPanel({
     selectedDocIds.length > 0
       ? selectedDocIds.filter((id) => readyDocs.some((d) => d.doc_id === id)).length
       : readyDocs.length;
+  const dailyLimitReached = Boolean(
+    usage && usage.questions_limit > 0 && usage.questions_asked >= usage.questions_limit
+  );
+  const userActionDisabled = asking || dailyLimitReached || activeScopeCount === 0;
+  const userActionReason = dailyLimitReached
+    ? `Daily question limit reached (${usage.questions_asked}/${usage.questions_limit})`
+    : activeScopeCount === 0
+    ? "Select or upload a ready document first"
+    : asking
+    ? "Wait for the current answer"
+    : "";
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -602,11 +615,13 @@ export default function DocumentChatPanel({
           <div className="mx-auto flex max-w-[66ch] flex-col gap-7 pb-4">
             {messages.map((msg) =>
               msg.role === "user" ? (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-[16px_16px_4px_16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
-                    {msg.text}
-                  </div>
-                </div>
+                <UserMessage
+                  key={msg.id}
+                  msg={msg}
+                  onAsk={onAsk}
+                  disabled={userActionDisabled}
+                  disabledReason={userActionReason}
+                />
               ) : msg.isError ? (
                 <article
                   key={msg.id}

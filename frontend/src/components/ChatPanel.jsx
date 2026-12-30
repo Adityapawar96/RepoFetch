@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
+import UserMessage from "@/components/UserMessage";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -484,6 +485,7 @@ export default function ChatPanel({
   onIngestAndEmbed,
   ingesting = false,
   asking,
+  usage = null,
   activeChunk = null,
   activeChunkId,
   onOpenCitation,
@@ -511,6 +513,15 @@ export default function ChatPanel({
   const prevAskingRef = useRef(asking);
   const activeFilePath = activeChunk?.file_path || null;
   const showMessagesSkeleton = useDelayedVisible(messagesLoading, 300);
+  const dailyLimitReached = Boolean(
+    usage && usage.questions_limit > 0 && usage.questions_asked >= usage.questions_limit
+  );
+  const userActionDisabled = asking || dailyLimitReached;
+  const userActionReason = dailyLimitReached
+    ? `Daily question limit reached (${usage.questions_asked}/${usage.questions_limit})`
+    : asking
+    ? "Wait for the current answer"
+    : "";
 
   useEffect(() => {
     setConfirmClear(false);
@@ -793,11 +804,13 @@ export default function ChatPanel({
           <div className="mx-auto flex max-w-[66ch] flex-col gap-7 pb-4">
             {messages.map((msg) =>
               msg.role === "user" ? (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-[16px_16px_4px_16px] bg-[var(--rf-bubble)] px-4 py-2.5 text-[15px] leading-[1.55] text-[var(--rf-on-bubble)] break-words">
-                    {msg.text}
-                  </div>
-                </div>
+                <UserMessage
+                  key={msg.id}
+                  msg={msg}
+                  onAsk={onAsk}
+                  disabled={userActionDisabled}
+                  disabledReason={userActionReason}
+                />
               ) : (
                 <AssistantMessage
                   key={msg.id}

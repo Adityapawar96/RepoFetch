@@ -476,6 +476,7 @@ export default function App() {
   }
 
   async function handleAskDocs(question) {
+    if (docAsking) return;
     const tempUser = { id: `du-${Date.now()}`, role: "user", text: question };
     setDocMessages((prev) => [...prev, tempUser]);
     setDocAsking(true);
@@ -1107,6 +1108,7 @@ export default function App() {
       onIngestAndEmbed={handleIngestAndEmbed}
       ingesting={ingesting}
       asking={Boolean(selectedRepoId && askingByRepo[selectedRepoId])}
+      usage={usage}
       activeChunk={activeChunk}
       activeChunkId={activeChunk?.id ?? null}
       activeCitationNumber={activeCitationNumber}
@@ -1173,6 +1175,7 @@ export default function App() {
       messages={docMessages}
       messagesLoading={docMessagesLoading}
       asking={docAsking}
+      usage={usage}
       activeDocPage={activeDocPage}
       activeCitationNumber={activeDocCitationNum}
       onAsk={handleAskDocs}

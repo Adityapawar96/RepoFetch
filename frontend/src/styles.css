@@ -947,6 +947,23 @@ progress.rf-spinner:indeterminate {
   background: var(--rf-primary);
 }
 
+/* User message action row: space always reserved (0 CLS), revealed on hover/focus, always visible on touch */
+.rf-msg-actions {
+  opacity: 1;
+  transition: opacity var(--rf-dur-fast) var(--rf-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rf-msg-actions {
+    opacity: 0;
+  }
+  .rf-msg-group:hover .rf-msg-actions,
+  .rf-msg-group:focus-within .rf-msg-actions,
+  .rf-msg-actions[data-keep-visible="true"] {
+    opacity: 1;
+  }
+}
+
 /* Instant theme transitions without contrast lag */
 html.theme-switching,
 html.theme-switching * {

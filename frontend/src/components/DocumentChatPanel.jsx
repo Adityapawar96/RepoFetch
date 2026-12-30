@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Download,
   Menu,
   MoreHorizontal,
   PanelRight,
@@ -13,6 +14,11 @@ import {
 } from "lucide-react";
 import UserMessage from "@/components/UserMessage";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  downloadMarkdown,
+  exportDocumentChatMarkdown,
+  getDocumentExportFilename,
+} from "@/lib/exportChat";
 import { formatCopyText } from "@/lib/formatCopyText";
 import { MenuPopover } from "@/components/ui/menu-popover";
 import { Spinner } from "@/components/ui/progress";
@@ -531,7 +537,7 @@ export default function DocumentChatPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {messages.length > 0 && onClearChat && (
+          {messages.length > 0 && (
             <div ref={menuRef} className="relative">
               <button
                 type="button"
@@ -548,20 +554,39 @@ export default function DocumentChatPanel({
               <MenuPopover
                 open={menuOpen}
                 origin="top-right"
-                className="absolute top-full right-0 z-40 mt-1 w-40"
+                className="absolute top-full right-0 z-40 mt-1 w-44"
               >
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     setMenuOpen(false);
-                    setConfirmClear(true);
+                    const scopeLabel =
+                      selectedDocIds.length > 0
+                        ? `${activeScopeCount} selected`
+                        : `All ${activeScopeCount}`;
+                    const md = exportDocumentChatMarkdown(messages, { scopeLabel });
+                    downloadMarkdown(getDocumentExportFilename(), md);
                   }}
-                  className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
+                  className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-8"
                 >
-                  <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-                  <span>Clear chat</span>
+                  <Download className="h-4 w-4 text-[var(--rf-text-muted)]" strokeWidth={1.8} />
+                  <span>Export Markdown</span>
                 </button>
+                {onClearChat && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmClear(true);
+                    }}
+                    className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-8"
+                  >
+                    <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                    <span>Clear chat</span>
+                  </button>
+                )}
               </MenuPopover>
             </div>
           )}

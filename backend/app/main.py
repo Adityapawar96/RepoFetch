@@ -614,10 +614,11 @@ def ask_repo(
             detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
         )
 
+    history = list_chat_messages(user.user_id, repo_id, limit=12)
     user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
     refunded = False
     try:
-        data = answer_question(repo_id, cleaned, top_k=payload.top_k, mode=payload.mode)
+        data = answer_question(repo_id, cleaned, history=history, top_k=payload.top_k, mode=payload.mode)
         bot_msg = save_chat_message(
             user.user_id,
             repo_id,

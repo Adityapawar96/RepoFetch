@@ -237,6 +237,7 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
         with (
             patch.object(main, "_require_user_repo", return_value={"repo_id": 5}),
             patch.object(main, "consume_question_quota", return_value=(True, 1)),
+            patch.object(main, "list_chat_messages", return_value=[]),
             patch.object(main, "save_chat_message", return_value={"id": 1}) as mock_save,
             patch.object(
                 main,

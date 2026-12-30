@@ -59,6 +59,15 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS embed_total INTEGER NOT NULL DEFAULT 
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS latest_commit_sha TEXT;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS latest_commit_checked_at TIMESTAMPTZ;
 
+CREATE TABLE IF NOT EXISTS repo_overviews (
+    repo_id BIGINT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+    commit_sha TEXT NOT NULL,
+    overview_json TEXT NOT NULL,
+    model TEXT,
+    generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (repo_id, commit_sha)
+);
+
 CREATE TABLE IF NOT EXISTS code_chunks (
     id BIGSERIAL PRIMARY KEY,
     repo_id BIGINT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
@@ -166,7 +175,7 @@ END
 $$;
 
 GRANT USAGE ON SCHEMA public TO repofetch_rls;
-GRANT SELECT ON repos, code_chunks TO repofetch_rls;
+GRANT SELECT ON repos, code_chunks, repo_overviews TO repofetch_rls;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_repos, chat_messages, daily_usage TO repofetch_rls;
 GRANT USAGE, SELECT ON SEQUENCE chat_messages_id_seq TO repofetch_rls;
 
@@ -514,6 +523,106 @@ def save_repo_chunks(
         "skipped_summary": skipped_summary or {},
         "skipped_files": skipped_files or [],
     }
+
+
+def get_repo_overview(repo_id: int, commit_sha: str) -> dict | None:
+    """Return cached repo overview for (repo_id, commit_sha), or None."""
+    key_sha = (commit_sha or "unknown").strip().lower() or "unknown"
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT overview_json, model, generated_at
+                FROM repo_overviews
+                WHERE repo_id = %s AND commit_sha = %s;
+                """,
+                (repo_id, key_sha),
+            )
+            row = cur.fetchone()
+    if row is None:
+        return None
+    data = _safe_json_loads(row[0], None)
+    if not isinstance(data, dict):
+        return None
+    return {
+        **data,
+        "commit_sha": key_sha,
+        "model": row[1] or data.get("model") or "",
+        "generated_at": row[2].isoformat() if row[2] is not None else "",
+    }
+
+
+def save_repo_overview(repo_id: int, commit_sha: str, overview: dict, model: str) -> dict:
+    """Persist a generated overview cached per (repo_id, commit_sha)."""
+    key_sha = (commit_sha or "unknown").strip().lower() or "unknown"
+    encoded = json.dumps(overview)
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO repo_overviews (repo_id, commit_sha, overview_json, model, generated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (repo_id, commit_sha) DO UPDATE SET
+                    overview_json = EXCLUDED.overview_json,
+                    model = EXCLUDED.model,
+                    generated_at = NOW()
+                RETURNING generated_at;
+                """,
+                (repo_id, key_sha, encoded, model),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    return {
+        **overview,
+        "commit_sha": key_sha,
+        "model": model,
+        "generated_at": row[0].isoformat() if row and row[0] is not None else "",
+    }
+
+
+def get_overview_representative_chunks(repo_id: int, max_chunks: int = 18) -> list[dict]:
+    """Select README, entry-point/config, and shallow-first chunks across distinct files."""
+    limit = max(1, min(int(max_chunks), 30))
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                WITH per_file AS (
+                    SELECT DISTINCT ON (file_path)
+                        id, file_path, language, symbol_name, chunk_type, start_line, end_line, content
+                    FROM code_chunks
+                    WHERE repo_id = %s
+                    ORDER BY file_path ASC, start_line ASC, id ASC
+                )
+                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content
+                FROM per_file
+                ORDER BY
+                    CASE
+                        WHEN lower(file_path) ~ '(^|/)readme(\\.[a-z0-9]+)?$' THEN 0
+                        WHEN lower(file_path) ~ '(^|/)(package\\.json|pyproject\\.toml|cargo\\.toml|go\\.mod|pom\\.xml|build\\.gradle(\\.kts)?|dockerfile)$' THEN 1
+                        WHEN lower(file_path) ~ '(^|/)(main|app|server|index|cli|wsgi|asgi)\\.(py|js|jsx|ts|tsx|go|rs|java|kt)$' THEN 2
+                        ELSE 3
+                    END ASC,
+                    array_length(string_to_array(file_path, '/'), 1) ASC,
+                    file_path ASC
+                LIMIT %s;
+                """,
+                (repo_id, limit),
+            )
+            rows = cur.fetchall()
+    return [
+        {
+            "id": int(r[0]),
+            "file_path": r[1],
+            "language": r[2] or "text",
+            "symbol_name": r[3] or "",
+            "chunk_type": r[4] or "chunk",
+            "start_line": int(r[5]),
+            "end_line": int(r[6]),
+            "content": r[7] or "",
+        }
+        for r in rows
+    ]
 
 
 def get_repo_by_id(repo_id: int) -> dict | None:

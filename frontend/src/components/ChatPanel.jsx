@@ -8,6 +8,7 @@ import {
   Download,
   Menu,
   MoreHorizontal,
+  Network,
   PanelRight,
   RefreshCw,
   Square,
@@ -15,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
+import RepoOverviewDialog from "@/components/RepoOverviewDialog";
 import UserMessage from "@/components/UserMessage";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -570,6 +572,8 @@ export default function ChatPanel({
   onOpenSidebar,
   onToggleCodePanel,
   codePanelOpen = false,
+  isDark = false,
+  onUsageRefresh = null,
   connectionError = "",
   onRetryConnection = null,
   scrollPositionsRef = null,
@@ -580,6 +584,7 @@ export default function ChatPanel({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmReindex, setConfirmReindex] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const [dismissedUpdateKeys, setDismissedUpdateKeys] = useState({});
 
   useBackToClose(menuOpen, () => setMenuOpen(false));
@@ -606,6 +611,7 @@ export default function ChatPanel({
   useEffect(() => {
     setConfirmClear(false);
     setConfirmReindex(false);
+    setOverviewOpen(false);
     setMenuOpen(false);
   }, [selectedRepo?.repo_id]);
 
@@ -722,6 +728,18 @@ export default function ChatPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {selectedRepo && selectedRepo.index_status === "ready" && (
+            <button
+              type="button"
+              onClick={() => setOverviewOpen(true)}
+              aria-label="Repository overview"
+              title="Repository overview"
+              className="rf-pressable inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--rf-text-muted)] transition-colors hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] lg:h-8"
+            >
+              <Network className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+              <span className="hidden sm:inline">Overview</span>
+            </button>
+          )}
           {selectedRepo && safeGitHubUrl(selectedRepo.url) && (
             <a
               href={safeGitHubUrl(selectedRepo.url)}
@@ -1084,6 +1102,16 @@ export default function ChatPanel({
         confirmLabel="Re-index"
         cancelLabel="Cancel"
         onConfirm={() => selectedRepo && onReindexRepo?.(selectedRepo.repo_id)}
+      />
+
+      <RepoOverviewDialog
+        open={overviewOpen}
+        onOpenChange={setOverviewOpen}
+        repo={selectedRepo}
+        isDark={isDark}
+        dailyLimitReached={dailyLimitReached}
+        onOpenCitation={onOpenCitation}
+        onUsageRefresh={onUsageRefresh}
       />
     </main>
   );

@@ -100,6 +100,16 @@ export function checkRepoUpdates(repoId, { refresh = false } = {}) {
   return request(`/repos/${repoId}/updates${qs}`);
 }
 
+export function getRepoOverview(repoId) {
+  return request(`/repos/${repoId}/overview`);
+}
+
+export function generateRepoOverview(repoId) {
+  return request(`/repos/${repoId}/overview`, {
+    method: "POST",
+  });
+}
+
 export function listMessages(repoId) {
   return request(`/repos/${repoId}/messages`);
 }

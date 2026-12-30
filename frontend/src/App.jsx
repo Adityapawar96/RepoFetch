@@ -1242,6 +1242,8 @@ export default function App() {
       onOpenSidebar={() => setMobileSidebarOpen(true)}
       onToggleCodePanel={handleToggleCodePanel}
       codePanelOpen={isDesktop ? show.code : mobileCodeOpen}
+      isDark={isDark}
+      onUsageRefresh={refreshProfileAndUsage}
       hasActiveChunk={Boolean(activeChunk)}
       connectionError={apiUnavailable ? ingestError : ""}
       onRetryConnection={apiUnavailable ? loadWorkspace : null}

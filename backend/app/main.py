@@ -35,6 +35,7 @@ from app.embeddings import (
 )
 from app.ingestion.git_loader import fetch_latest_default_branch_commit, parse_github_url
 from app.ingestion.pipeline import ingest_repository
+from app.overview import generate_repo_overview
 from app.rag import answer_question
 from app.reranker import rerank_chunks
 from app.schema import (
@@ -49,6 +50,7 @@ from app.schema import (
     get_repo_by_url,
     get_repo_chunks,
     get_repo_index_started_by,
+    get_repo_overview,
     get_repo_status,
     init_schema,
     link_user_repo,
@@ -57,6 +59,7 @@ from app.schema import (
     recover_stale_repo_jobs,
     refund_question_quota,
     save_chat_message,
+    save_repo_overview,
     unlink_user_repo,
     update_repo_latest_commit,
     user_has_repo,
@@ -492,6 +495,96 @@ def check_repo_updates(
             "cached": bool(cached_sha),
             "error": "Could not check GitHub for new commits right now.",
         }
+
+
+@api_router.get("/repos/{repo_id}/overview")
+def fetch_repo_overview(
+    repo_id: int,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> dict:
+    """Return the cached cited overview for the repo's current indexed commit (0 quota)."""
+    repo = _require_user_repo(user, repo_id)
+    commit_sha = (repo.get("commit_sha") or "unknown").strip().lower() or "unknown"
+    cached = get_repo_overview(repo_id, commit_sha)
+    if cached is None:
+        return {
+            "repo_id": repo_id,
+            "commit_sha": commit_sha,
+            "cached": False,
+            "overview": None,
+        }
+    return {
+        "repo_id": repo_id,
+        "commit_sha": commit_sha,
+        "cached": True,
+        "overview": cached,
+    }
+
+
+@api_router.post("/repos/{repo_id}/overview")
+def create_repo_overview(
+    repo_id: int,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> dict:
+    """Return cached overview for this commit, or generate and cache one (1 daily question)."""
+    repo = _require_user_repo(user, repo_id)
+    commit_sha = (repo.get("commit_sha") or "unknown").strip().lower() or "unknown"
+    cached = get_repo_overview(repo_id, commit_sha)
+    if cached is not None:
+        return {
+            "repo_id": repo_id,
+            "commit_sha": commit_sha,
+            "cached": True,
+            "overview": cached,
+        }
+
+    limit = get_max_questions_per_day()
+    allowed, used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    refunded = False
+    try:
+        generated = generate_repo_overview(
+            repo_id,
+            owner=repo.get("owner") or "",
+            name=repo.get("name") or "",
+        )
+        saved = save_repo_overview(repo_id, commit_sha, generated, generated.get("model") or "")
+        return {
+            "repo_id": repo_id,
+            "commit_sha": commit_sha,
+            "cached": False,
+            "overview": saved,
+            "questions_used_today": used,
+            "questions_limit": limit,
+        }
+    except ValueError as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        if not refunded:
+            refunded = True
+            _safe_refund_question_quota(user.user_id, 1)
+        _logger.warning("Repo overview failed for repo %s (%s).", repo_id, type(exc).__name__)
+        msg = str(exc)
+        if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Gemini rate limit reached. Please wait a minute and retry.",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=public_error_detail(
+                f"Overview generation failed ({type(exc).__name__}).",
+                "Could not generate repository overview due to a server error.",
+            ),
+        ) from exc
 
 
 @api_router.get("/repos/{repo_id}/chunks")

@@ -108,6 +108,11 @@ ALTER TABLE code_chunks ADD COLUMN IF NOT EXISTS search_vector tsvector
 CREATE INDEX IF NOT EXISTS idx_code_chunks_repo_id
     ON code_chunks(repo_id);
 
+-- Partial index speeds up exact cosine search on partially embedded repos (skips NULL rows).
+CREATE INDEX IF NOT EXISTS idx_code_chunks_repo_embedded
+    ON code_chunks(repo_id)
+    WHERE embedding IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_code_chunks_repo_file
     ON code_chunks(repo_id, file_path);
 
@@ -219,6 +224,7 @@ SELECT
     AND to_regclass('public.repos') IS NOT NULL
     AND to_regclass('public.repo_overviews') IS NOT NULL
     AND to_regclass('public.code_chunks') IS NOT NULL
+    AND to_regclass('public.idx_code_chunks_repo_embedded') IS NOT NULL
     AND to_regclass('public.user_repos') IS NOT NULL
     AND to_regclass('public.chat_messages') IS NOT NULL
     AND to_regclass('public.daily_usage') IS NOT NULL

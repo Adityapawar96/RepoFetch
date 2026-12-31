@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUp,
@@ -327,7 +327,7 @@ function DocumentStructuredAnswer({ text, citations, activeDocPage, onOpenCitati
   );
 }
 
-function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
+const DocumentAssistantMessage = memo(function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
   const [copied, setCopied] = useState(false);
   const [pulseCount, setPulseCount] = useState(0);
   const citations = msg.citations || [];
@@ -344,7 +344,7 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
 
   return (
     <article
-      className={cn("space-y-3", pulseCount > 0 && "rf-answer-pulse rounded-[var(--rf-radius-row)]")}
+      className={cn("rf-chat-msg space-y-3", pulseCount > 0 && "rf-answer-pulse rounded-[var(--rf-radius-row)]")}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && pulseCount > 0) setPulseCount(0);
       }}
@@ -378,7 +378,136 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
       </div>
     </article>
   );
-}
+});
+
+const DocComposer = memo(function DocComposer({
+  activeScopeCount,
+  asking,
+  uploading,
+  stoppedNotice,
+  restoredQuestion,
+  onAsk,
+  onStopAsking,
+  onUploadFiles,
+}) {
+  const [question, setQuestion] = useState("");
+  const attachInputRef = useRef(null);
+  const inputId = useId();
+
+  useEffect(() => {
+    if (restoredQuestion?.seq && restoredQuestion.text) {
+      setQuestion((prev) => (prev.trim() ? prev : restoredQuestion.text));
+    }
+  }, [restoredQuestion?.seq, restoredQuestion?.text]);
+
+  async function submitQuestion() {
+    const trimmed = question.trim();
+    if (!trimmed || activeScopeCount === 0 || asking) return;
+    setQuestion("");
+    await onAsk?.(trimmed);
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submitQuestion();
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitQuestion();
+      }}
+      className="rf-pb-safe shrink-0 px-4 pt-2"
+    >
+      {stoppedNotice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mx-auto mb-2 max-w-[66ch] rounded-[var(--rf-radius-row)] border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] px-3 py-1.5 text-[12px] text-[var(--rf-warning-text)]"
+        >
+          {stoppedNotice}
+        </p>
+      )}
+      <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
+        {onUploadFiles && (
+          <>
+            <input
+              ref={attachInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.docx,.png,.jpg,.jpeg,.txt"
+              className="sr-only"
+              disabled={uploading}
+              onChange={(e) => {
+                const arr = Array.from(e.target.files || []);
+                if (arr.length > 0) onUploadFiles(arr);
+                if (attachInputRef.current) attachInputRef.current.value = "";
+              }}
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => attachInputRef.current?.click()}
+              aria-label="Add documents"
+              title="Add documents"
+              className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:opacity-40 lg:h-8 lg:w-8"
+            >
+              {uploading ? (
+                <Spinner size={14} label="Uploading" />
+              ) : (
+                <Plus className="h-4.5 w-4.5" strokeWidth={1.9} />
+              )}
+            </button>
+          </>
+        )}
+        <label htmlFor={inputId} className="sr-only">
+          Ask a question about your selected documents
+        </label>
+        <textarea
+          id={inputId}
+          rows={1}
+          maxLength={1000}
+          placeholder={activeScopeCount > 0 ? "Ask in English, Hindi, or Marathi..." : "Upload a document first"}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={activeScopeCount === 0 || asking}
+          required
+          className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
+        />
+        {question.length >= 800 && (
+          <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
+            {question.length}/1000
+          </span>
+        )}
+        {asking && onStopAsking ? (
+          <button
+            type="button"
+            onClick={onStopAsking}
+            aria-label="Stop generating"
+            title="Stop generating"
+            className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface-hover)] text-[var(--rf-text)] hover:border-[var(--rf-danger)] hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-8 lg:w-8"
+          >
+            <Square className="h-3 w-3 fill-current" strokeWidth={2} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={activeScopeCount === 0 || asking || !question.trim()}
+            aria-label="Send question"
+            title="Send"
+            className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
+          >
+            <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
+          </button>
+        )}
+      </div>
+    </form>
+  );
+});
 
 export default function DocumentChatPanel({
   documents = [],
@@ -402,14 +531,11 @@ export default function DocumentChatPanel({
   scrollPositionsRef = null,
   scrollToBottomTrigger = 0,
 }) {
-  const [question, setQuestion] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
 
   useBackToClose(menuOpen, () => setMenuOpen(false));
   const menuRef = useRef(null);
-  const attachInputRef = useRef(null);
-  const inputId = useId();
   const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
   const prevLenRef = useRef(messages.length);
@@ -432,12 +558,6 @@ export default function DocumentChatPanel({
     : asking
     ? "Wait for the current answer"
     : "";
-
-  useEffect(() => {
-    if (restoredQuestion?.seq && restoredQuestion.text) {
-      setQuestion((prev) => (prev.trim() ? prev : restoredQuestion.text));
-    }
-  }, [restoredQuestion?.seq, restoredQuestion?.text]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -492,20 +612,6 @@ export default function DocumentChatPanel({
     prevLenRef.current = messages.length;
     prevAskingRef.current = asking;
   }, [messages.length, asking, messagesLoading]);
-
-  async function submitQuestion() {
-    const trimmed = question.trim();
-    if (!trimmed || activeScopeCount === 0 || asking) return;
-    setQuestion("");
-    await onAsk?.(trimmed);
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submitQuestion();
-    }
-  }
 
   const samples = [
     "Summarise this document",
@@ -691,98 +797,17 @@ export default function DocumentChatPanel({
         )}
       </div>
 
-      {/* Composer with + upload icon on the left */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submitQuestion();
-        }}
-        className="rf-pb-safe shrink-0 px-4 pt-2"
-      >
-        {stoppedNotice && (
-          <p
-            role="status"
-            aria-live="polite"
-            className="mx-auto mb-2 max-w-[66ch] rounded-[var(--rf-radius-row)] border border-[var(--rf-warning)]/35 bg-[var(--rf-warning-bg)] px-3 py-1.5 text-[12px] text-[var(--rf-warning-text)]"
-          >
-            {stoppedNotice}
-          </p>
-        )}
-        <div className="mx-auto flex max-w-[66ch] items-end gap-2 rounded-[var(--rf-radius-composer)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] py-2 pr-2 pl-2 shadow-[var(--rf-shadow-composer)] transition-[border-color] focus-within:border-[var(--rf-primary)]">
-          {onUploadFiles && (
-            <>
-              <input
-                ref={attachInputRef}
-                type="file"
-                multiple
-                accept=".pdf,.docx,.png,.jpg,.jpeg,.txt"
-                className="sr-only"
-                disabled={uploading}
-                onChange={(e) => {
-                  const arr = Array.from(e.target.files || []);
-                  if (arr.length > 0) onUploadFiles(arr);
-                  if (attachInputRef.current) attachInputRef.current.value = "";
-                }}
-              />
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => attachInputRef.current?.click()}
-                aria-label="Add documents"
-                title="Add documents"
-                className="rf-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:opacity-40 lg:h-8 lg:w-8"
-              >
-                {uploading ? (
-                  <Spinner size={14} label="Uploading" />
-                ) : (
-                  <Plus className="h-4.5 w-4.5" strokeWidth={1.9} />
-                )}
-              </button>
-            </>
-          )}
-          <label htmlFor={inputId} className="sr-only">
-            Ask a question about your selected documents
-          </label>
-          <textarea
-            id={inputId}
-            rows={1}
-            maxLength={1000}
-            placeholder={activeScopeCount > 0 ? "Ask in English, Hindi, or Marathi..." : "Upload a document first"}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={activeScopeCount === 0 || asking}
-            required
-            className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
-          />
-          {question.length >= 800 && (
-            <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
-              {question.length}/1000
-            </span>
-          )}
-          {asking && onStopAsking ? (
-            <button
-              type="button"
-              onClick={onStopAsking}
-              aria-label="Stop generating"
-              title="Stop generating"
-              className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--rf-hairline-strong)] bg-[var(--rf-surface-hover)] text-[var(--rf-text)] hover:border-[var(--rf-danger)] hover:bg-[var(--rf-danger-bg)] hover:text-[var(--rf-danger-text)] lg:h-8 lg:w-8"
-            >
-              <Square className="h-3 w-3 fill-current" strokeWidth={2} />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={activeScopeCount === 0 || asking || !question.trim()}
-              aria-label="Send question"
-              title="Send"
-              className="rf-pressable rf-pressable-chip inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--rf-primary)] text-[var(--rf-on-primary)] hover:bg-[var(--rf-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 lg:h-8 lg:w-8"
-            >
-              <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
-            </button>
-          )}
-        </div>
-      </form>
+      {/* Composer with + upload icon on the left (isolated to avoid re-rendering chat on keystrokes) */}
+      <DocComposer
+        activeScopeCount={activeScopeCount}
+        asking={asking}
+        uploading={uploading}
+        stoppedNotice={stoppedNotice}
+        restoredQuestion={restoredQuestion}
+        onAsk={onAsk}
+        onStopAsking={onStopAsking}
+        onUploadFiles={onUploadFiles}
+      />
 
       <ConfirmDialog
         open={confirmClear}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ function formatRelativeTime(isoString, nowMs) {
  * Hover/focus revealed on pointer devices; always visible on touch screens;
  * space is always reserved so showing actions causes zero layout shift.
  */
-export default function UserMessage({
+const UserMessage = memo(function UserMessage({
   msg,
   onAsk,
   disabled = false,
@@ -147,7 +147,7 @@ export default function UserMessage({
   }
 
   return (
-    <div className="rf-msg-group flex flex-col items-end">
+    <div className="rf-chat-msg rf-msg-group flex flex-col items-end">
       {editing ? (
         <div className="w-full max-w-[82%] space-y-2 rounded-[var(--rf-radius-bubble)] border border-[var(--rf-primary)] bg-[var(--rf-surface)] p-3 shadow-[var(--rf-shadow-composer)]">
           <label htmlFor={editId} className="sr-only">
@@ -287,4 +287,6 @@ export default function UserMessage({
       </div>
     </div>
   );
-}
+});
+
+export default UserMessage;

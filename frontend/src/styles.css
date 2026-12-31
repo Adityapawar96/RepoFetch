@@ -678,6 +678,12 @@ html.dark {
   }
 }
 
+/* Skip layout/paint for offscreen chat messages on long threads */
+.rf-chat-msg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+
 /* Shiki code panel layout, Ledger new-file sweep & borrowed Instrument same-file gutter track */
 .shiki-container pre.shiki {
   position: relative;

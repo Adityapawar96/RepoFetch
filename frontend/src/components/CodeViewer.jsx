@@ -177,6 +177,11 @@ function ensureTokenContrast(color, isDark) {
   return LIGHT_TOKEN_CONTRAST_MAP[color.toLowerCase()] || color;
 }
 
+const VIRTUALIZE_THRESHOLD = 250;
+const VIRTUAL_LINE_HEIGHT = 20.16; // 12px * 1.68
+const VIRTUAL_OVERSCAN = 40;
+const PRE_PADDING_TOP = 12; // 0.75rem
+
 export default function CodeViewer({
   chunk,
   loading,
@@ -187,41 +192,76 @@ export default function CodeViewer({
   isDark = false,
 }) {
   const [copied, setCopied] = useState(false);
-  const [tokenLines, setTokenLines] = useState(null);
+  const [tokenMap, setTokenMap] = useState(null);
   const [gutterRect, setGutterRect] = useState(null);
+  const [scrollWindow, setScrollWindow] = useState({ start: 0, end: 180 });
   const firstHighlightedRef = useRef(null);
   const lastHighlightedRef = useRef(null);
   const preRef = useRef(null);
+  const containerRef = useRef(null);
+  const highlightedRangesRef = useRef(new Set());
+  const tokenCacheKeyRef = useRef("");
 
   const displayContent = chunk?.context_content ?? chunk?.content ?? "";
   const displayStartLine = chunk?.context_start_line ?? chunk?.start_line ?? 1;
   const shikiTheme = isDark ? "github-dark-default" : "github-light-default";
+  const rawLines = displayContent ? displayContent.split("\n") : [];
+  const isVirtualized = rawLines.length > VIRTUALIZE_THRESHOLD;
 
+  // Reset cache & scroll window cleanly when chunk/file/theme changes.
+  useEffect(() => {
+    const cacheKey = `${chunk?.id ?? ""}|${chunk?.file_path ?? ""}|${shikiTheme}|${rawLines.length}`;
+    if (tokenCacheKeyRef.current !== cacheKey) {
+      tokenCacheKeyRef.current = cacheKey;
+      highlightedRangesRef.current.clear();
+      setTokenMap(null);
+      if (isVirtualized && chunk) {
+        const targetIdx = Math.max(0, (chunk.start_line ?? displayStartLine) - displayStartLine);
+        const start = Math.max(0, targetIdx - 80);
+        const end = Math.min(rawLines.length, targetIdx + 120);
+        setScrollWindow({ start, end });
+      } else {
+        setScrollWindow({ start: 0, end: rawLines.length });
+      }
+    }
+  }, [chunk?.id, chunk?.file_path, chunk?.start_line, displayStartLine, shikiTheme, rawLines.length, isVirtualized]);
+
+  // Tokenize full file for small files (<= 250 lines) or ONLY the active slice for large files.
   useEffect(() => {
     let cancelled = false;
+    const total = rawLines.length;
+    if (!displayContent || total === 0) {
+      setTokenMap(null);
+      return undefined;
+    }
+
+    const sliceStart = isVirtualized ? Math.max(0, scrollWindow.start - 40) : 0;
+    const sliceEnd = isVirtualized ? Math.min(total, scrollWindow.end + 40) : total;
+    const rangeKey = `${sliceStart}:${sliceEnd}`;
+    if (highlightedRangesRef.current.has(rangeKey)) return undefined;
 
     async function highlight() {
-      if (!displayContent) {
-        setTokenLines(null);
-        return;
-      }
-
       try {
         const highlighter = await getHighlighter();
-        const targetLang = detectLanguage(chunk.file_path, chunk.language);
+        const targetLang = detectLanguage(chunk?.file_path, chunk?.language);
         const loadedLang = await ensureLanguage(highlighter, targetLang);
-        const result = highlighter.codeToTokens(displayContent, {
+        const sliceText = rawLines.slice(sliceStart, sliceEnd).join("\n");
+        const result = highlighter.codeToTokens(sliceText, {
           lang: loadedLang,
           theme: shikiTheme,
         });
         if (!cancelled) {
-          setTokenLines(result.tokens);
+          highlightedRangesRef.current.add(rangeKey);
+          setTokenMap((prev) => {
+            const next = prev ? new Map(prev) : new Map();
+            result.tokens.forEach((toks, offset) => {
+              next.set(sliceStart + offset, toks);
+            });
+            return next;
+          });
         }
       } catch {
         // Fallback to plain unhighlighted lines if Shiki fails to load a grammar.
-        if (!cancelled) {
-          setTokenLines(null);
-        }
       }
     }
 
@@ -229,11 +269,37 @@ export default function CodeViewer({
     return () => {
       cancelled = true;
     };
-  }, [chunk?.id, displayContent, chunk?.file_path, shikiTheme]);
+  }, [chunk?.id, chunk?.file_path, chunk?.language, displayContent, shikiTheme, isVirtualized, scrollWindow.start, scrollWindow.end]);
+
+  // Track visible line window on scroll when virtualized.
+  function handleScroll(e) {
+    if (!isVirtualized) return;
+    const el = e.currentTarget;
+    const firstVisible = Math.floor(Math.max(0, el.scrollTop - PRE_PADDING_TOP) / VIRTUAL_LINE_HEIGHT);
+    const visibleCount = Math.ceil((el.clientHeight || 600) / VIRTUAL_LINE_HEIGHT);
+    const start = Math.max(0, firstVisible - VIRTUAL_OVERSCAN);
+    const end = Math.min(rawLines.length, firstVisible + visibleCount + VIRTUAL_OVERSCAN);
+    setScrollWindow((prev) =>
+      Math.abs(prev.start - start) > 12 || Math.abs(prev.end - end) > 12 ? { start, end } : prev
+    );
+  }
 
   // Measure the sliding gutter track for ALL citation highlights (Direction B Instrument).
   useLayoutEffect(() => {
-    if (!chunk || !firstHighlightedRef.current || !preRef.current) {
+    if (!chunk) {
+      setGutterRect(null);
+      return undefined;
+    }
+    if (isVirtualized) {
+      const startIdx = Math.max(0, (chunk.start_line ?? displayStartLine) - displayStartLine);
+      const endIdx = Math.max(startIdx, (chunk.end_line ?? chunk.start_line ?? displayStartLine) - displayStartLine);
+      setGutterRect({
+        y: PRE_PADDING_TOP + startIdx * VIRTUAL_LINE_HEIGHT,
+        h: Math.max(VIRTUAL_LINE_HEIGHT, (endIdx - startIdx + 1) * VIRTUAL_LINE_HEIGHT),
+      });
+      return undefined;
+    }
+    if (!firstHighlightedRef.current || !preRef.current) {
       setGutterRect(null);
       return undefined;
     }
@@ -248,18 +314,25 @@ export default function CodeViewer({
     measure();
     const raf = window.requestAnimationFrame(measure);
     return () => window.cancelAnimationFrame(raf);
-  }, [chunk?.id, chunk?.file_path, chunk?.start_line, chunk?.end_line, tokenLines]);
+  }, [chunk?.id, chunk?.file_path, chunk?.start_line, chunk?.end_line, displayStartLine, isVirtualized, tokenMap]);
 
-  // Smoothly scroll to the cited lines when a chunk finishes loading/highlighting.
+  // Smoothly scroll to the cited lines when a chunk opens.
   useEffect(() => {
-    if (chunk && firstHighlightedRef.current) {
+    if (!chunk) return;
+    if (isVirtualized && containerRef.current) {
+      const targetIdx = Math.max(0, (chunk.start_line ?? displayStartLine) - displayStartLine);
+      const top = Math.max(0, PRE_PADDING_TOP + targetIdx * VIRTUAL_LINE_HEIGHT - containerRef.current.clientHeight / 2);
+      containerRef.current.scrollTop = top;
+      return;
+    }
+    if (firstHighlightedRef.current) {
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       firstHighlightedRef.current.scrollIntoView({
         behavior: reduce ? "auto" : "smooth",
         block: "center",
       });
     }
-  }, [chunk?.id, tokenLines]);
+  }, [chunk?.id, displayStartLine, isVirtualized]);
 
   async function handleCopy() {
     if (!chunk?.content) return;
@@ -272,12 +345,15 @@ export default function CodeViewer({
     }
   }
 
-  const rawLines = displayContent ? displayContent.split("\n") : [];
   const safeBaseRepoUrl = safeGitHubUrl(repoUrl);
   const githubLineUrl =
     chunk && safeBaseRepoUrl
       ? safeGitHubUrl(`${safeBaseRepoUrl.replace(/\/+$/, "")}/blob/HEAD/${chunk.file_path}#L${chunk.start_line}-L${chunk.end_line}`)
       : null;
+  const renderStart = isVirtualized ? Math.max(0, scrollWindow.start) : 0;
+  const renderEnd = isVirtualized ? Math.min(rawLines.length, scrollWindow.end) : rawLines.length;
+  const padTop = isVirtualized ? renderStart * VIRTUAL_LINE_HEIGHT : 0;
+  const padBottom = isVirtualized ? Math.max(0, rawLines.length - renderEnd) * VIRTUAL_LINE_HEIGHT : 0;
 
   return (
     <aside
@@ -404,6 +480,8 @@ export default function CodeViewer({
         </div>
       ) : (
         <div
+          ref={containerRef}
+          onScroll={handleScroll}
           className="rf-scroll shiki-container flex-1 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rf-primary)]"
           role="region"
           tabIndex={0}
@@ -453,14 +531,21 @@ export default function CodeViewer({
                 }}
               />
             )}
-            <code>
-              {rawLines.map((plainLine, index) => {
+            <code
+              style={
+                isVirtualized
+                  ? { paddingTop: `${padTop}px`, paddingBottom: `${padBottom}px` }
+                  : undefined
+              }
+            >
+              {rawLines.slice(renderStart, renderEnd).map((plainLine, offset) => {
+                const index = renderStart + offset;
                 const lineNumber = displayStartLine + index;
                 const isHighlighted =
                   lineNumber >= chunk.start_line && lineNumber <= chunk.end_line;
                 const isFirstHighlighted = lineNumber === chunk.start_line;
                 const isLastHighlighted = lineNumber === chunk.end_line;
-                const tokens = tokenLines?.[index];
+                const tokens = tokenMap?.get(index);
 
                 return (
                   <div
@@ -472,6 +557,7 @@ export default function CodeViewer({
                         ? lastHighlightedRef
                         : undefined
                     }
+                    style={isVirtualized ? { height: `${VIRTUAL_LINE_HEIGHT}px` } : undefined}
                     className={cn(
                       "code-line",
                       isHighlighted

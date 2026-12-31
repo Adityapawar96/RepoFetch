@@ -76,10 +76,7 @@ class TestPreserveChunkIdsOnReindex(unittest.TestCase):
 
     def test_missing_chunk_returns_friendly_stale_citation_message(self):
         user = AuthUser(user_id="u1", email="u1@example.com", name="U1")
-        with (
-            patch.object(main, "_require_user_repo", return_value={"repo_id": 77}),
-            patch.object(main, "get_chunk_by_id", return_value=None),
-        ):
+        with patch.object(main, "get_user_chunk_by_id", return_value=(True, None)):
             with self.assertRaises(HTTPException) as ctx:
                 main.get_single_chunk(repo_id=77, chunk_id=999999, user=user)
         self.assertEqual(ctx.exception.status_code, 404)

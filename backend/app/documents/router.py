@@ -32,15 +32,17 @@ from app.documents.schema import (
     create_document_if_under_limit,
     delete_document_and_citations,
     delete_document_assistant_reply_after,
-    get_document_page,
     get_user_document,
+    get_user_document_blob,
+    get_user_document_detail,
+    get_user_document_lazy_render_inputs,
+    get_user_document_page,
     list_document_chat_messages,
-    list_document_pages,
     list_user_documents,
     save_document_chat_message,
     update_document_state,
 )
-from app.documents.storage import get_blob_storage
+from app.documents.storage import PostgresBlobStorage, get_blob_storage
 from app.documents.validation import validate_upload
 from app.documents.worker import start_document_processing_thread
 from app.schema import consume_embed_quota, consume_question_quota, refund_question_quota
@@ -387,11 +389,10 @@ def get_document_detail(
     doc_id: int,
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    doc = get_user_document(user.user_id, doc_id)
-    if doc is None:
+    detail = get_user_document_detail(user.user_id, doc_id)
+    if detail is None:
         raise HTTPException(status_code=404, detail="Document not found in your account.")
-    pages = list_document_pages(user.user_id, doc_id, include_text=False)
-    return {**doc, "pages": pages}
+    return detail
 
 
 @router.post("/{doc_id}/retry")
@@ -455,18 +456,12 @@ def get_doc_page(
     page_number: int,
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    doc = get_user_document(user.user_id, doc_id)
-    if doc is None:
+    doc_exists, page = get_user_document_page(user.user_id, doc_id, page_number)
+    if not doc_exists:
         raise HTTPException(status_code=404, detail="Document not found in your account.")
-    page = get_document_page(user.user_id, doc_id, page_number)
     if page is None:
         raise HTTPException(status_code=404, detail="Page not found.")
-    return {
-        **page,
-        "filename": doc["filename"],
-        "file_ext": doc["file_ext"],
-        "page_count": doc["page_count"],
-    }
+    return page
 
 
 @router.get("/{doc_id}/pages/{page_number}/image")
@@ -475,26 +470,49 @@ def get_doc_page_image(
     page_number: int,
     user: AuthUser = Depends(get_current_user),
 ) -> Response:
-    doc = get_user_document(user.user_id, doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail="Document not found in your account.")
     storage = get_blob_storage()
-    blob = storage.get_blob(user.user_id, doc_id, "page_image", page_number)
+    is_pg = isinstance(storage, PostgresBlobStorage)
+    if is_pg:
+        doc_exists, _filename, file_ext, blob = get_user_document_blob(
+            user.user_id, doc_id, "page_image", page_number
+        )
+        if not doc_exists:
+            raise HTTPException(status_code=404, detail="Document not found in your account.")
+    else:
+        doc = get_user_document(user.user_id, doc_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="Document not found in your account.")
+        file_ext = doc["file_ext"]
+        blob = storage.get_blob(user.user_id, doc_id, "page_image", page_number)
+
     if blob is None:
         # Lazy-render clean text pages on first view and cache them for instant repeat opens.
-        page = get_document_page(user.user_id, doc_id, page_number)
-        if page is None:
-            raise HTTPException(status_code=404, detail="Page not found.")
+        if is_pg:
+            extracted_text, orig_bytes = get_user_document_lazy_render_inputs(
+                user.user_id,
+                doc_id,
+                page_number,
+                include_original=(file_ext == "pdf"),
+            )
+            if extracted_text is None:
+                raise HTTPException(status_code=404, detail="Page not found.")
+        else:
+            _exists, page = get_user_document_page(user.user_id, doc_id, page_number)
+            if page is None:
+                raise HTTPException(status_code=404, detail="Page not found.")
+            extracted_text = page["extracted_text"]
+            orig = storage.get_blob(user.user_id, doc_id, "original", 0) if file_ext == "pdf" else None
+            orig_bytes = orig[0] if orig is not None else None
+
         rendered: bytes | None = None
-        if doc["file_ext"] == "pdf":
-            orig = storage.get_blob(user.user_id, doc_id, "original", 0)
-            if orig is not None:
+        if file_ext == "pdf":
+            if orig_bytes is not None:
                 try:
-                    rendered = render_single_pdf_page_png(orig[0], page_number)
+                    rendered = render_single_pdf_page_png(orig_bytes, page_number)
                 except ValueError:
                     rendered = None
-        elif doc["file_ext"] in ("docx", "txt"):
-            rendered = render_text_preview_png(f"Page {page_number}", page["extracted_text"])
+        elif file_ext in ("docx", "txt"):
+            rendered = render_text_preview_png(f"Page {page_number}", extracted_text)
         if not rendered:
             raise HTTPException(status_code=404, detail="Page preview image not available.")
         storage.put_blob(user.user_id, doc_id, "page_image", page_number, "image/png", rendered)
@@ -516,15 +534,27 @@ def download_doc_original(
     doc_id: int,
     user: AuthUser = Depends(get_current_user),
 ) -> Response:
-    doc = get_user_document(user.user_id, doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail="Document not found in your account.")
-    blob = get_blob_storage().get_blob(user.user_id, doc_id, "original", 0)
+    storage = get_blob_storage()
+    if isinstance(storage, PostgresBlobStorage):
+        doc_exists, filename, file_ext, blob = get_user_document_blob(
+            user.user_id, doc_id, "original", 0
+        )
+        if not doc_exists:
+            raise HTTPException(status_code=404, detail="Document not found in your account.")
+        doc_filename = filename or f"document.{file_ext}"
+        doc_ext = file_ext or "bin"
+    else:
+        doc = get_user_document(user.user_id, doc_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="Document not found in your account.")
+        doc_filename = doc["filename"]
+        doc_ext = doc["file_ext"]
+        blob = storage.get_blob(user.user_id, doc_id, "original", 0)
     if blob is None:
         raise HTTPException(status_code=404, detail="Original file not available.")
     data, content_type = blob
-    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\;\r\n' else "_" for ch in doc["filename"]) or f"document.{doc['file_ext']}"
-    utf8_name = quote(doc["filename"], safe="")
+    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\;\r\n' else "_" for ch in doc_filename) or f"document.{doc_ext}"
+    utf8_name = quote(doc_filename, safe="")
     return Response(
         content=data,
         media_type=content_type,

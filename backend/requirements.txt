@@ -1,6 +1,7 @@
 # FastAPI + Neon Postgres + pgvector
 fastapi[standard]==0.168.4
 psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
 pgvector==0.5.1
 python-dotenv==1.2.4
 

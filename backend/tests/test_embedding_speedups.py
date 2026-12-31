@@ -153,10 +153,9 @@ class TestReusableConnectionAndJobs(unittest.TestCase):
     def test_repo_status_includes_cooldown_seconds(self):
         user = AuthUser(user_id="u1", email="u1@example.com", name="U1")
         with (
-            patch.object(main, "_require_user_repo", return_value={"repo_id": 5}),
             patch.object(
                 main,
-                "get_repo_status",
+                "get_user_repo_status",
                 return_value={
                     "repo_id": 5,
                     "index_status": "embedding",

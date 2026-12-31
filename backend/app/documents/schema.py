@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from app.db import get_direct_connection, get_user_connection
+from app.db import get_direct_connection, get_user_connection, run_user_queries
 from app.schema import EMBEDDING_DIM
 
 DOCUMENTS_SCHEMA_SQL = f"""
@@ -270,38 +270,166 @@ def create_document_if_under_limit(
 
 
 def list_user_documents(user_id: str) -> list[dict]:
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
-                       status, status_message, ocr_done, ocr_total, embed_done, embed_total,
-                       warnings_json, error_message, created_at, updated_at, heartbeat_at
-                FROM documents
-                WHERE user_id = %s
-                ORDER BY created_at DESC, id DESC;
-                """,
-                (user_id,),
-            )
-            rows = cur.fetchall()
+    sql = """
+    SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
+           status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+           warnings_json, error_message, created_at, updated_at, heartbeat_at
+    FROM documents
+    WHERE user_id = %s
+    ORDER BY created_at DESC, id DESC;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id,))])
     return [_row_to_doc(r) for r in rows]
 
 
 def get_user_document(user_id: str, doc_id: int) -> dict | None:
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
-                       status, status_message, ocr_done, ocr_total, embed_done, embed_total,
-                       warnings_json, error_message, created_at, updated_at, heartbeat_at
-                FROM documents
-                WHERE user_id = %s AND id = %s;
-                """,
+    sql = """
+    SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
+           status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+           warnings_json, error_message, created_at, updated_at, heartbeat_at
+    FROM documents
+    WHERE user_id = %s AND id = %s;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id, doc_id))])
+    return _row_to_doc(rows[0]) if rows else None
+
+
+def get_user_document_detail(user_id: str, doc_id: int) -> dict | None:
+    """Fetch document metadata AND page list in one RLS-enforced RTT."""
+    doc_sql = """
+    SELECT id, filename, file_ext, mime_type, size_bytes, page_count,
+           status, status_message, ocr_done, ocr_total, embed_done, embed_total,
+           warnings_json, error_message, created_at, updated_at, heartbeat_at
+    FROM documents
+    WHERE user_id = %s AND id = %s;
+    """
+    pages_sql = """
+    SELECT page_number, method, warnings_json, ocr_done, has_image
+    FROM document_pages
+    WHERE user_id = %s AND doc_id = %s
+    ORDER BY page_number ASC;
+    """
+    doc_rows, page_rows = run_user_queries(
+        user_id,
+        [
+            (doc_sql, (user_id, doc_id)),
+            (pages_sql, (user_id, doc_id)),
+        ],
+    )
+    if not doc_rows:
+        return None
+    pages = [
+        {
+            "page_number": r[0],
+            "method": r[1],
+            "warnings": _safe_json(r[2], []),
+            "ocr_done": bool(r[3]),
+            "has_image": bool(r[4]),
+        }
+        for r in page_rows
+    ]
+    return {**_row_to_doc(doc_rows[0]), "pages": pages}
+
+
+def get_user_document_page(user_id: str, doc_id: int, page_number: int) -> tuple[bool, dict | None]:
+    """Fetch document metadata AND extracted page text in one RLS-enforced RTT."""
+    doc_sql = """
+    SELECT filename, file_ext, page_count
+    FROM documents
+    WHERE user_id = %s AND id = %s;
+    """
+    page_sql = """
+    SELECT page_number, method, warnings_json, ocr_done, has_image, extracted_text
+    FROM document_pages
+    WHERE user_id = %s AND doc_id = %s AND page_number = %s;
+    """
+    doc_rows, page_rows = run_user_queries(
+        user_id,
+        [
+            (doc_sql, (user_id, doc_id)),
+            (page_sql, (user_id, doc_id, page_number)),
+        ],
+    )
+    if not doc_rows:
+        return False, None
+    if not page_rows:
+        return True, None
+    filename, file_ext, page_count = doc_rows[0]
+    row = page_rows[0]
+    return (
+        True,
+        {
+            "doc_id": doc_id,
+            "page_number": row[0],
+            "method": row[1],
+            "warnings": _safe_json(row[2], []),
+            "ocr_done": bool(row[3]),
+            "has_image": bool(row[4]),
+            "extracted_text": row[5] or "",
+            "filename": filename,
+            "file_ext": file_ext,
+            "page_count": page_count or 0,
+        },
+    )
+
+
+def get_user_document_blob(
+    user_id: str,
+    doc_id: int,
+    kind: str,
+    page_number: int,
+) -> tuple[bool, str | None, str | None, tuple[bytes, str] | None]:
+    """Fetch document metadata AND a stored Postgres blob in one RLS-enforced RTT."""
+    doc_sql = """
+    SELECT filename, file_ext
+    FROM documents
+    WHERE user_id = %s AND id = %s;
+    """
+    blob_sql = """
+    SELECT data, content_type
+    FROM document_blobs
+    WHERE user_id = %s AND doc_id = %s AND kind = %s AND page_number = %s;
+    """
+    doc_rows, blob_rows = run_user_queries(
+        user_id,
+        [
+            (doc_sql, (user_id, doc_id)),
+            (blob_sql, (user_id, doc_id, kind, page_number)),
+        ],
+    )
+    if not doc_rows:
+        return False, None, None, None
+    filename, file_ext = doc_rows[0]
+    blob = (bytes(blob_rows[0][0]), blob_rows[0][1]) if blob_rows else None
+    return True, filename, file_ext, blob
+
+
+def get_user_document_lazy_render_inputs(
+    user_id: str,
+    doc_id: int,
+    page_number: int,
+    *,
+    include_original: bool = False,
+) -> tuple[str | None, bytes | None]:
+    """Fetch extracted text (and optionally original PDF bytes) in one RLS-enforced RTT."""
+    queries: list[tuple[str, tuple]] = [
+        (
+            "SELECT extracted_text FROM document_pages WHERE user_id = %s AND doc_id = %s AND page_number = %s;",
+            (user_id, doc_id, page_number),
+        )
+    ]
+    if include_original:
+        queries.append(
+            (
+                "SELECT data FROM document_blobs WHERE user_id = %s AND doc_id = %s AND kind = 'original' AND page_number = 0;",
                 (user_id, doc_id),
             )
-            row = cur.fetchone()
-    return _row_to_doc(row) if row else None
+        )
+    results = run_user_queries(user_id, queries)
+    page_rows = results[0]
+    text = (page_rows[0][0] or "") if page_rows else None
+    orig_bytes = bytes(results[1][0][0]) if (include_original and results[1]) else None
+    return text, orig_bytes
 
 
 _ACTIVE_DOC_STATUSES = {"uploading", "reading", "ocr", "indexing"}
@@ -680,25 +808,20 @@ def delete_document_and_citations(user_id: str, doc_id: int) -> bool:
 
 
 def list_document_chat_messages(user_id: str, *, limit: int = 200) -> list[dict]:
-    """Return newest document chat messages ordered oldest-to-newest (RLS-enforced)."""
+    """Return newest document chat messages ordered oldest-to-newest (RLS-enforced, 1 RTT)."""
     limit = max(1, min(limit, 500))
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
-                FROM (
-                    SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
-                    FROM document_chat_messages
-                    WHERE user_id = %s
-                    ORDER BY id DESC
-                    LIMIT %s
-                ) recent
-                ORDER BY id ASC;
-                """,
-                (user_id, limit),
-            )
-            rows = cur.fetchall()
+    sql = """
+    SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
+    FROM (
+        SELECT id, role, text, doc_ids_json, found, model, citations_json, is_error, created_at
+        FROM document_chat_messages
+        WHERE user_id = %s
+        ORDER BY id DESC
+        LIMIT %s
+    ) recent
+    ORDER BY id ASC;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id, limit))])
     return [
         {
             "id": str(r[0]),

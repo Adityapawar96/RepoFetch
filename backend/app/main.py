@@ -23,7 +23,7 @@ from app.config import (
     is_production,
     public_error_detail,
 )
-from app.db import check_database
+from app.db import check_database, close_pool, init_pool
 from app.documents.router import router as documents_router
 from app.documents.schema import recover_stale_document_jobs
 from app.embedding_limiter import EmbeddingDailyLimitError
@@ -52,6 +52,12 @@ from app.schema import (
     get_repo_index_started_by,
     get_repo_overview,
     get_repo_status,
+    get_user_chunk_by_id,
+    get_user_repo,
+    get_user_repo_chunks,
+    get_user_repo_messages,
+    get_user_repo_overview,
+    get_user_repo_status,
     init_schema,
     link_user_repo,
     list_chat_messages,
@@ -68,12 +74,16 @@ from app.search import hybrid_search, vector_search
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema/migrations and recover stale jobs once at startup."""
+    """Initialize database schema/migrations and warm connection pool once at startup."""
+    init_pool()
     init_schema()
     stale_minutes = get_stale_job_minutes()
     recover_stale_repo_jobs(stale_minutes)
     recover_stale_document_jobs(stale_minutes)
-    yield
+    try:
+        yield
+    finally:
+        close_pool()
 
 
 api_router = APIRouter()
@@ -200,17 +210,12 @@ def _strip_reply_after(history: list[dict], after_id: int | None) -> list[dict]:
 
 
 def _require_user_repo(user: AuthUser, repo_id: int) -> dict:
-    """Verify the authenticated user owns/linked this repo; return 404 to avoid leaking IDs."""
-    if not user_has_repo(user.user_id, repo_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Repository not found in your account.",
-        )
-    repo = get_repo_by_id(repo_id)
+    """Verify ownership AND load repo metadata in a single RLS-scoped RTT; 404 avoids leaking IDs."""
+    repo = get_user_repo(user.user_id, repo_id)
     if repo is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Repository not found.",
+            detail="Repository not found in your account.",
         )
     return repo
 
@@ -409,10 +414,12 @@ def repo_status(
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
     """Return live indexing/embedding status (incl. cooldown seconds & reset time) for a user's repo."""
-    _require_user_repo(user, repo_id)
-    st = get_repo_status(repo_id)
+    st = get_user_repo_status(user.user_id, repo_id)
     if st is None:
-        raise HTTPException(status_code=404, detail="Repository not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
     meta = get_repo_live_meta(repo_id)
     st["job_active"] = meta["job_active"]
     st["cooldown_seconds"] = meta["cooldown_seconds"]
@@ -502,10 +509,13 @@ def fetch_repo_overview(
     repo_id: int,
     user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
-    """Return the cached cited overview for the repo's current indexed commit (0 quota)."""
-    repo = _require_user_repo(user, repo_id)
-    commit_sha = (repo.get("commit_sha") or "unknown").strip().lower() or "unknown"
-    cached = get_repo_overview(repo_id, commit_sha)
+    """Return the cached cited overview for the repo's current indexed commit (0 quota, 1 RTT)."""
+    owned, commit_sha, cached = get_user_repo_overview(user.user_id, repo_id)
+    if not owned:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
     if cached is None:
         return {
             "repo_id": repo_id,
@@ -595,10 +605,10 @@ def list_chunks(
     include_content: bool = Query(default=False),
     user: AuthUser = Depends(get_current_user),
 ) -> list[dict]:
-    """Inspect stored code chunks for a repo in the user's account."""
-    _require_user_repo(user, repo_id)
+    """Inspect stored code chunks for a repo in the user's account (1 RTT)."""
     try:
-        return get_repo_chunks(
+        chunks = get_user_repo_chunks(
+            user.user_id,
             repo_id,
             file_path=file_path,
             limit=limit,
@@ -609,6 +619,12 @@ def list_chunks(
             status_code=500,
             detail=f"Could not fetch chunks ({type(exc).__name__}).",
         ) from exc
+    if chunks is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
+    return chunks
 
 
 @api_router.get("/repos/{repo_id}/chunks/{chunk_id}")
@@ -619,15 +635,24 @@ def get_single_chunk(
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
     """Fetch a single code chunk + surrounding context lines for a repo in the user's account."""
-    _require_user_repo(user, repo_id)
     try:
-        chunk = get_chunk_by_id(repo_id, chunk_id, context_lines=context)
+        owned, chunk = get_user_chunk_by_id(
+            user.user_id,
+            repo_id,
+            chunk_id,
+            context_lines=context,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail=f"Could not fetch chunk ({type(exc).__name__}).",
         ) from exc
 
+    if not owned:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
     if chunk is None:
         raise HTTPException(
             status_code=404,
@@ -765,9 +790,14 @@ def get_messages(
     repo_id: int,
     user: AuthUser = Depends(get_current_user),
 ) -> list[dict]:
-    """Fetch the logged-in user's persisted chat history for a repo."""
-    _require_user_repo(user, repo_id)
-    return list_chat_messages(user.user_id, repo_id)
+    """Fetch the logged-in user's persisted chat history for a repo (1 RTT)."""
+    messages = get_user_repo_messages(user.user_id, repo_id)
+    if messages is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found in your account.",
+        )
+    return messages
 
 
 @api_router.delete("/repos/{repo_id}/messages")

@@ -11,6 +11,7 @@ from app.db import (
     get_connection,
     get_direct_connection,
     get_user_connection,
+    run_user_queries,
 )
 from app.ingestion.parser import compute_chunk_hash
 
@@ -830,53 +831,62 @@ def cleanup_orphan_repos(*, dry_run: bool = True) -> dict:
     }
 
 
+_LIST_USER_REPOS_SQL = """
+SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
+       r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
+       r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at,
+       r.heartbeat_at,
+       COALESCE(sf.sample_files, ARRAY[]::TEXT[]) AS sample_files,
+       r.latest_commit_sha,
+       r.latest_commit_checked_at
+FROM user_repos ur
+JOIN repos r ON r.id = ur.repo_id
+LEFT JOIN LATERAL (
+    SELECT ARRAY(
+        SELECT c.file_path
+        FROM code_chunks c
+        WHERE c.repo_id = r.id
+        GROUP BY c.file_path
+        ORDER BY array_length(string_to_array(c.file_path, '/'), 1) ASC, c.file_path ASC
+        LIMIT 40
+    ) AS sample_files
+) sf ON TRUE
+WHERE ur.user_id = %s
+ORDER BY ur.added_at DESC, r.id DESC;
+"""
+
+
 def list_user_repos(user_id: str) -> list[dict]:
-    """Return ONLY repositories linked to the authenticated user (RLS-enforced)."""
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
-                       r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
-                       r.index_status, r.index_message, r.embed_done, r.embed_total, ur.added_at,
-                       r.heartbeat_at,
-                       COALESCE(sf.sample_files, ARRAY[]::TEXT[]) AS sample_files,
-                       r.latest_commit_sha,
-                       r.latest_commit_checked_at
-                FROM user_repos ur
-                JOIN repos r ON r.id = ur.repo_id
-                LEFT JOIN LATERAL (
-                    SELECT ARRAY(
-                        SELECT c.file_path
-                        FROM code_chunks c
-                        WHERE c.repo_id = r.id
-                        GROUP BY c.file_path
-                        ORDER BY array_length(string_to_array(c.file_path, '/'), 1) ASC, c.file_path ASC
-                        LIMIT 40
-                    ) AS sample_files
-                ) sf ON TRUE
-                WHERE ur.user_id = %s
-                ORDER BY ur.added_at DESC, r.id DESC;
-                """,
-                (user_id,),
-            )
-            rows = cur.fetchall()
+    """Return ONLY repositories linked to the authenticated user (RLS-enforced, 1 RTT)."""
+    (rows,) = run_user_queries(user_id, [(_LIST_USER_REPOS_SQL, (user_id,))])
     return [_row_to_repo(row) for row in rows]
 
 
+def get_user_repo(user_id: str, repo_id: int) -> dict | None:
+    """Verify ownership AND return repository metadata in one RLS-enforced RTT."""
+    sql = """
+    SELECT r.id, r.url, r.owner, r.name, r.commit_sha, r.file_count, r.chunk_count,
+           r.languages_json, r.skipped_count, r.skipped_summary_json, r.skipped_files_json,
+           r.index_status, r.index_message, r.embed_done, r.embed_total, r.ingested_at,
+           r.heartbeat_at, ARRAY[]::TEXT[] AS sample_files,
+           r.latest_commit_sha, r.latest_commit_checked_at
+    FROM user_repos ur
+    JOIN repos r ON r.id = ur.repo_id
+    WHERE ur.user_id = %s AND ur.repo_id = %s;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id, repo_id))])
+    return _row_to_repo(rows[0]) if rows else None
+
+
 def get_daily_usage(user_id: str) -> dict:
-    """Return today's repo, question, and embed counts for a user (RLS-scoped)."""
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT repos_added, questions_asked, embeds_run
-                FROM daily_usage
-                WHERE user_id = %s AND usage_date = CURRENT_DATE;
-                """,
-                (user_id,),
-            )
-            row = cur.fetchone()
+    """Return today's repo, question, and embed counts for a user (RLS-scoped, 1 RTT)."""
+    sql = """
+    SELECT repos_added, questions_asked, embeds_run
+    FROM daily_usage
+    WHERE user_id = %s AND usage_date = CURRENT_DATE;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id,))])
+    row = rows[0] if rows else None
     return {
         "repos_added": row[0] if row else 0,
         "questions_asked": row[1] if row else 0,
@@ -979,13 +989,7 @@ def refund_question_quota(user_id: str, count: int = 1) -> None:
             )
 
 
-def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[dict]:
-    """Return persisted chat messages for one (user_id, repo_id) pair (RLS-enforced)."""
-    limit = max(1, min(limit, 500))
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+_LIST_CHAT_MESSAGES_SQL = """
                 SELECT id, role, text, found, model, citations_json, is_error, created_at, follow_ups_json
                 FROM (
                     SELECT id, role, text, found, model, citations_json, is_error, created_at, follow_ups_json
@@ -995,10 +999,10 @@ def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[
                     LIMIT %s
                 ) recent
                 ORDER BY id ASC;
-                """,
-                (user_id, repo_id, limit),
-            )
-            rows = cur.fetchall()
+                """
+
+
+def _rows_to_chat_messages(rows: list[tuple]) -> list[dict]:
     return [
         {
             "id": str(row[0]),
@@ -1013,6 +1017,31 @@ def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[
         }
         for row in rows
     ]
+
+
+def get_user_repo_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[dict] | None:
+    """Verify repo ownership AND fetch newest chat messages in a single RLS-enforced RTT."""
+    limit = max(1, min(limit, 500))
+    owner_rows, msg_rows = run_user_queries(
+        user_id,
+        [
+            ("SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;", (user_id, repo_id)),
+            (_LIST_CHAT_MESSAGES_SQL, (user_id, repo_id, limit)),
+        ],
+    )
+    if not owner_rows:
+        return None
+    return _rows_to_chat_messages(msg_rows)
+
+
+def list_chat_messages(user_id: str, repo_id: int, *, limit: int = 200) -> list[dict]:
+    """Return persisted chat messages for one (user_id, repo_id) pair (RLS-enforced)."""
+    limit = max(1, min(limit, 500))
+    with get_user_connection(user_id) as conn:
+        with conn.cursor() as cur:
+            cur.execute(_LIST_CHAT_MESSAGES_SQL, (user_id, repo_id, limit))
+            rows = cur.fetchall()
+    return _rows_to_chat_messages(rows)
 
 
 def save_chat_message(
@@ -1109,6 +1138,74 @@ def list_repos() -> list[dict]:
     return [_row_to_repo(row) for row in rows]
 
 
+def get_user_repo_overview(user_id: str, repo_id: int) -> tuple[bool, str | None, dict | None]:
+    """Verify ownership AND return cached overview for current commit in one RLS-enforced RTT."""
+    sql = """
+    SELECT r.commit_sha, o.overview_json, o.model, o.generated_at
+    FROM user_repos ur
+    JOIN repos r ON r.id = ur.repo_id
+    LEFT JOIN repo_overviews o
+      ON o.repo_id = r.id
+     AND o.commit_sha = COALESCE(NULLIF(lower(btrim(r.commit_sha)), ''), 'unknown')
+    WHERE ur.user_id = %s AND ur.repo_id = %s;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (user_id, repo_id))])
+    if not rows:
+        return False, None, None
+    raw_sha, overview_json, model, generated_at = rows[0]
+    key_sha = (raw_sha or "unknown").strip().lower() or "unknown"
+    data = _safe_json_loads(overview_json, None) if overview_json else None
+    if not isinstance(data, dict):
+        return True, key_sha, None
+    return (
+        True,
+        key_sha,
+        {
+            **data,
+            "commit_sha": key_sha,
+            "model": model or data.get("model") or "",
+            "generated_at": generated_at.isoformat() if generated_at is not None else "",
+        },
+    )
+
+
+def get_user_repo_status(user_id: str, repo_id: int) -> dict | None:
+    """Verify ownership AND return live indexing/embedding status in one RLS-enforced RTT."""
+    status_sql = """
+    SELECT r.id, r.index_status, r.index_message, r.embed_done, r.embed_total,
+           COUNT(c.id), COUNT(c.embedding), r.heartbeat_at
+    FROM repos r
+    LEFT JOIN code_chunks c ON c.repo_id = r.id
+    WHERE r.id = %s
+    GROUP BY r.id;
+    """
+    owner_rows, status_rows = run_user_queries(
+        user_id,
+        [
+            ("SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;", (user_id, repo_id)),
+            (status_sql, (repo_id,)),
+        ],
+    )
+    if not owner_rows or not status_rows:
+        return None
+    row = status_rows[0]
+    total_chunks = row[5] or 0
+    total_embedded = row[6] or 0
+    heartbeat = row[7] if len(row) > 7 else None
+    return {
+        "repo_id": row[0],
+        "index_status": row[1] or "ready",
+        "index_message": row[2] or "",
+        "embed_done": max(row[3] or 0, total_embedded),
+        "embed_total": row[4] or total_chunks,
+        "total_chunks": total_chunks,
+        "total_embedded": total_embedded,
+        "heartbeat_at": heartbeat.isoformat() if heartbeat is not None else None,
+        "cooldown_seconds": 0,
+        "reset_at": None,
+    }
+
+
 def get_repo_status(repo_id: int) -> dict | None:
     """Return lightweight live indexing/embedding status for UI progress polling."""
     with get_connection() as conn:
@@ -1142,6 +1239,60 @@ def get_repo_status(repo_id: int) -> dict | None:
         "cooldown_seconds": 0,
         "reset_at": None,
     }
+
+
+def get_user_repo_chunks(
+    user_id: str,
+    repo_id: int,
+    *,
+    file_path: str | None = None,
+    limit: int = 100,
+    include_content: bool = False,
+) -> list[dict] | None:
+    """Verify ownership AND fetch stored chunks in one RLS-enforced RTT."""
+    limit = max(1, min(limit, 500))
+    columns = (
+        "id, file_path, language, symbol_name, chunk_type, start_line, end_line, content"
+        if include_content
+        else "id, file_path, language, symbol_name, chunk_type, start_line, end_line"
+    )
+    params: list = [repo_id]
+    where = "WHERE repo_id = %s"
+    if file_path:
+        where += " AND file_path = %s"
+        params.append(file_path)
+    params.append(limit)
+    sql = f"""
+    SELECT {columns}
+    FROM code_chunks
+    {where}
+    ORDER BY file_path, start_line
+    LIMIT %s;
+    """
+    owner_rows, rows = run_user_queries(
+        user_id,
+        [
+            ("SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;", (user_id, repo_id)),
+            (sql, tuple(params)),
+        ],
+    )
+    if not owner_rows:
+        return None
+    results = []
+    for row in rows:
+        item = {
+            "id": row[0],
+            "file_path": row[1],
+            "language": row[2] or "javascript",
+            "symbol_name": row[3],
+            "chunk_type": row[4],
+            "start_line": row[5],
+            "end_line": row[6],
+        }
+        if include_content:
+            item["content"] = row[7]
+        results.append(item)
+    return results
 
 
 def get_repo_chunks(
@@ -1291,6 +1442,95 @@ def _build_neighbor_context(
 
     merged = [line_map[num] for num in range(ctx_start, ctx_end + 1)]
     return ctx_start, ctx_end, "\n".join(merged)
+
+
+def get_user_chunk_by_id(
+    user_id: str,
+    repo_id: int,
+    chunk_id: int,
+    *,
+    context_lines: int = 15,
+) -> tuple[bool, dict | None]:
+    """Verify ownership AND fetch a cited chunk + context lines (1 RTT on the common path)."""
+    context_lines = max(0, min(context_lines, 100))
+    chunk_sql = """
+    SELECT
+        c.id,
+        c.repo_id,
+        c.file_path,
+        c.language,
+        c.symbol_name,
+        c.chunk_type,
+        c.start_line,
+        c.end_line,
+        c.content,
+        r.owner,
+        r.name
+    FROM code_chunks c
+    JOIN repos r ON r.id = c.repo_id
+    WHERE c.repo_id = %s AND c.id = %s;
+    """
+    owner_rows, chunk_rows = run_user_queries(
+        user_id,
+        [
+            ("SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;", (user_id, repo_id)),
+            (chunk_sql, (repo_id, chunk_id)),
+        ],
+    )
+    if not owner_rows:
+        return False, None
+    if not chunk_rows:
+        return True, None
+
+    (
+        c_id,
+        c_repo_id,
+        file_path,
+        language,
+        symbol_name,
+        chunk_type,
+        start_line,
+        end_line,
+        content,
+        owner,
+        name,
+    ) = chunk_rows[0]
+
+    if language == "jupyter":
+        ctx_start, ctx_end, ctx_content = start_line, end_line, content
+    else:
+        disk_ctx = _read_disk_context(owner, name, file_path, start_line, end_line, context_lines)
+        if disk_ctx is not None:
+            ctx_start, ctx_end, ctx_content = disk_ctx
+        else:
+            with get_connection() as conn:
+                ctx_start, ctx_end, ctx_content = _build_neighbor_context(
+                    conn,
+                    c_repo_id,
+                    file_path,
+                    start_line,
+                    end_line,
+                    content,
+                    context_lines,
+                )
+
+    return (
+        True,
+        {
+            "id": c_id,
+            "repo_id": c_repo_id,
+            "file_path": file_path,
+            "language": language or "javascript",
+            "symbol_name": symbol_name,
+            "chunk_type": chunk_type,
+            "start_line": start_line,
+            "end_line": end_line,
+            "content": content,
+            "context_start_line": ctx_start,
+            "context_end_line": ctx_end,
+            "context_content": ctx_content,
+        },
+    )
 
 
 def get_chunk_by_id(repo_id: int, chunk_id: int, *, context_lines: int = 15) -> dict | None:

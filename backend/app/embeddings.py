@@ -30,7 +30,7 @@ from app.config import (
     get_embed_max_batch_tokens,
     get_gemini_api_key,
 )
-from app.db import get_connection
+from app.db import get_connection, open_raw_connection
 from app.embedding_limiter import (
     EmbeddingCancelledError,
     EmbeddingDailyLimitError,
@@ -187,7 +187,7 @@ def _parse_retry_wait(message: str, attempt: int) -> float:
 class _ReusableConnection:
     """Holds one Postgres connection across batches, committing each batch and reconnecting if dropped."""
 
-    def __init__(self, conn_factory: Callable[[], psycopg.Connection] = get_connection) -> None:
+    def __init__(self, conn_factory: Callable[[], psycopg.Connection] = open_raw_connection) -> None:
         self._conn_factory = conn_factory
         self._conn: psycopg.Connection | None = None
 

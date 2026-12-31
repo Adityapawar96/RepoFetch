@@ -181,6 +181,7 @@ const VIRTUALIZE_THRESHOLD = 250;
 const VIRTUAL_LINE_HEIGHT = 20.16; // 12px * 1.68
 const VIRTUAL_OVERSCAN = 40;
 const PRE_PADDING_TOP = 12; // 0.75rem
+const TOKEN_BLOCK_SIZE = 200;
 
 export default function CodeViewer({
   chunk,
@@ -199,8 +200,9 @@ export default function CodeViewer({
   const lastHighlightedRef = useRef(null);
   const preRef = useRef(null);
   const containerRef = useRef(null);
-  const highlightedRangesRef = useRef(new Set());
+  const highlightedBlocksRef = useRef(new Set());
   const tokenCacheKeyRef = useRef("");
+  const scrollHlTimerRef = useRef(null);
 
   const displayContent = chunk?.context_content ?? chunk?.content ?? "";
   const displayStartLine = chunk?.context_start_line ?? chunk?.start_line ?? 1;
@@ -213,7 +215,7 @@ export default function CodeViewer({
     const cacheKey = `${chunk?.id ?? ""}|${chunk?.file_path ?? ""}|${shikiTheme}|${rawLines.length}`;
     if (tokenCacheKeyRef.current !== cacheKey) {
       tokenCacheKeyRef.current = cacheKey;
-      highlightedRangesRef.current.clear();
+      highlightedBlocksRef.current.clear();
       setTokenMap(null);
       if (isVirtualized && chunk) {
         const targetIdx = Math.max(0, (chunk.start_line ?? displayStartLine) - displayStartLine);
@@ -226,7 +228,8 @@ export default function CodeViewer({
     }
   }, [chunk?.id, chunk?.file_path, chunk?.start_line, displayStartLine, shikiTheme, rawLines.length, isVirtualized]);
 
-  // Tokenize full file for small files (<= 250 lines) or ONLY the active slice for large files.
+  // Tokenize full file for small files (<= 250 lines) or aligned 200-line blocks on demand
+  // (immediate for initial viewport, debounced during rapid scroll so frames stay smooth).
   useEffect(() => {
     let cancelled = false;
     const total = rawLines.length;
@@ -235,28 +238,46 @@ export default function CodeViewer({
       return undefined;
     }
 
-    const sliceStart = isVirtualized ? Math.max(0, scrollWindow.start - 40) : 0;
-    const sliceEnd = isVirtualized ? Math.min(total, scrollWindow.end + 40) : total;
-    const rangeKey = `${sliceStart}:${sliceEnd}`;
-    if (highlightedRangesRef.current.has(rangeKey)) return undefined;
+    const firstBlock = isVirtualized ? Math.floor(scrollWindow.start / TOKEN_BLOCK_SIZE) : 0;
+    const lastBlock = isVirtualized
+      ? Math.floor(Math.max(0, scrollWindow.end - 1) / TOKEN_BLOCK_SIZE)
+      : 0;
+    const missingBlocks = [];
+    for (let b = firstBlock; b <= lastBlock; b += 1) {
+      if (!highlightedBlocksRef.current.has(b)) missingBlocks.push(b);
+    }
+    if (missingBlocks.length === 0) return undefined;
 
-    async function highlight() {
+    const isInitialPass = highlightedBlocksRef.current.size === 0;
+    const delayMs = isVirtualized && !isInitialPass ? 90 : 0;
+
+    async function highlightMissing() {
       try {
         const highlighter = await getHighlighter();
         const targetLang = detectLanguage(chunk?.file_path, chunk?.language);
         const loadedLang = await ensureLanguage(highlighter, targetLang);
-        const sliceText = rawLines.slice(sliceStart, sliceEnd).join("\n");
-        const result = highlighter.codeToTokens(sliceText, {
-          lang: loadedLang,
-          theme: shikiTheme,
-        });
-        if (!cancelled) {
-          highlightedRangesRef.current.add(rangeKey);
+        if (cancelled) return;
+        const updates = [];
+        for (const b of missingBlocks) {
+          if (highlightedBlocksRef.current.has(b)) continue;
+          const bStart = isVirtualized ? b * TOKEN_BLOCK_SIZE : 0;
+          const bEnd = isVirtualized ? Math.min(total, bStart + TOKEN_BLOCK_SIZE) : total;
+          const sliceText = rawLines.slice(bStart, bEnd).join("\n");
+          const result = highlighter.codeToTokens(sliceText, {
+            lang: loadedLang,
+            theme: shikiTheme,
+          });
+          highlightedBlocksRef.current.add(b);
+          updates.push({ bStart, tokens: result.tokens });
+        }
+        if (!cancelled && updates.length > 0) {
           setTokenMap((prev) => {
             const next = prev ? new Map(prev) : new Map();
-            result.tokens.forEach((toks, offset) => {
-              next.set(sliceStart + offset, toks);
-            });
+            for (const u of updates) {
+              u.tokens.forEach((toks, offset) => {
+                next.set(u.bStart + offset, toks);
+              });
+            }
             return next;
           });
         }
@@ -265,9 +286,18 @@ export default function CodeViewer({
       }
     }
 
-    highlight();
+    if (scrollHlTimerRef.current) clearTimeout(scrollHlTimerRef.current);
+    if (delayMs > 0) {
+      scrollHlTimerRef.current = setTimeout(highlightMissing, delayMs);
+    } else {
+      highlightMissing();
+    }
     return () => {
       cancelled = true;
+      if (scrollHlTimerRef.current) {
+        clearTimeout(scrollHlTimerRef.current);
+        scrollHlTimerRef.current = null;
+      }
     };
   }, [chunk?.id, chunk?.file_path, chunk?.language, displayContent, shikiTheme, isVirtualized, scrollWindow.start, scrollWindow.end]);
 

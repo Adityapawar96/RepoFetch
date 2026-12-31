@@ -678,10 +678,9 @@ html.dark {
   }
 }
 
-/* Skip layout/paint for offscreen chat messages on long threads */
+/* Keep message layout predictable during jump-scrolling (composer isolation handles typing speed) */
 .rf-chat-msg {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 160px;
+  min-width: 0;
 }
 
 /* Shiki code panel layout, Ledger new-file sweep & borrowed Instrument same-file gutter track */

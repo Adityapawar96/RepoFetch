@@ -332,7 +332,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
 
     if (demoPhase === "typing") {
       if (typedLen < fullLen) {
-        const t = setTimeout(() => setTypedLen((n) => n + 1), 20);
+        const t = setTimeout(() => setTypedLen((n) => Math.min(fullLen, n + 2)), 45);
         return () => clearTimeout(t);
       }
       const t = setTimeout(() => setDemoPhase("answering"), 180);
@@ -353,13 +353,16 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     return () => clearTimeout(t);
   }, [demoPhase, reducedMotion, stepIdx, typedLen]);
 
-  // Initialize demo cleanly on first mount when motion is allowed.
+  // Keep the complete Verify state painted initially so mobile LCP/TBT stay crisp;
+  // begin the auto-cycling typing demo after initial settle (or reduced-motion stays static).
   useEffect(() => {
-    if (!reducedMotion) {
+    if (reducedMotion) return undefined;
+    const t = setTimeout(() => {
       setStepIdx(0);
       setTypedLen(0);
       setDemoPhase("typing");
-    }
+    }, 2500);
+    return () => clearTimeout(t);
   }, [reducedMotion]);
 
   // Update sliding indicator position (both X & Y so wrapped mobile tabs stay aligned).

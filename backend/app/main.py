@@ -3,6 +3,7 @@
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import json
 import logging
 import threading
 import time
@@ -11,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.auth import AuthUser, get_current_user
@@ -37,7 +39,7 @@ from app.embeddings import (
 from app.ingestion.git_loader import fetch_latest_default_branch_commit, parse_github_url
 from app.ingestion.pipeline import ingest_repository
 from app.overview import generate_repo_overview
-from app.rag import answer_question
+from app.rag import answer_question, stream_answer_question
 from app.reranker import rerank_chunks
 from app.schema import (
     clear_chat_messages,
@@ -91,6 +93,20 @@ async def lifespan(_app: FastAPI):
 api_router = APIRouter()
 
 
+class _SelectiveGZipMiddleware:
+    """Apply GZip compression everywhere except SSE `/stream` routes (avoids chunk buffering)."""
+
+    def __init__(self, app, minimum_size: int = 500) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=minimum_size)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope.get("path", "").endswith("/stream"):
+            await self.app(scope, receive, send)
+            return
+        await self.gzip(scope, receive, send)
+
+
 def create_app() -> FastAPI:
     """Create the FastAPI app (disabling OpenAPI/docs routes in production)."""
     prod = is_production()
@@ -104,7 +120,7 @@ def create_app() -> FastAPI:
         openapi_url=None if prod else "/openapi.json",
     )
 
-    application.add_middleware(GZipMiddleware, minimum_size=500)
+    application.add_middleware(_SelectiveGZipMiddleware, minimum_size=500)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=get_allowed_origins(),
@@ -915,6 +931,131 @@ def ask_repo(
                 "Answer generation failed. Please retry.",
             ),
         ) from exc
+
+
+def _format_sse(event: str, payload: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@api_router.post("/repos/{repo_id}/ask/stream")
+def ask_repo_stream(
+    repo_id: int,
+    payload: AskRequest,
+    user: AuthUser = Depends(get_current_user),
+):
+    """Stream a grounded repo answer via SSE while preserving full citation verification."""
+    _require_user_repo(user, repo_id)
+
+    cleaned = payload.question.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
+    limit = get_max_questions_per_day()
+    allowed, used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    history = _strip_reply_after(
+        list_chat_messages(user.user_id, repo_id, limit=12),
+        payload.replace_after_id,
+    )
+    user_msg = save_chat_message(user.user_id, repo_id, role="user", text=cleaned)
+    stop_event = threading.Event()
+
+    def _event_stream():
+        refunded = False
+        try:
+            yield _format_sse("user_message", {"user_message": user_msg})
+            for evt in stream_answer_question(
+                repo_id,
+                cleaned,
+                history=history,
+                top_k=payload.top_k,
+                mode=payload.mode,
+                should_stop=stop_event.is_set,
+            ):
+                etype = evt["event"]
+                if etype == "status":
+                    yield _format_sse("status", {"stage": evt["stage"]})
+                elif etype == "delta":
+                    yield _format_sse("delta", {"text": evt["text"]})
+                elif etype == "result":
+                    data = evt["data"]
+                    bot_msg = save_chat_message(
+                        user.user_id,
+                        repo_id,
+                        role="assistant",
+                        text=data["answer"],
+                        found=data["found"],
+                        model=data["model"],
+                        citations=data.get("citations") or [],
+                        follow_ups=data.get("follow_ups") or [],
+                    )
+                    replaced_message_id = None
+                    if payload.replace_after_id is not None:
+                        replaced_message_id = delete_assistant_reply_after(
+                            user.user_id, repo_id, payload.replace_after_id
+                        )
+                    yield _format_sse(
+                        "final",
+                        {
+                            **data,
+                            "user_message": user_msg,
+                            "assistant_message": bot_msg,
+                            "replaced_message_id": replaced_message_id,
+                            "questions_used_today": used,
+                            "questions_limit": limit,
+                        },
+                    )
+        except GeneratorExit:
+            stop_event.set()
+            raise
+        except EmbeddingDailyLimitError as exc:
+            if not refunded:
+                refunded = True
+                _safe_refund_question_quota(user.user_id, 1)
+            save_chat_message(
+                user.user_id,
+                repo_id,
+                role="assistant",
+                text=str(exc),
+                is_error=True,
+            )
+            yield _format_sse("error", {"detail": str(exc), "status": 429})
+        except Exception as exc:
+            if not refunded:
+                refunded = True
+                _safe_refund_question_quota(user.user_id, 1)
+            detail = public_error_detail(
+                f"Answer generation failed ({type(exc).__name__}). Check GEMINI_API_KEY and terminal logs.",
+                "Answer generation failed. Please retry.",
+            )
+            logging.getLogger("repofetch").error(
+                "Ask stream failed for repo %s (%s).", repo_id, type(exc).__name__
+            )
+            save_chat_message(
+                user.user_id,
+                repo_id,
+                role="assistant",
+                text=public_error_detail(
+                    f"Answer generation failed ({type(exc).__name__}).",
+                    "Answer generation failed. Please retry.",
+                ),
+                is_error=True,
+            )
+            yield _format_sse("error", {"detail": detail, "status": 502})
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 app = create_app()

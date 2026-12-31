@@ -1141,6 +1141,17 @@ html.dark .rf-landing-shell {
   animation: rf-lp-caret 1.1s steps(1, end) infinite;
 }
 
+.rf-stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background-color: var(--rf-primary);
+  animation: rf-lp-caret 0.9s steps(1, end) infinite;
+}
+
 .rf-lp-caret[data-paused="true"] {
   animation: none;
   opacity: 1;
@@ -1183,6 +1194,7 @@ html.dark .rf-landing-shell {
   }
 
   .rf-lp-caret,
+  .rf-stream-caret,
   .rf-lp-panel-fade,
   .rf-lp-accordion-panel,
   .rf-lp-nav,

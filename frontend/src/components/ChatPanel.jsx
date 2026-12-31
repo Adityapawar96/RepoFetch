@@ -388,6 +388,12 @@ function StructuredAnswer({ text, citations, onOpenCitation, activeChunkId, acti
   );
 }
 
+const REPO_STAGE_LABELS = {
+  searching: "Searching indexed code…",
+  reranking: "Ranking relevant snippets…",
+  writing: "Writing answer…",
+};
+
 const AssistantMessage = memo(function AssistantMessage({
   msg,
   activeChunkId,
@@ -399,6 +405,7 @@ const AssistantMessage = memo(function AssistantMessage({
 }) {
   const [copied, setCopied] = useState(false);
   const [pulseCount, setPulseCount] = useState(0);
+  const isStreaming = Boolean(msg.streaming);
 
   const uniqueCitations = useMemo(() => {
     if (!msg.citations || msg.citations.length === 0) return [];
@@ -429,6 +436,19 @@ const AssistantMessage = memo(function AssistantMessage({
     );
   }
 
+  if (isStreaming && !msg.text) {
+    const stageLabel = msg.stageLabel || REPO_STAGE_LABELS[msg.stage] || "Searching indexed code…";
+    return (
+      <article
+        className="rf-fade-enter flex items-center gap-3 py-1 text-[14px] text-[var(--rf-text-muted)]"
+        aria-label={stageLabel}
+      >
+        <PixelLoader size={3} label={stageLabel} />
+        <span>{stageLabel}</span>
+      </article>
+    );
+  }
+
   return (
     <article
       className={cn("rf-chat-msg space-y-3", pulseCount > 0 && "rf-answer-pulse rounded-[var(--rf-radius-row)]")}
@@ -439,18 +459,25 @@ const AssistantMessage = memo(function AssistantMessage({
       {msg.found === false ? (
         <p className="text-[15.5px] leading-[1.65] text-[var(--rf-text-muted)]">{msg.text}</p>
       ) : (
-        <StructuredAnswer
-          text={msg.text}
-          citations={msg.citations}
-          onOpenCitation={onOpenCitation}
-          activeChunkId={activeChunkId}
-          activeFilePath={activeFilePath}
-          onPulse={() => setPulseCount((n) => n + 1)}
-        />
+        <div className="relative">
+          <StructuredAnswer
+            text={msg.text}
+            citations={msg.citations}
+            onOpenCitation={onOpenCitation}
+            activeChunkId={activeChunkId}
+            activeFilePath={activeFilePath}
+            onPulse={() => setPulseCount((n) => n + 1)}
+          />
+          {isStreaming && <span aria-hidden="true" className="rf-stream-caret mt-1" />}
+        </div>
+      )}
+
+      {msg.stopped && (
+        <p className="text-[12px] text-[var(--rf-text-muted)]">Stopped generating.</p>
       )}
 
       {/* Direction B (Instrument): tactile pill source strip */}
-      {uniqueCitations.length > 0 && (
+      {!isStreaming && uniqueCitations.length > 0 && (
         <div
           className="flex flex-wrap gap-2 pt-1.5"
           aria-label="Verified citations"
@@ -501,6 +528,7 @@ const AssistantMessage = memo(function AssistantMessage({
       )}
 
       {/* Subtle icon-only action row */}
+      {!isStreaming && (
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -528,8 +556,9 @@ const AssistantMessage = memo(function AssistantMessage({
           </button>
         )}
       </div>
+      )}
 
-      {followUps.length > 0 && onAskFollowUp && (
+      {!isStreaming && followUps.length > 0 && onAskFollowUp && (
         <div
           className="flex flex-wrap gap-2 pt-1"
           aria-label="Suggested follow-up questions"
@@ -742,6 +771,10 @@ export default function ChatPanel({
     }
   }, [scrollToBottomTrigger, messagesLoading, selectedRepo?.repo_id]);
 
+  const stickToBottomRef = useRef(true);
+  const streamingMsg = messages.find((m) => m.streaming);
+  const streamingTextLen = streamingMsg?.text?.length ?? 0;
+
   useEffect(() => {
     const repoId = selectedRepo?.repo_id ?? null;
     const sameRepo = repoId === prevRepoIdRef.current;
@@ -749,6 +782,7 @@ export default function ChatPanel({
     const startedAsking = asking && !prevAskingRef.current;
 
     if (sameRepo && !messagesLoading && (addedMessage || startedAsking)) {
+      stickToBottomRef.current = true;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const scrollEl = scrollContainerRef.current;
       requestAnimationFrame(() => {
@@ -769,6 +803,15 @@ export default function ChatPanel({
     prevMsgCountRef.current = messages.length;
     prevAskingRef.current = asking;
   }, [selectedRepo?.repo_id, messages.length, asking, messagesLoading]);
+
+  // Keep viewport anchored to the bottom while streaming ONLY if the user hasn't scrolled up.
+  useEffect(() => {
+    if (!streamingTextLen || !stickToBottomRef.current) return;
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [streamingTextLen]);
 
   async function handleEmptyAdd(e) {
     e.preventDefault();
@@ -966,8 +1009,10 @@ export default function ChatPanel({
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
+          const el = e.currentTarget;
           const repoId = selectedRepo?.repo_id;
-          if (repoId && scrollPositionsRef) scrollPositionsRef.current[repoId] = e.currentTarget.scrollTop;
+          if (repoId && scrollPositionsRef) scrollPositionsRef.current[repoId] = el.scrollTop;
+          stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
         }}
         className="rf-scroll flex-1 overflow-y-auto px-5 py-6"
         aria-live="polite"
@@ -1079,7 +1124,7 @@ export default function ChatPanel({
               );
             })()}
 
-            {asking && (
+            {asking && !streamingMsg && (
               <div
                 className="rf-fade-enter flex items-center gap-3 py-1 text-[14px] text-[var(--rf-text-muted)]"
                 aria-label="Generating answer"

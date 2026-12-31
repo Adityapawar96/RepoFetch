@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 import threading
 import time
@@ -11,6 +12,7 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.auth import AuthUser, get_current_user
@@ -25,7 +27,7 @@ from app.config import (
     public_error_detail,
 )
 from app.documents.extractor import render_single_pdf_page_png, render_text_preview_png
-from app.documents.rag import answer_document_question
+from app.documents.rag import answer_document_question, stream_answer_document_question
 from app.embedding_limiter import EmbeddingDailyLimitError
 from app.documents.schema import (
     clear_document_chat_messages,
@@ -382,6 +384,168 @@ def ask_documents(
                 "Document answer failed. Please retry.",
             ),
         ) from exc
+
+
+def _format_doc_sse(event: str, payload: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@router.post("/ask/stream")
+def ask_documents_stream(
+    payload: DocumentAskRequest,
+    user: AuthUser = Depends(get_current_user),
+):
+    """Stream a grounded document answer via SSE while preserving full page-citation verification."""
+    cleaned = payload.question.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+    if payload.mode not in {"vector", "hybrid", "hybrid_rerank"}:
+        raise HTTPException(status_code=400, detail="Unsupported mode. Choose: vector, hybrid, hybrid_rerank.")
+
+    user_docs = list_user_documents(user.user_id)
+    owned_ready = {d["doc_id"]: d for d in user_docs if d["status"] == "ready"}
+
+    if payload.doc_ids is not None and len(payload.doc_ids) > 0:
+        owned_all = {d["doc_id"]: d for d in user_docs}
+        for did in payload.doc_ids:
+            if did not in owned_all:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Document not found in your account.",
+                )
+        target_ids = [did for did in dict.fromkeys(payload.doc_ids) if did in owned_ready]
+        if not target_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Selected document(s) are still processing or failed. Wait until status is Ready.",
+            )
+    else:
+        target_ids = list(owned_ready.keys())
+        if not target_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Upload and wait for at least one document to finish indexing first.",
+            )
+
+    limit = get_max_questions_per_day()
+    allowed, used = consume_question_quota(user.user_id, limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily question limit reached ({limit}/day). Try again tomorrow.",
+        )
+
+    history = _strip_doc_reply_after(
+        list_document_chat_messages(user.user_id, limit=12),
+        payload.replace_after_id,
+    )
+    user_msg = save_document_chat_message(user.user_id, role="user", text=cleaned, doc_ids=target_ids)
+    stop_event = threading.Event()
+
+    def _event_stream():
+        used_now = used
+        consumed_units = 1
+        refunded = False
+
+        def _consume_extra_summary_call() -> bool:
+            nonlocal used_now, consumed_units
+            ok, new_used = consume_question_quota(user.user_id, limit)
+            if ok:
+                used_now = new_used
+                consumed_units += 1
+            return ok
+
+        try:
+            yield _format_doc_sse("user_message", {"user_message": user_msg})
+            for evt in stream_answer_document_question(
+                user.user_id,
+                target_ids,
+                cleaned,
+                history=history,
+                top_k=payload.top_k,
+                mode=payload.mode,
+                consume_extra_call=_consume_extra_summary_call,
+                should_stop=stop_event.is_set,
+            ):
+                etype = evt["event"]
+                if etype == "status":
+                    out = {"stage": evt["stage"]}
+                    if evt.get("label"):
+                        out["label"] = evt["label"]
+                    yield _format_doc_sse("status", out)
+                elif etype == "delta":
+                    yield _format_doc_sse("delta", {"text": evt["text"]})
+                elif etype == "result":
+                    data = evt["data"]
+                    bot_msg = save_document_chat_message(
+                        user.user_id,
+                        role="assistant",
+                        text=data["answer"],
+                        doc_ids=target_ids,
+                        found=data["found"],
+                        model=data["model"],
+                        citations=data.get("citations") or [],
+                    )
+                    replaced_message_id = None
+                    if payload.replace_after_id is not None:
+                        replaced_message_id = delete_document_assistant_reply_after(
+                            user.user_id, payload.replace_after_id
+                        )
+                    yield _format_doc_sse(
+                        "final",
+                        {
+                            **data,
+                            "doc_ids": target_ids,
+                            "user_message": user_msg,
+                            "assistant_message": bot_msg,
+                            "replaced_message_id": replaced_message_id,
+                            "questions_used_today": used_now,
+                            "questions_limit": limit,
+                        },
+                    )
+        except GeneratorExit:
+            stop_event.set()
+            raise
+        except EmbeddingDailyLimitError as exc:
+            if not refunded:
+                refunded = True
+                _safe_refund_question_quota(user.user_id, consumed_units)
+            save_document_chat_message(
+                user.user_id,
+                role="assistant",
+                text=str(exc),
+                doc_ids=target_ids,
+                is_error=True,
+            )
+            yield _format_doc_sse("error", {"detail": str(exc), "status": 429})
+        except Exception as exc:
+            if not refunded:
+                refunded = True
+                _safe_refund_question_quota(user.user_id, consumed_units)
+            detail = public_error_detail(
+                f"Document answer failed ({type(exc).__name__}).",
+                "Document answer failed. Please retry.",
+            )
+            logging.getLogger("repofetch").error(
+                "Document ask stream failed (%s).", type(exc).__name__
+            )
+            save_document_chat_message(
+                user.user_id,
+                role="assistant",
+                text=detail,
+                doc_ids=target_ids,
+                is_error=True,
+            )
+            yield _format_doc_sse("error", {"detail": detail, "status": 502})
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/{doc_id}")

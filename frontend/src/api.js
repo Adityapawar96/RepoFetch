@@ -120,6 +120,112 @@ export function clearMessages(repoId) {
   });
 }
 
+async function _streamSseRequest(path, payload, { signal, onEvent, retryOn401 = true } = {}) {
+  const token = await getAccessToken();
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (res.status === 401 && retryOn401) {
+    clearCachedToken();
+    const refreshed = await getAccessToken({ forceRefresh: true });
+    if (refreshed) {
+      return _streamSseRequest(path, payload, { signal, onEvent, retryOn401: false });
+    }
+    if (onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    }
+  }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body && typeof body.detail === "string") {
+        message = body.detail;
+      }
+    } catch {
+      // Keep default status message when error body is not JSON.
+    }
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
+  }
+
+  if (!res.body) {
+    throw new Error("Streaming is unavailable in this browser.");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalData = null;
+
+  const dispatchFrame = (rawFrame) => {
+    const frame = rawFrame.replace(/\r/g, "").trim();
+    if (!frame) return;
+    let eventName = "message";
+    const dataLines = [];
+    for (const line of frame.split("\n")) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) return;
+    let data = null;
+    try {
+      data = JSON.parse(dataLines.join("\n"));
+    } catch {
+      return;
+    }
+    if (eventName === "error") {
+      const err = new Error(data?.detail || "Answer generation failed.");
+      if (data?.status) err.status = data.status;
+      throw err;
+    }
+    if (eventName === "final") {
+      finalData = data;
+    }
+    onEvent?.(eventName, data);
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIdx = buffer.search(/\r?\n\r?\n/);
+    while (sepIdx !== -1) {
+      const sepMatch = buffer.slice(sepIdx).match(/^\r?\n\r?\n/);
+      const sepLen = sepMatch ? sepMatch[0].length : 2;
+      const frame = buffer.slice(0, sepIdx);
+      buffer = buffer.slice(sepIdx + sepLen);
+      dispatchFrame(frame);
+      sepIdx = buffer.search(/\r?\n\r?\n/);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    dispatchFrame(buffer);
+  }
+  if (!finalData) {
+    throw new Error("Connection closed before the answer completed.");
+  }
+  return finalData;
+}
+
 export function askRepo(repoId, question, topK = 5, { replaceAfterId = null, signal } = {}) {
   const payload = { question, top_k: topK };
   if (replaceAfterId != null) {
@@ -130,6 +236,19 @@ export function askRepo(repoId, question, topK = 5, { replaceAfterId = null, sig
     body: JSON.stringify(payload),
     signal,
   });
+}
+
+export function askRepoStream(
+  repoId,
+  question,
+  topK = 5,
+  { replaceAfterId = null, signal, onEvent } = {}
+) {
+  const payload = { question, top_k: topK };
+  if (replaceAfterId != null) {
+    payload.replace_after_id = replaceAfterId;
+  }
+  return _streamSseRequest(`/repos/${repoId}/ask/stream`, payload, { signal, onEvent });
 }
 
 export function fetchChunk(repoId, chunkId) {
@@ -233,4 +352,21 @@ export function askDocuments(question, docIds = null, topK = 6, { replaceAfterId
     body: JSON.stringify(payload),
     signal,
   });
+}
+
+export function askDocumentsStream(
+  question,
+  docIds = null,
+  topK = 6,
+  { replaceAfterId = null, signal, onEvent } = {}
+) {
+  const payload = {
+    question,
+    doc_ids: docIds && docIds.length > 0 ? docIds : null,
+    top_k: topK,
+  };
+  if (replaceAfterId != null) {
+    payload.replace_after_id = replaceAfterId;
+  }
+  return _streamSseRequest("/documents/ask/stream", payload, { signal, onEvent });
 }

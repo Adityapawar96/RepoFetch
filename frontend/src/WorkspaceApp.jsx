@@ -75,8 +75,8 @@ function runBadgeTransition(sourceEl, targetSelector, applyState) {
     });
 }
 import {
-  askDocuments,
-  askRepo,
+  askDocumentsStream,
+  askRepoStream,
   checkRepoUpdates,
   clearDocumentMessages,
   clearMessages,
@@ -122,6 +122,7 @@ import {
   setCachedChunk,
   setCachedDocPage,
 } from "./lib/docCache.js";
+import { createWordStreamer } from "./lib/streamReveal.js";
 import { useBackToClose } from "./lib/useBackToClose.js";
 
 export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme }) {
@@ -548,38 +549,87 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     const active = docAskControllerRef.current;
     if (!active) return;
     docAskControllerRef.current = null;
+    active.streamer?.stop();
     try { active.controller.abort(); } catch {}
-    setDocMessages((prev) => prev.filter((m) => m.id !== active.tempId));
+    const partial = active.streamer?.getDisplayed() || "";
+    if (partial.trim()) {
+      setDocMessages((prev) =>
+        prev.map((m) =>
+          m.id === active.streamId ? { ...m, text: partial, streaming: false, stopped: true } : m
+        )
+      );
+      setDocStoppedNotice("Stopped here — the server may still finish and count this question toward your daily limit.");
+    } else {
+      setDocMessages((prev) => prev.filter((m) => m.id !== active.tempId && m.id !== active.streamId));
+      setDocRestoredQuestion({ text: active.question, seq: Date.now() });
+      setDocStoppedNotice(
+        "Stopped here — the server may still finish and count this question toward your daily limit."
+      );
+    }
     setDocAsking(false);
-    setDocRestoredQuestion({ text: active.question, seq: Date.now() });
-    setDocStoppedNotice(
-      "Stopped here — the server may still finish and count this question toward your daily limit."
-    );
   }
 
   async function handleAskDocs(question, opts = {}) {
     if (docAsking) return;
-    const tempId = `du-${Date.now()}`;
+    const now = Date.now();
+    const tempId = `du-${now}`;
+    const streamId = `da-stream-${now}`;
     const tempUser = { id: tempId, role: "user", text: question };
+    const streamPlaceholder = {
+      id: streamId,
+      role: "assistant",
+      text: "",
+      citations: [],
+      streaming: true,
+      stage: "searching",
+    };
     const controller = new AbortController();
-    docAskControllerRef.current = { controller, tempId, question };
+    const streamer = createWordStreamer(
+      (displayed) => {
+        if (controller.signal.aborted) return;
+        setDocMessages((prev) =>
+          prev.map((m) => (m.id === streamId ? { ...m, text: displayed } : m))
+        );
+      },
+      { intervalMs: 24 }
+    );
+    docAskControllerRef.current = { controller, tempId, streamId, question, streamer };
     setDocStoppedNotice("");
-    setDocMessages((prev) => [...prev, tempUser]);
+    setDocMessages((prev) => [...prev, tempUser, streamPlaceholder]);
     setDocAsking(true);
     try {
-      const res = await askDocuments(question, selectedDocIds, 6, {
+      const res = await askDocumentsStream(question, selectedDocIds, 6, {
         replaceAfterId: opts.replaceAfterId ?? null,
         signal: controller.signal,
+        onEvent(eventName, data) {
+          if (controller.signal.aborted) return;
+          if (eventName === "user_message" && data?.user_message) {
+            setDocMessages((prev) =>
+              prev.map((m) => (m.id === tempId ? data.user_message : m))
+            );
+          } else if (eventName === "status") {
+            setDocMessages((prev) =>
+              prev.map((m) =>
+                m.id === streamId
+                  ? { ...m, stage: data?.stage || m.stage, stageLabel: data?.label || "" }
+                  : m
+              )
+            );
+          } else if (eventName === "delta" && data?.text) {
+            streamer.push(data.text);
+          }
+        },
       });
+      streamer.stop();
       if (controller.signal.aborted) return;
       setDocMessages((prev) => {
         const withoutOldReply = res.replaced_message_id
           ? prev.filter((m) => String(m.id) !== String(res.replaced_message_id))
           : prev;
-        const replaced = res.user_message
+        const withUser = res.user_message
           ? withoutOldReply.map((m) => (m.id === tempUser.id ? res.user_message : m))
           : withoutOldReply;
-        return [...replaced, res.assistant_message];
+        return withUser.map((m) => (m.id === streamId ? res.assistant_message : m));
       });
       if (res.questions_used_today != null) {
         setUsage((prev) => ({
@@ -590,12 +640,17 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
         }));
       }
     } catch (err) {
+      streamer.stop();
       if (err?.name === "AbortError" || controller.signal.aborted) return;
-      setDocMessages((prev) => [
-        ...prev,
-        { id: `de-${Date.now()}`, role: "assistant", text: err.message, isError: true, citations: [] },
-      ]);
+      setDocMessages((prev) =>
+        prev.map((m) =>
+          m.id === streamId
+            ? { id: `de-${Date.now()}`, role: "assistant", text: err.message, isError: true, citations: [] }
+            : m
+        )
+      );
     } finally {
+      streamer.stop();
       if (docAskControllerRef.current?.controller === controller) {
         docAskControllerRef.current = null;
         setDocAsking(false);
@@ -1047,34 +1102,71 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     const active = askControllersRef.current[repoId];
     if (!active) return;
     delete askControllersRef.current[repoId];
+    active.streamer?.stop();
     try { active.controller.abort(); } catch {}
-    setMessagesByRepo((prev) => ({
-      ...prev,
-      [repoId]: (prev[repoId] || []).filter((m) => m.id !== active.tempId),
-    }));
+    const partial = active.streamer?.getDisplayed() || "";
+    if (partial.trim()) {
+      setMessagesByRepo((prev) => ({
+        ...prev,
+        [repoId]: (prev[repoId] || []).map((m) =>
+          m.id === active.streamId ? { ...m, text: partial, streaming: false, stopped: true } : m
+        ),
+      }));
+      setStoppedNoticeByRepo((prev) => ({
+        ...prev,
+        [repoId]: "Stopped here — the server may still finish and count this question toward your daily limit.",
+      }));
+    } else {
+      setMessagesByRepo((prev) => ({
+        ...prev,
+        [repoId]: (prev[repoId] || []).filter((m) => m.id !== active.tempId && m.id !== active.streamId),
+      }));
+      setRestoredQuestionByRepo((prev) => ({
+        ...prev,
+        [repoId]: { text: active.question, seq: Date.now() },
+      }));
+      setStoppedNoticeByRepo((prev) => ({
+        ...prev,
+        [repoId]: "Stopped here — the server may still finish and count this question toward your daily limit.",
+      }));
+    }
     setAskingByRepo((prev) => {
       const next = { ...prev };
       delete next[repoId];
       return next;
     });
-    setRestoredQuestionByRepo((prev) => ({
-      ...prev,
-      [repoId]: { text: active.question, seq: Date.now() },
-    }));
-    setStoppedNoticeByRepo((prev) => ({
-      ...prev,
-      [repoId]: "Stopped here — the server may still finish and count this question toward your daily limit.",
-    }));
   }
 
   async function handleAsk(question, opts = {}) {
     if (!selectedRepoId) return;
     const repoId = selectedRepoId;
     if (askingByRepo[repoId]) return;
-    const tempId = `u-${Date.now()}`;
+    const now = Date.now();
+    const tempId = `u-${now}`;
+    const streamId = `a-stream-${now}`;
     const tempUserMsg = { id: tempId, role: "user", text: question };
+    const streamPlaceholder = {
+      id: streamId,
+      role: "assistant",
+      text: "",
+      citations: [],
+      streaming: true,
+      stage: "searching",
+    };
     const controller = new AbortController();
-    askControllersRef.current[repoId] = { controller, tempId, question };
+    const streamer = createWordStreamer(
+      (displayed) => {
+        if (controller.signal.aborted) return;
+        setMessagesByRepo((prev) => ({
+          ...prev,
+          [repoId]: (prev[repoId] || []).map((m) =>
+            m.id === streamId ? { ...m, text: displayed } : m
+          ),
+        }));
+      },
+      { intervalMs: 24 }
+    );
+    askControllersRef.current[repoId] = { controller, tempId, streamId, question, streamer };
 
     setStoppedNoticeByRepo((prev) => {
       if (!prev[repoId]) return prev;
@@ -1084,15 +1176,36 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     });
     setMessagesByRepo((prev) => ({
       ...prev,
-      [repoId]: [...(prev[repoId] || []), tempUserMsg],
+      [repoId]: [...(prev[repoId] || []), tempUserMsg, streamPlaceholder],
     }));
     setAskingByRepo((prev) => ({ ...prev, [repoId]: true }));
 
     try {
-      const data = await askRepo(repoId, question, 5, {
+      const data = await askRepoStream(repoId, question, 5, {
         replaceAfterId: opts.replaceAfterId ?? null,
         signal: controller.signal,
+        onEvent(eventName, evtData) {
+          if (controller.signal.aborted) return;
+          if (eventName === "user_message" && evtData?.user_message) {
+            setMessagesByRepo((prev) => ({
+              ...prev,
+              [repoId]: (prev[repoId] || []).map((m) =>
+                m.id === tempId ? evtData.user_message : m
+              ),
+            }));
+          } else if (eventName === "status") {
+            setMessagesByRepo((prev) => ({
+              ...prev,
+              [repoId]: (prev[repoId] || []).map((m) =>
+                m.id === streamId ? { ...m, stage: evtData?.stage || m.stage } : m
+              ),
+            }));
+          } else if (eventName === "delta" && evtData?.text) {
+            streamer.push(evtData.text);
+          }
+        },
       });
+      streamer.stop();
       if (controller.signal.aborted) return;
       const botMsg = data.assistant_message || {
         id: `a-${Date.now()}`,
@@ -1108,12 +1221,12 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
         const withoutOldReply = data.replaced_message_id
           ? existing.filter((m) => String(m.id) !== String(data.replaced_message_id))
           : existing;
-        const replaced = data.user_message
+        const withUser = data.user_message
           ? withoutOldReply.map((m) => (m.id === tempUserMsg.id ? data.user_message : m))
           : withoutOldReply;
         return {
           ...prev,
-          [repoId]: [...replaced, botMsg],
+          [repoId]: withUser.map((m) => (m.id === streamId ? botMsg : m)),
         };
       });
       if (data.questions_used_today != null) {
@@ -1125,6 +1238,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
         }));
       }
     } catch (err) {
+      streamer.stop();
       if (err?.name === "AbortError" || controller.signal.aborted) return;
       const errMsg = {
         id: `e-${Date.now()}`,
@@ -1135,9 +1249,10 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
       };
       setMessagesByRepo((prev) => ({
         ...prev,
-        [repoId]: [...(prev[repoId] || []), errMsg],
+        [repoId]: (prev[repoId] || []).map((m) => (m.id === streamId ? errMsg : m)),
       }));
     } finally {
+      streamer.stop();
       if (askControllersRef.current[repoId]?.controller === controller) {
         delete askControllersRef.current[repoId];
         setAskingByRepo((prev) => {

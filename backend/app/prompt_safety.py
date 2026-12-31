@@ -86,6 +86,72 @@ def _expand_doc_pages(spec: str) -> list[int]:
     return pages
 
 
+def extract_verified_code_citations(answer: str, retrieved_chunks: list[dict]) -> list[dict]:
+    """Build verified code citations strictly from retrieved DB chunks referenced in answer text."""
+    verified: list[dict] = []
+    seen_ids: set[int] = set()
+    for match in _CODE_REF_RE.finditer(answer or ""):
+        raw_path = match.group(1).strip().replace("\\", "/")
+        start = int(match.group(2))
+        end = int(match.group(3)) if match.group(3) else start
+        for c in retrieved_chunks:
+            c_path = (c.get("file_path") or "").strip().replace("\\", "/")
+            if raw_path != c_path and not c_path.endswith(f"/{raw_path}") and not raw_path.endswith(f"/{c_path}"):
+                continue
+            if int(c["start_line"]) <= end and int(c["end_line"]) >= start:
+                cid = c["id"]
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    verified.append(
+                        {
+                            "chunk_id": cid,
+                            "file_path": c["file_path"],
+                            "language": c.get("language", "text"),
+                            "symbol_name": c["symbol_name"],
+                            "chunk_type": c["chunk_type"],
+                            "start_line": c["start_line"],
+                            "end_line": c["end_line"],
+                            "score": c["score"],
+                        }
+                    )
+                break
+    return verified
+
+
+def extract_verified_doc_citations(answer: str, retrieved_chunks: list[dict]) -> list[dict]:
+    """Build verified document citations strictly from retrieved DB chunks referenced in answer text."""
+    by_pair: dict[tuple[str, int], dict] = {}
+    for c in retrieved_chunks:
+        fname = (c.get("filename") or "").strip().lower()
+        page_num = c.get("page_number")
+        if fname and page_num is not None:
+            by_pair.setdefault((fname, int(page_num)), c)
+
+    verified: list[dict] = []
+    seen_ids: set[int] = set()
+    for match in _DOC_REF_RE.finditer(answer or ""):
+        low_name = match.group(1).strip().lower()
+        for p in _expand_doc_pages(match.group(2)):
+            c = by_pair.get((low_name, p))
+            if c is None:
+                continue
+            cid = c["id"]
+            if cid not in seen_ids:
+                seen_ids.add(cid)
+                verified.append(
+                    {
+                        "chunk_id": cid,
+                        "doc_id": c["doc_id"],
+                        "filename": c["filename"],
+                        "page_number": c["page_number"],
+                        "section_heading": c.get("section_heading", ""),
+                        "chunk_type": c.get("chunk_type", "text"),
+                        "score": c["score"],
+                    }
+                )
+    return verified
+
+
 def strip_unverified_doc_citations(answer: str, verified_citations: list[dict]) -> str:
     """Drop inline [filename, p. N] citations that do not match any verified DB citation."""
     valid_pairs = {

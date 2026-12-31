@@ -146,6 +146,39 @@ class TestStreamingHelpers(unittest.TestCase):
         self.assertIn("[Report.pdf, p. 3]", cleaned)
         self.assertNotIn("p. 99", cleaned)
 
+    def test_doc_citations_all_types_double_spaces_and_semicolon_groups(self):
+        from app.documents.validation import sanitize_filename
+
+        self.assertEqual(
+            sanitize_filename("Chapter 2 Intero Chat  GPT.pdf"),
+            "Chapter 2 Intero Chat GPT.pdf",
+        )
+        chunks = [
+            {"id": 1, "doc_id": 10, "filename": "Chapter 2 Intero Chat  GPT.pdf", "page_number": 17, "section_heading": "", "chunk_type": "text", "score": 0.9},
+            {"id": 2, "doc_id": 11, "filename": "Notes (Final).docx", "page_number": 2, "section_heading": "", "chunk_type": "text", "score": 0.85},
+            {"id": 3, "doc_id": 12, "filename": "Scan_1.png", "page_number": 1, "section_heading": "", "chunk_type": "ocr", "score": 0.8},
+            {"id": 4, "doc_id": 13, "filename": "IMG_2026.jpg", "page_number": 1, "section_heading": "", "chunk_type": "ocr", "score": 0.78},
+            {"id": 5, "doc_id": 14, "filename": "Readme.txt", "page_number": 3, "section_heading": "", "chunk_type": "text", "score": 0.75},
+        ]
+        answer = (
+            "PDF [Chapter 2 Intero Chat GPT.pdf, p. 17], "
+            "DOCX [Notes (Final).docx, p. 2], "
+            "combo [Scan_1.png, p. 1; IMG_2026.jpg, p. 1; Fake.pdf, p. 9], "
+            "TXT [Readme.txt, page 3], and [unclear]."
+        )
+        verified = extract_verified_doc_citations(answer, chunks)
+        self.assertEqual([c["chunk_id"] for c in verified], [1, 2, 3, 4, 5])
+        self.assertEqual(verified[0]["filename"], "Chapter 2 Intero Chat  GPT.pdf")
+
+        cleaned = strip_unverified_doc_citations(answer, verified)
+        self.assertIn("[Chapter 2 Intero Chat GPT.pdf, p. 17]", cleaned)
+        self.assertIn("[Notes (Final).docx, p. 2]", cleaned)
+        self.assertIn("[Scan_1.png, p. 1]", cleaned)
+        self.assertIn("[IMG_2026.jpg, p. 1]", cleaned)
+        self.assertIn("[Readme.txt, page 3]", cleaned)
+        self.assertIn("[unclear]", cleaned)
+        self.assertNotIn("Fake.pdf", cleaned)
+
     def test_sse_endpoints_bypass_gzip_and_emit_expected_events(self):
         fake_user = AuthUser(user_id="user-1", email="u1@example.com", name="U1")
         app = main.create_app()

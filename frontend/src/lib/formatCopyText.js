@@ -1,6 +1,11 @@
 import { tokenizeCitations } from "./citations.js";
 
-const DOC_PAGE_REF_RE = /,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*$/i;
+const DOC_PAGE_REF_RE = /^[^;\[\]\n]+?,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*$/i;
+
+function isDocCitationBody(body) {
+  const parts = String(body || "").split(";");
+  return parts.length > 0 && parts.every((part) => DOC_PAGE_REF_RE.test(part.trim()));
+}
 
 function stripDocCitationsLinear(line) {
   let out = "";
@@ -30,7 +35,7 @@ function stripDocCitationsLinear(line) {
 
     if (closeIdx !== -1) {
       const body = line.slice(openIdx + 1, closeIdx);
-      if (DOC_PAGE_REF_RE.test(body.trim())) {
+      if (isDocCitationBody(body)) {
         i = closeIdx + 1;
         continue;
       }
@@ -44,7 +49,7 @@ function stripDocCitationsLinear(line) {
     const nextBracket = rest.indexOf("[");
     const candidate = nextBracket === -1 ? rest : rest.slice(0, nextBracket);
     const trimmedCandidate = candidate.replace(/[.,;!?)]+$/, "");
-    if (DOC_PAGE_REF_RE.test(trimmedCandidate.trim())) {
+    if (isDocCitationBody(trimmedCandidate)) {
       const trailingPunct = candidate.slice(trimmedCandidate.length);
       out += trailingPunct;
       i = openIdx + 1 + candidate.length;

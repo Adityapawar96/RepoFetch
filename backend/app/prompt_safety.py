@@ -31,10 +31,28 @@ def neutralize_boundary_tag(text: str, tag: str) -> str:
 
 
 _CODE_REF_RE = re.compile(r"\[([^\[\]\n:]+):(\d+)(?:-(\d+))?\]")
-_DOC_REF_RE = re.compile(
-    r"\[([^\[\]\n]+?),\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:[-–]|,)\s*\d+)*)\]",
+_DOC_BRACKET_RE = re.compile(r"\[([^\[\]\n]+)\]")
+_DOC_SEG_RE = re.compile(
+    r"^\s*([^;\[\]\n]+?),\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:[-–]|,)\s*\d+)*)\s*$",
     re.IGNORECASE,
 )
+
+
+def _norm_doc_name(name: str) -> str:
+    """Normalize document filename for citation matching (trim, collapse whitespace, lowercase)."""
+    return re.sub(r"\s+", " ", (name or "").strip()).lower()
+
+
+def _parse_doc_citation_segments(bracket_body: str) -> list[tuple[str, str]] | None:
+    """Parse one or more `;`-separated `filename, p. N` refs inside a single `[...]` bracket."""
+    parts = bracket_body.split(";")
+    parsed: list[tuple[str, str]] = []
+    for part in parts:
+        m = _DOC_SEG_RE.match(part)
+        if not m:
+            return None
+        parsed.append((m.group(1).strip(), m.group(2).strip()))
+    return parsed or None
 
 
 def _code_ref_matches(file_path: str, start: int, end: int, verified_citations: list[dict]) -> bool:
@@ -122,57 +140,74 @@ def extract_verified_doc_citations(answer: str, retrieved_chunks: list[dict]) ->
     """Build verified document citations strictly from retrieved DB chunks referenced in answer text."""
     by_pair: dict[tuple[str, int], dict] = {}
     for c in retrieved_chunks:
-        fname = (c.get("filename") or "").strip().lower()
+        fname = _norm_doc_name(c.get("filename") or "")
         page_num = c.get("page_number")
         if fname and page_num is not None:
             by_pair.setdefault((fname, int(page_num)), c)
 
     verified: list[dict] = []
     seen_ids: set[int] = set()
-    for match in _DOC_REF_RE.finditer(answer or ""):
-        low_name = match.group(1).strip().lower()
-        for p in _expand_doc_pages(match.group(2)):
-            c = by_pair.get((low_name, p))
-            if c is None:
-                continue
-            cid = c["id"]
-            if cid not in seen_ids:
-                seen_ids.add(cid)
-                verified.append(
-                    {
-                        "chunk_id": cid,
-                        "doc_id": c["doc_id"],
-                        "filename": c["filename"],
-                        "page_number": c["page_number"],
-                        "section_heading": c.get("section_heading", ""),
-                        "chunk_type": c.get("chunk_type", "text"),
-                        "score": c["score"],
-                    }
-                )
+    for match in _DOC_BRACKET_RE.finditer(answer or ""):
+        segments = _parse_doc_citation_segments(match.group(1))
+        if not segments:
+            continue
+        for raw_name, page_spec in segments:
+            norm_name = _norm_doc_name(raw_name)
+            for p in _expand_doc_pages(page_spec):
+                c = by_pair.get((norm_name, p))
+                if c is None:
+                    continue
+                cid = c["id"]
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    verified.append(
+                        {
+                            "chunk_id": cid,
+                            "doc_id": c["doc_id"],
+                            "filename": c["filename"],
+                            "page_number": c["page_number"],
+                            "section_heading": c.get("section_heading", ""),
+                            "chunk_type": c.get("chunk_type", "text"),
+                            "score": c["score"],
+                        }
+                    )
     return verified
 
 
 def strip_unverified_doc_citations(answer: str, verified_citations: list[dict]) -> str:
-    """Drop inline [filename, p. N] citations that do not match any verified DB citation."""
+    """Drop inline [filename, p. N] citations (single or `;`-combined) not in verified DB citations."""
     valid_pairs = {
-        ((c.get("filename") or "").strip().lower(), int(c["page_number"])): (c.get("filename") or "").strip()
+        (_norm_doc_name(c.get("filename") or ""), int(c["page_number"])): (c.get("filename") or "").strip()
         for c in verified_citations
         if c.get("filename") and c.get("page_number") is not None
     }
 
     def _replace(match: re.Match[str]) -> str:
-        raw_name = match.group(1).strip()
-        low_name = raw_name.lower()
-        pages = _expand_doc_pages(match.group(2))
-        kept = [p for p in pages if (low_name, p) in valid_pairs]
-        if not kept:
-            return ""
-        if len(kept) == len(pages):
+        segments = _parse_doc_citation_segments(match.group(1))
+        if not segments:
             return match.group(0)
-        canonical = valid_pairs[(low_name, kept[0])]
-        return " ".join(f"[{canonical}, p. {p}]" for p in kept)
+        kept_refs: list[str] = []
+        all_kept = True
+        for raw_name, page_spec in segments:
+            norm_name = _norm_doc_name(raw_name)
+            pages = _expand_doc_pages(page_spec)
+            kept = [p for p in pages if (norm_name, p) in valid_pairs]
+            if len(kept) != len(pages):
+                all_kept = False
+            for p in kept:
+                canonical = valid_pairs[(norm_name, p)]
+                kept_refs.append(f"[{canonical}, p. {p}]")
+        if not kept_refs:
+            return ""
+        if all_kept and len(segments) == 1:
+            canonical = valid_pairs[(_norm_doc_name(segments[0][0]), _expand_doc_pages(segments[0][1])[0])]
+            # Keep original compact form if filename whitespace already matches canonical, else normalize.
+            if segments[0][0] == canonical:
+                return match.group(0)
+            return f"[{canonical}, p. {segments[0][1]}]"
+        return " ".join(kept_refs)
 
-    cleaned = _DOC_REF_RE.sub(_replace, answer or "")
+    cleaned = _DOC_BRACKET_RE.sub(_replace, answer or "")
     cleaned = re.sub(r" {2,}", " ", cleaned)
     cleaned = re.sub(r" +([.,;:!?])", r"\1", cleaned)
     return cleaned.strip()

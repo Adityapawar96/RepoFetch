@@ -42,7 +42,8 @@ class ValidatedUpload:
 def sanitize_filename(raw_name: str | None) -> str:
     """Keep a clean, readable display name (supporting Devanagari) while stripping paths/control chars."""
     base = Path((raw_name or "document").replace("\\", "/")).name.strip()
-    base = _SAFE_NAME_RE.sub("_", base).strip(" ._")
+    base = _SAFE_NAME_RE.sub("_", base)
+    base = re.sub(r"\s+", " ", base).strip(" ._")
     if not base:
         return "document"
     return base[:160]

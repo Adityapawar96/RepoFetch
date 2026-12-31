@@ -98,13 +98,32 @@ function parseDocPageList(pageSpec) {
   return pages;
 }
 
+function normalizeDocName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+const DOC_SEG_RE = /^\s*([^;\[\]\n]+?),\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:[-–]|,)\s*\d+)*)\s*$/i;
+
+function parseDocCitationSegments(bracketBody) {
+  // Supports single `[File.pdf, p. 2]` and `;`-combined `[A.pdf, p. 1-2; B.jpg, p. 1]`.
+  const parts = String(bracketBody || "").split(";");
+  const segments = [];
+  for (const part of parts) {
+    const m = part.match(DOC_SEG_RE);
+    if (!m) return null;
+    segments.push(`${m[1].trim()}, p. ${m[2].trim()}`);
+  }
+  return segments.length > 0 ? segments : null;
+}
+
 function findDocCitations(rawRef, citations) {
   // Supports:
   //  - "Filename.pdf, p. 2" / "page 2"
-  //  - "Chapter 2 Intero Chat GPT.pdf, pp. 17-18" / "pp. 17–18" / "pages 17-18" / "pp. 17, 18"
+  //  - "Chapter 2 Intero Chat  GPT.pdf" matched against "Chapter 2 Intero Chat GPT.pdf" (whitespace-collapsed)
+  //  - "Chapter 2.pdf, pp. 17-18" / "pp. 17–18" / "pages 17-18" / "pp. 17, 18"
   const m = rawRef.match(/^(.+?),\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:[-–]|,)\s*\d+)*)$/i);
   if (!m) return [];
-  const targetName = m[1].trim().toLowerCase();
+  const targetName = normalizeDocName(m[1]);
   const pageNums = parseDocPageList(m[2]);
   if (pageNums.length === 0) return [];
 
@@ -115,18 +134,18 @@ function findDocCitations(rawRef, citations) {
     for (let i = 0; i < citations.length; i += 1) {
       if (seenIdx.has(i)) continue;
       const c = citations[i];
-      if ((c.filename || "").trim().toLowerCase() === targetName && Number(c.page_number) === p) {
+      if (normalizeDocName(c.filename) === targetName && Number(c.page_number) === p) {
         seenIdx.add(i);
         matches.push({ citation: c, number: i + 1 });
       }
     }
   }
 
-  // Fallback: if exact page wasn't in citations array but filename matches, return the first citation for that file.
+  // Fallback: if exact page wasn't in citations array (e.g. capped full summary) but filename matches, return the first citation for that file.
   if (matches.length === 0) {
     for (let i = 0; i < citations.length; i += 1) {
       const c = citations[i];
-      if ((c.filename || "").trim().toLowerCase() === targetName) {
+      if (normalizeDocName(c.filename) === targetName) {
         matches.push({ citation: c, number: i + 1 });
         break;
       }
@@ -136,19 +155,32 @@ function findDocCitations(rawRef, citations) {
   return matches;
 }
 
-const DOC_CITATION_GROUP_RE =
-  /(\[[^\[\]\n]+?,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*\]?)/gi;
-const DOC_CITATION_EXACT_RE =
-  /^\[([^\[\]\n]+?,\s*(?:pp?\.?|pages?)\s*\d+(?:\s*(?:[-–]|,)\s*\d+)*)\]?$/i;
+const DOC_BRACKET_SPLIT_RE = /(\[[^\[\]\n]+\])/g;
 
 function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, keyPrefix, onPulse) {
   if (!citations || citations.length === 0) return renderDocInline(text, keyPrefix);
 
-  const parts = (text || "").split(DOC_CITATION_GROUP_RE);
+  const parts = (text || "").split(DOC_BRACKET_SPLIT_RE);
   return parts.map((part, idx) => {
-    const m = part.match(DOC_CITATION_EXACT_RE);
-    if (!m) return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
-    const entries = findDocCitations(m[1], citations);
+    if (!part.startsWith("[") || !part.endsWith("]")) {
+      return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
+    }
+    const segments = parseDocCitationSegments(part.slice(1, -1));
+    if (!segments) {
+      return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
+    }
+
+    const entries = [];
+    const seenKeys = new Set();
+    for (const seg of segments) {
+      for (const entry of findDocCitations(seg, citations)) {
+        const dedupeKey = `${entry.citation.doc_id}:${entry.citation.page_number}`;
+        if (!seenKeys.has(dedupeKey)) {
+          seenKeys.add(dedupeKey);
+          entries.push(entry);
+        }
+      }
+    }
     if (entries.length === 0) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
 
     return (

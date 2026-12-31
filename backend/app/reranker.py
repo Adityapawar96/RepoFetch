@@ -10,7 +10,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model
+from app.config import get_gemini_client, get_gemini_model
 from app.prompt_safety import escape_xml_attr, make_boundary_tag, neutralize_boundary_tag
 
 PREVIEW_CHARS = 1200
@@ -72,7 +72,7 @@ def rerank_chunks(
         f"<{cand_tag}>\n" + "\n\n".join(blocks) + f"\n</{cand_tag}>"
     )
 
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     model = get_gemini_model()
     config = types.GenerateContentConfig(
         system_instruction=RERANK_INSTRUCTION,

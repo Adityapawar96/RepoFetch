@@ -15,7 +15,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model
+from app.config import get_gemini_client, get_gemini_model
 from app.prompt_safety import (
     escape_xml_attr,
     make_boundary_tag,
@@ -212,7 +212,7 @@ def answer_question(
         }
 
     model = get_gemini_model()
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     hist_block, hist_tag = _format_history(history)
     context_block, ctx_tag = _format_context(chunks)
     hist_prefix = (

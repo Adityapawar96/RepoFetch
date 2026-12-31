@@ -19,6 +19,7 @@ import math
 import re
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 
 import psycopg
@@ -28,7 +29,7 @@ from google.genai import types
 from app.config import (
     get_embed_max_batch_texts,
     get_embed_max_batch_tokens,
-    get_gemini_api_key,
+    get_gemini_client,
 )
 from app.db import get_connection, open_raw_connection
 from app.embedding_limiter import (
@@ -130,8 +131,14 @@ def is_repo_embed_job_active(repo_id: int) -> bool:
         return repo_id in _ACTIVE_REPO_JOBS
 
 
+_QUERY_EMBED_CACHE_LOCK = threading.Lock()
+_QUERY_EMBED_CACHE: OrderedDict[str, tuple[float, list[float]]] = OrderedDict()
+_QUERY_EMBED_CACHE_MAX = 256
+_QUERY_EMBED_CACHE_TTL_S = 600.0
+
+
 def _get_client() -> genai.Client:
-    return genai.Client(api_key=get_gemini_api_key())
+    return get_gemini_client()
 
 
 def _l2_normalize(vec: list[float]) -> list[float]:
@@ -311,14 +318,30 @@ def embed_query(query: str) -> list[float]:
     if not cleaned:
         raise ValueError("Query cannot be empty.")
 
+    cache_key = cleaned[:MAX_EMBED_CHARS]
+    now = time.monotonic()
+    with _QUERY_EMBED_CACHE_LOCK:
+        cached = _QUERY_EMBED_CACHE.get(cache_key)
+        if cached is not None and now < cached[0]:
+            _QUERY_EMBED_CACHE.move_to_end(cache_key)
+            return list(cached[1])
+        if cached is not None:
+            _QUERY_EMBED_CACHE.pop(cache_key, None)
+
     client = _get_client()
     vectors = _embed_with_retry(
         client,
-        [cleaned[:MAX_EMBED_CHARS]],
+        [cache_key],
         task_type="RETRIEVAL_QUERY",
         priority="query",
     )
-    return vectors[0]
+    vec = vectors[0]
+    with _QUERY_EMBED_CACHE_LOCK:
+        _QUERY_EMBED_CACHE[cache_key] = (time.monotonic() + _QUERY_EMBED_CACHE_TTL_S, list(vec))
+        _QUERY_EMBED_CACHE.move_to_end(cache_key)
+        while len(_QUERY_EMBED_CACHE) > _QUERY_EMBED_CACHE_MAX:
+            _QUERY_EMBED_CACHE.popitem(last=False)
+    return vec
 
 
 def embed_repo_chunks(

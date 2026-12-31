@@ -5,6 +5,7 @@ Never log or return secret values from this module.
 
 import os
 from pathlib import Path
+import threading
 from dotenv import load_dotenv
 
 # Resolve paths relative to this file so commands work from either repo root or backend/.
@@ -15,6 +16,27 @@ REPO_ROOT = BACKEND_DIR.parent
 load_dotenv(REPO_ROOT / ".env.local", override=False)
 load_dotenv(REPO_ROOT / ".env", override=False)
 load_dotenv(BACKEND_DIR / ".env", override=False)
+
+_GENAI_CLIENT_LOCK = threading.Lock()
+_GENAI_CLIENT = None
+_GENAI_CLIENT_KEY: str | None = None
+
+
+def get_gemini_client():
+    """Return a shared thread-safe Gemini SDK client (reuses HTTPX/TLS connections)."""
+    global _GENAI_CLIENT, _GENAI_CLIENT_KEY
+    api_key = get_gemini_api_key()
+    client = _GENAI_CLIENT
+    if client is not None and _GENAI_CLIENT_KEY == api_key:
+        return client
+    with _GENAI_CLIENT_LOCK:
+        if _GENAI_CLIENT is not None and _GENAI_CLIENT_KEY == api_key:
+            return _GENAI_CLIENT
+        from google import genai
+
+        _GENAI_CLIENT = genai.Client(api_key=api_key)
+        _GENAI_CLIENT_KEY = api_key
+        return _GENAI_CLIENT
 
 
 def get_database_url() -> str:

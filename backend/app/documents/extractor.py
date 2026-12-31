@@ -25,7 +25,7 @@ try:
 except ImportError:  # pragma: no cover
     import fitz  # type: ignore
 
-from app.config import get_doc_ocr_dpi, get_gemini_api_key, get_gemini_model
+from app.config import get_doc_ocr_dpi, get_gemini_client, get_gemini_model
 
 MIN_USABLE_TEXT_CHARS = 40
 MAX_IMAGE_SIDE_PX = 1800
@@ -129,7 +129,7 @@ def _parse_retry_wait(msg: str, attempt: int) -> float:
 
 def ocr_image_with_gemini(image_bytes: bytes, mime_type: str = "image/png") -> tuple[str, list[str]]:
     """Run verbatim multilingual OCR using Gemini Vision. Never logs transcribed content."""
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     model = get_gemini_model()
     config = types.GenerateContentConfig(
         system_instruction=OCR_SYSTEM_INSTRUCTION,

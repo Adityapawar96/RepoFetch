@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model
+from app.config import get_gemini_client, get_gemini_model
 from app.db import get_user_connection
 from app.documents.chunker import build_multilingual_or_tsquery
 from app.embeddings import _to_vector_literal, embed_query
@@ -199,7 +199,7 @@ def doc_rerank_chunks(query: str, candidates: list[dict], *, top_k: int = 6) -> 
         f"<{cand_tag}>\n" + "\n\n".join(blocks) + f"\n</{cand_tag}>"
     )
 
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     model = get_gemini_model()
     config = types.GenerateContentConfig(
         system_instruction=DOC_RERANK_INSTRUCTION,

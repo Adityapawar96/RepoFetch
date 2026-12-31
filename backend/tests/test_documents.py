@@ -144,8 +144,7 @@ class TestEmbeddingRetry(unittest.TestCase):
             "429 RESOURCE_EXHAUSTED: Requests per day exceeded. Retry in 12h."
         )
         with (
-            patch("app.documents.extractor.get_gemini_api_key", return_value="k"),
-            patch("app.documents.extractor.genai.Client", return_value=fake_client),
+            patch("app.documents.extractor.get_gemini_client", return_value=fake_client),
             patch("app.documents.extractor.time.sleep") as sleep_mock,
         ):
             with self.assertRaises(RuntimeError):

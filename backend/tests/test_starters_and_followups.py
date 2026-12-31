@@ -45,8 +45,7 @@ class TestStartersAndFollowUps(unittest.TestCase):
         with (
             patch.object(rag, "hybrid_search", return_value=chunks),
             patch.object(rag, "rerank_chunks", return_value=chunks),
-            patch.object(rag, "get_gemini_api_key", return_value="fake"),
-            patch.object(rag.genai, "Client"),
+            patch.object(rag, "get_gemini_client"),
             patch.object(
                 rag,
                 "_generate_with_retry",
@@ -65,8 +64,7 @@ class TestStartersAndFollowUps(unittest.TestCase):
         with (
             patch.object(rag, "hybrid_search", return_value=chunks),
             patch.object(rag, "rerank_chunks", return_value=chunks),
-            patch.object(rag, "get_gemini_api_key", return_value="fake"),
-            patch.object(rag.genai, "Client"),
+            patch.object(rag, "get_gemini_client"),
             patch.object(
                 rag,
                 "_generate_with_retry",

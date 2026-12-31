@@ -85,9 +85,8 @@ flowchart TD
         )
         with (
             patch.object(overview, "get_overview_representative_chunks", return_value=sample_chunks),
-            patch.object(overview, "get_gemini_api_key", return_value="test-key"),
+            patch.object(overview, "get_gemini_client"),
             patch.object(overview, "get_gemini_model", return_value="test-model"),
-            patch.object(overview.genai, "Client"),
             patch.object(overview, "_generate_draft", return_value=draft),
         ):
             res = overview.generate_repo_overview(5, owner="acme", name="demo")

@@ -9,7 +9,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model
+from app.config import get_gemini_client, get_gemini_model
 from app.prompt_safety import escape_xml_attr, make_boundary_tag, neutralize_boundary_tag
 from app.schema import get_overview_representative_chunks
 
@@ -209,7 +209,7 @@ def generate_repo_overview(repo_id: int, *, owner: str = "", name: str = "") -> 
 
     chunk_map = {c["id"]: c for c in chunks}
     model = get_gemini_model()
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     context_block, ctx_tag = _format_overview_context(chunks)
     repo_label = f"{owner}/{name}".strip("/") or f"repo-{repo_id}"
     prompt = (

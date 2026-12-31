@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from app.config import (
     get_embed_max_batch_texts,
     get_embed_max_batch_tokens,
-    get_gemini_api_key,
+    get_gemini_client,
     get_max_doc_pages,
 )
 from app.db import get_user_connection
@@ -300,7 +300,7 @@ def process_document(user_id: str, doc_id: int) -> dict:
         )
 
         if to_embed:
-            client = genai.Client(api_key=get_gemini_api_key())
+            client = get_gemini_client()
             all_texts = [
                 _build_doc_chunk_embed_text(doc["filename"], row[1], row[2], row[3])
                 for row in to_embed

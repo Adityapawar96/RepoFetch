@@ -10,7 +10,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.config import get_gemini_api_key, get_gemini_model, get_max_summary_batches
+from app.config import get_gemini_client, get_gemini_model, get_max_summary_batches
 from app.documents.schema import get_user_document, list_document_pages
 from app.documents.search import doc_hybrid_search, doc_rerank_chunks, doc_vector_search
 from app.prompt_safety import (
@@ -149,7 +149,7 @@ def _summarize_all_pages(
     consume_extra_call: Callable[[], bool] | None = None,
 ) -> dict:
     """Summarize pages across selected documents with capped, metered map-reduce batching."""
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     model = get_gemini_model()
 
     all_pages_meta: list[dict] = []
@@ -368,7 +368,7 @@ def answer_document_question(
             "retrieved_count": len(chunks),
         }
 
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = get_gemini_client()
     hist_str = _format_history(history)
     hist_block = f"<chat_history>\n{hist_str}\n</chat_history>\n\n" if hist_str else ""
     doc_context_block, ctx_tag = _format_doc_context(chunks)

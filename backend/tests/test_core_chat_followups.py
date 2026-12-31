@@ -109,8 +109,7 @@ class TestRepoFollowUps(unittest.TestCase):
         with (
             patch.object(rag, "hybrid_search", return_value=sample_chunks) as mock_hybrid,
             patch.object(rag, "rerank_chunks", return_value=sample_chunks) as mock_rerank,
-            patch.object(rag, "get_gemini_api_key", return_value="fake-key"),
-            patch.object(rag.genai, "Client"),
+            patch.object(rag, "get_gemini_client"),
             patch.object(rag, "_generate_with_retry", side_effect=fake_gen),
         ):
             res = rag.answer_question(7, "Which file calls it?", history=history)

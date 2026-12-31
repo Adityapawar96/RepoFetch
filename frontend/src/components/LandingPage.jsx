@@ -555,8 +555,6 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           </div>
 
           <h1
-            data-reveal="shown"
-            style={{ "--rf-reveal-delay": "80ms" }}
             className="mx-auto max-w-[780px] text-balance text-[40px] leading-[1.06] font-bold tracking-[-0.028em] text-[var(--rf-lp-ink)] sm:text-[58px]"
           >
             Ask your code. Check the source.

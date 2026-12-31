@@ -197,7 +197,7 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
       }
     }
     if (matchedEntries) {
-      merged.push({ type: "cite", entries });
+      merged.push({ type: "cite", entries: matchedEntries });
     } else if (merged.length > 0 && merged[merged.length - 1].type === "text") {
       merged[merged.length - 1].value += part;
     } else {

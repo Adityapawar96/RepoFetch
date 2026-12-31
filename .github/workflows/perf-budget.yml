@@ -1,0 +1,42 @@
+name: Performance Budget & Checks
+
+on:
+  push:
+    branches: [main, perf/speed]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run unit tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  frontend-perf-budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build production bundle
+        working-directory: frontend
+        run: npm run build
+      - name: Enforce performance budgets
+        working-directory: frontend
+        run: npm run check:budget

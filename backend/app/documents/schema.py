@@ -175,12 +175,17 @@ def _safe_json(raw: str | None, default):
         return default
 
 
-def init_documents_schema() -> None:
+def init_documents_schema(*, conn=None) -> None:
     """Create Documents tables, indexes, grants, and FORCE RLS policies."""
-    with get_direct_connection() as conn:
+    if conn is not None:
         with conn.cursor() as cur:
             cur.execute(DOCUMENTS_SCHEMA_SQL)
         conn.commit()
+        return
+    with get_direct_connection() as own_conn:
+        with own_conn.cursor() as cur:
+            cur.execute(DOCUMENTS_SCHEMA_SQL)
+        own_conn.commit()
 
 
 def _row_to_doc(row: tuple) -> dict:
@@ -508,27 +513,31 @@ def touch_document_heartbeat(user_id: str, doc_id: int) -> None:
             )
 
 
-def recover_stale_document_jobs(stale_minutes: int = 15) -> int:
+def recover_stale_document_jobs(stale_minutes: int = 15, *, conn=None) -> int:
     """Fail only document jobs whose heartbeat is older than `stale_minutes` (requires owner/BYPASSRLS)."""
     mins = max(1, int(stale_minutes))
     msg = "Processing paused after a server restart. Click Retry to resume."
-    with get_direct_connection() as conn:
+    sql = """
+        UPDATE documents
+        SET status = 'failed',
+            status_message = %s,
+            error_message = %s,
+            heartbeat_at = NULL,
+            updated_at = NOW()
+        WHERE status IN ('uploading', 'reading', 'ocr', 'indexing')
+          AND COALESCE(heartbeat_at, updated_at) < NOW() - make_interval(mins => %s);
+    """
+    if conn is not None:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE documents
-                SET status = 'failed',
-                    status_message = %s,
-                    error_message = %s,
-                    heartbeat_at = NULL,
-                    updated_at = NOW()
-                WHERE status IN ('uploading', 'reading', 'ocr', 'indexing')
-                  AND COALESCE(heartbeat_at, updated_at) < NOW() - make_interval(mins => %s);
-                """,
-                (msg, msg, mins),
-            )
+            cur.execute(sql, (msg, msg, mins))
             recovered = cur.rowcount or 0
         conn.commit()
+        return recovered
+    with get_direct_connection() as own_conn:
+        with own_conn.cursor() as cur:
+            cur.execute(sql, (msg, msg, mins))
+            recovered = cur.rowcount or 0
+        own_conn.commit()
     return recovered
 
 

@@ -212,16 +212,52 @@ def _safe_json_loads(raw: str | None, default):
         return default
 
 
-def init_schema() -> None:
-    """Create tables and apply safe additive migrations using a direct connection."""
-    ensure_pgvector_extension()
-    with get_direct_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(SCHEMA_SQL)
-        conn.commit()
+_SCHEMA_READY_SQL = """
+SELECT
+    EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')
+    AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'repofetch_rls')
+    AND to_regclass('public.repos') IS NOT NULL
+    AND to_regclass('public.repo_overviews') IS NOT NULL
+    AND to_regclass('public.code_chunks') IS NOT NULL
+    AND to_regclass('public.user_repos') IS NOT NULL
+    AND to_regclass('public.chat_messages') IS NOT NULL
+    AND to_regclass('public.daily_usage') IS NOT NULL
+    AND to_regclass('public.documents') IS NOT NULL
+    AND to_regclass('public.document_blobs') IS NOT NULL
+    AND to_regclass('public.document_pages') IS NOT NULL
+    AND to_regclass('public.document_chunks') IS NOT NULL
+    AND to_regclass('public.document_chat_messages') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'repos' AND column_name = 'latest_commit_checked_at')
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'repos' AND column_name = 'index_started_by')
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'repos' AND column_name = 'heartbeat_at')
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'follow_ups_json')
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'daily_usage' AND column_name = 'embeds_run')
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'documents' AND column_name = 'heartbeat_at');
+"""
+
+
+def _apply_schema_on_connection(conn, *, force: bool = False) -> None:
+    """Apply DDL only when schema objects/columns are missing (skips redundant startup DDL)."""
     from app.documents.schema import init_documents_schema
 
-    init_documents_schema()
+    with conn.cursor() as cur:
+        if not force:
+            cur.execute(_SCHEMA_READY_SQL)
+            if bool(cur.fetchone()[0]):
+                return
+        cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+        cur.execute(SCHEMA_SQL)
+    conn.commit()
+    init_documents_schema(conn=conn)
+
+
+def init_schema(*, conn=None, force: bool = False) -> None:
+    """Create tables and apply safe additive migrations using a single direct connection."""
+    if conn is not None:
+        _apply_schema_on_connection(conn, force=force)
+        return
+    with get_direct_connection() as own_conn:
+        _apply_schema_on_connection(own_conn, force=force)
 
 
 _UNSET = object()
@@ -295,25 +331,29 @@ def touch_repo_heartbeat(repo_id: int) -> None:
         conn.commit()
 
 
-def recover_stale_repo_jobs(stale_minutes: int = 15) -> int:
+def recover_stale_repo_jobs(stale_minutes: int = 15, *, conn=None) -> int:
     """Pause only repo jobs whose heartbeat is older than `stale_minutes` (safe across instances)."""
     mins = max(1, int(stale_minutes))
-    with get_direct_connection() as conn:
+    sql = """
+        UPDATE repos
+        SET index_status = 'paused',
+            index_message = 'Indexing paused after a server restart. Click Re-index to resume.',
+            index_started_by = NULL,
+            heartbeat_at = NULL
+        WHERE index_status IN ('embedding', 'cooling_down', 'cloning', 'parsing')
+          AND COALESCE(heartbeat_at, ingested_at) < NOW() - make_interval(mins => %s);
+    """
+    if conn is not None:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE repos
-                SET index_status = 'paused',
-                    index_message = 'Indexing paused after a server restart. Click Re-index to resume.',
-                    index_started_by = NULL,
-                    heartbeat_at = NULL
-                WHERE index_status IN ('embedding', 'cooling_down', 'cloning', 'parsing')
-                  AND COALESCE(heartbeat_at, ingested_at) < NOW() - make_interval(mins => %s);
-                """,
-                (mins,),
-            )
+            cur.execute(sql, (mins,))
             recovered = cur.rowcount or 0
         conn.commit()
+        return recovered
+    with get_direct_connection() as own_conn:
+        with own_conn.cursor() as cur:
+            cur.execute(sql, (mins,))
+            recovered = cur.rowcount or 0
+        own_conn.commit()
     return recovered
 
 

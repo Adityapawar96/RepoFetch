@@ -16,6 +16,7 @@ class TestDatabaseSetupLifespan(unittest.TestCase):
             with (
                 patch.object(main, "init_pool") as mock_pool,
                 patch.object(main, "close_pool") as mock_close,
+                patch.object(main, "get_direct_connection", return_value=nullcontext(MagicMock())),
                 patch.object(main, "init_schema") as mock_init,
                 patch.object(main, "recover_stale_repo_jobs", return_value=0),
                 patch.object(main, "recover_stale_document_jobs", return_value=0),

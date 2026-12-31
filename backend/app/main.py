@@ -24,7 +24,7 @@ from app.config import (
     is_production,
     public_error_detail,
 )
-from app.db import check_database, close_pool, init_pool
+from app.db import check_database, close_pool, get_direct_connection, init_pool
 from app.documents.router import router as documents_router
 from app.documents.schema import recover_stale_document_jobs
 from app.embedding_limiter import EmbeddingDailyLimitError
@@ -75,12 +75,13 @@ from app.search import hybrid_search, vector_search
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema/migrations and warm connection pool once at startup."""
+    """Initialize schema/migrations and recover stale jobs over ONE direct connection at startup."""
     init_pool()
-    init_schema()
     stale_minutes = get_stale_job_minutes()
-    recover_stale_repo_jobs(stale_minutes)
-    recover_stale_document_jobs(stale_minutes)
+    with get_direct_connection() as conn:
+        init_schema(conn=conn)
+        recover_stale_repo_jobs(stale_minutes, conn=conn)
+        recover_stale_document_jobs(stale_minutes, conn=conn)
     try:
         yield
     finally:

@@ -1,5 +1,6 @@
 """Vector, keyword (Postgres FTS), and hybrid (RRF) search over code chunks."""
 
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 from app.db import get_connection
@@ -32,26 +33,20 @@ def _build_or_tsquery(query: str) -> str:
     return " | ".join(unique)
 
 
-def vector_search(repo_id: int, query: str, *, top_k: int = 5) -> list[dict]:
+def vector_search(
+    repo_id: int,
+    query: str,
+    *,
+    top_k: int = 5,
+    query_vector: list[float] | None = None,
+) -> list[dict]:
     """Return the top_k most semantically similar code chunks for a user question."""
     top_k = max(1, min(top_k, 30))
-    query_vec = _to_vector_literal(embed_query(query))
+    vec = query_vector if query_vector is not None else embed_query(query)
+    query_vec = _to_vector_literal(vec)
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM repos WHERE id = %s;", (repo_id,))
-            if cur.fetchone() is None:
-                raise ValueError(f"Repository with id {repo_id} not found.")
-
-            cur.execute(
-                "SELECT COUNT(embedding) FROM code_chunks WHERE repo_id = %s;",
-                (repo_id,),
-            )
-            if cur.fetchone()[0] == 0:
-                raise ValueError(
-                    f"Repository {repo_id} has no embeddings yet. Call POST /repos/{repo_id}/embed first."
-                )
-
             cur.execute(
                 """
                 SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
@@ -64,6 +59,28 @@ def vector_search(repo_id: int, query: str, *, top_k: int = 5) -> list[dict]:
                 (query_vec, repo_id, query_vec, top_k),
             )
             rows = cur.fetchall()
+
+            # Check repo existence / embedding count only when 0 hits come back (saves 2 RTTs on happy path).
+            if not rows:
+                cur.execute(
+                    """
+                    SELECT r.id,
+                           EXISTS (
+                               SELECT 1 FROM code_chunks c
+                               WHERE c.repo_id = r.id AND c.embedding IS NOT NULL
+                           )
+                    FROM repos r
+                    WHERE r.id = %s;
+                    """,
+                    (repo_id,),
+                )
+                meta = cur.fetchone()
+                if meta is None:
+                    raise ValueError(f"Repository with id {repo_id} not found.")
+                if not meta[1]:
+                    raise ValueError(
+                        f"Repository {repo_id} has no embeddings yet. Call POST /repos/{repo_id}/embed first."
+                    )
 
     return [
         {
@@ -129,9 +146,17 @@ def hybrid_search(
     top_k: int = 5,
     candidate_k: int = 20,
 ) -> list[dict]:
-    """Combine vector search and keyword search using Reciprocal Rank Fusion (RRF)."""
-    vec_results = vector_search(repo_id, query, top_k=candidate_k)
-    kw_results = keyword_search(repo_id, query, top_k=candidate_k)
+    """Combine vector search and keyword search using Reciprocal Rank Fusion (RRF).
+
+    Overlaps keyword FTS with query embedding so the keyword DB scan adds ~0 ms.
+    """
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        embed_future = pool.submit(embed_query, query)
+        kw_future = pool.submit(keyword_search, repo_id, query, top_k=candidate_k)
+        query_vec = embed_future.result()
+        kw_results = kw_future.result()
+
+    vec_results = vector_search(repo_id, query, top_k=candidate_k, query_vector=query_vec)
 
     fused: dict[int, dict] = {}
     rrf_scores: dict[int, float] = {}

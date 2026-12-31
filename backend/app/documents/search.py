@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import time
 
 from google import genai
@@ -9,7 +10,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.config import get_gemini_client, get_gemini_model
-from app.db import get_user_connection
+from app.db import run_user_queries
 from app.documents.chunker import build_multilingual_or_tsquery
 from app.embeddings import _to_vector_literal, embed_query
 from app.prompt_safety import escape_xml_attr, make_boundary_tag, neutralize_boundary_tag
@@ -47,32 +48,29 @@ def doc_vector_search(
     query: str,
     *,
     top_k: int = 12,
+    query_vector: list[float] | None = None,
 ) -> list[dict]:
-    """Exact cosine scan strictly filtered inside SQL by user_id AND doc_ids (no HNSW)."""
+    """Exact cosine scan strictly filtered inside SQL by user_id AND doc_ids (no HNSW, 1 RTT)."""
     if not doc_ids:
         return []
     top_k = max(1, min(top_k, 40))
-    query_vec = _to_vector_literal(embed_query(query))
+    vec = query_vector if query_vector is not None else embed_query(query)
+    query_vec = _to_vector_literal(vec)
 
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
-                       c.chunk_type, c.content,
-                       1 - (c.embedding <=> %s::vector) AS score
-                FROM document_chunks c
-                JOIN documents d ON d.id = c.doc_id
-                WHERE c.user_id = %s
-                  AND d.user_id = %s
-                  AND c.doc_id = ANY(%s)
-                  AND c.embedding IS NOT NULL
-                ORDER BY c.embedding <=> %s::vector
-                LIMIT %s;
-                """,
-                (query_vec, user_id, user_id, doc_ids, query_vec, top_k),
-            )
-            rows = cur.fetchall()
+    sql = """
+    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
+           c.chunk_type, c.content,
+           1 - (c.embedding <=> %s::vector) AS score
+    FROM document_chunks c
+    JOIN documents d ON d.id = c.doc_id
+    WHERE c.user_id = %s
+      AND d.user_id = %s
+      AND c.doc_id = ANY(%s)
+      AND c.embedding IS NOT NULL
+    ORDER BY c.embedding <=> %s::vector
+    LIMIT %s;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (query_vec, user_id, user_id, doc_ids, query_vec, top_k))])
 
     return [
         {
@@ -104,25 +102,20 @@ def doc_keyword_search(
         return []
     top_k = max(1, min(top_k, 40))
 
-    with get_user_connection(user_id) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
-                       c.chunk_type, c.content,
-                       ts_rank_cd(c.search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
-                FROM document_chunks c
-                JOIN documents d ON d.id = c.doc_id
-                WHERE c.user_id = %s
-                  AND d.user_id = %s
-                  AND c.doc_id = ANY(%s)
-                  AND c.search_vector @@ to_tsquery('simple'::regconfig, %s)
-                ORDER BY score DESC
-                LIMIT %s;
-                """,
-                (tsquery_str, user_id, user_id, doc_ids, tsquery_str, top_k),
-            )
-            rows = cur.fetchall()
+    sql = """
+    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
+           c.chunk_type, c.content,
+           ts_rank_cd(c.search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
+    FROM document_chunks c
+    JOIN documents d ON d.id = c.doc_id
+    WHERE c.user_id = %s
+      AND d.user_id = %s
+      AND c.doc_id = ANY(%s)
+      AND c.search_vector @@ to_tsquery('simple'::regconfig, %s)
+    ORDER BY score DESC
+    LIMIT %s;
+    """
+    (rows,) = run_user_queries(user_id, [(sql, (tsquery_str, user_id, user_id, doc_ids, tsquery_str, top_k))])
 
     return [
         {
@@ -147,8 +140,21 @@ def doc_hybrid_search(
     top_k: int = 8,
     candidate_k: int = 20,
 ) -> list[dict]:
-    vec_hits = doc_vector_search(user_id, doc_ids, query, top_k=candidate_k)
-    kw_hits = doc_keyword_search(user_id, doc_ids, query, top_k=candidate_k)
+    if not doc_ids:
+        return []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        embed_future = pool.submit(embed_query, query)
+        kw_future = pool.submit(doc_keyword_search, user_id, doc_ids, query, top_k=candidate_k)
+        query_vec = embed_future.result()
+        kw_hits = kw_future.result()
+
+    vec_hits = doc_vector_search(
+        user_id,
+        doc_ids,
+        query,
+        top_k=candidate_k,
+        query_vector=query_vec,
+    )
 
     fused: dict[int, dict] = {}
     rrf: dict[int, float] = {}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUp,
@@ -16,8 +16,9 @@ import {
   X,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
-import RepoOverviewDialog from "@/components/RepoOverviewDialog";
 import UserMessage from "@/components/UserMessage";
+
+const RepoOverviewDialog = lazy(() => import("@/components/RepoOverviewDialog"));
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -1104,15 +1105,19 @@ export default function ChatPanel({
         onConfirm={() => selectedRepo && onReindexRepo?.(selectedRepo.repo_id)}
       />
 
-      <RepoOverviewDialog
-        open={overviewOpen}
-        onOpenChange={setOverviewOpen}
-        repo={selectedRepo}
-        isDark={isDark}
-        dailyLimitReached={dailyLimitReached}
-        onOpenCitation={onOpenCitation}
-        onUsageRefresh={onUsageRefresh}
-      />
+      {overviewOpen && (
+        <Suspense fallback={null}>
+          <RepoOverviewDialog
+            open={overviewOpen}
+            onOpenChange={setOverviewOpen}
+            repo={selectedRepo}
+            isDark={isDark}
+            dailyLimitReached={dailyLimitReached}
+            onOpenCitation={onOpenCitation}
+            onUsageRefresh={onUsageRefresh}
+          />
+        </Suspense>
+      )}
     </main>
   );
 }

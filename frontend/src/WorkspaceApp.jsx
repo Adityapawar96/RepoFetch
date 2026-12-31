@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import "@fontsource/jetbrains-mono/latin-600.css";
 import "@fontsource/noto-sans-devanagari/devanagari-400.css";
@@ -99,12 +99,13 @@ import {
   uploadDocuments,
 } from "./api.js";
 import ChatPanel from "./components/ChatPanel.jsx";
-import CodeViewer from "./components/CodeViewer.jsx";
 import DesktopPanels from "./components/DesktopPanels.jsx";
 import DocumentChatPanel from "./components/DocumentChatPanel.jsx";
 import DocumentSidebar from "./components/DocumentSidebar.jsx";
-import DocumentViewer from "./components/DocumentViewer.jsx";
 import Sidebar from "./components/Sidebar.jsx";
+
+const CodeViewer = lazy(() => import("./components/CodeViewer.jsx"));
+const DocumentViewer = lazy(() => import("./components/DocumentViewer.jsx"));
 import {
   Sheet,
   SheetContent,
@@ -1423,8 +1424,27 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
   const activeSidebar =
     section === "documents" ? <DocumentSidebar {...docSidebarProps} /> : <Sidebar {...sidebarProps} />;
   const activeChat = section === "documents" ? docChatPanel : chatPanel;
+  const viewerFallback = (
+    <div className="flex h-full items-center justify-center bg-[var(--rf-code)] text-[13px] text-[var(--rf-text-muted)]">
+      Loading viewer…
+    </div>
+  );
+  const shouldMountCodeViewer =
+    show.code || mobileCodeOpen || chunkLoading || Boolean(activeChunk);
+  const shouldMountDocViewer =
+    show.code || mobileCodeOpen || docPageLoading || Boolean(activeDocPage);
   const activeViewer =
-    section === "documents" ? <DocumentViewer {...docViewerProps} /> : <CodeViewer {...codeViewerProps} />;
+    section === "documents" ? (
+      shouldMountDocViewer ? (
+        <Suspense fallback={viewerFallback}>
+          <DocumentViewer {...docViewerProps} />
+        </Suspense>
+      ) : null
+    ) : shouldMountCodeViewer ? (
+      <Suspense fallback={viewerFallback}>
+        <CodeViewer {...codeViewerProps} />
+      </Suspense>
+    ) : null;
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[var(--rf-sidebar)] text-[var(--rf-text)]">
@@ -1469,10 +1489,16 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
               : "View the highlighted source lines for the selected citation."}
           </SheetDescription>
           {section === "documents" ? (
-            <DocumentViewer {...docViewerProps} onClose={() => setMobileCodeOpen(false)} />
-          ) : (
-            <CodeViewer {...codeViewerProps} onClose={() => setMobileCodeOpen(false)} />
-          )}
+            mobileCodeOpen || shouldMountDocViewer ? (
+              <Suspense fallback={viewerFallback}>
+                <DocumentViewer {...docViewerProps} onClose={() => setMobileCodeOpen(false)} />
+              </Suspense>
+            ) : null
+          ) : mobileCodeOpen || shouldMountCodeViewer ? (
+            <Suspense fallback={viewerFallback}>
+              <CodeViewer {...codeViewerProps} onClose={() => setMobileCodeOpen(false)} />
+            </Suspense>
+          ) : null}
         </SheetContent>
       </Sheet>
     </div>

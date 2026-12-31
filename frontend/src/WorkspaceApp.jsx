@@ -108,6 +108,15 @@ import {
   SheetTitle,
 } from "./components/ui/sheet.jsx";
 import { authClient, clearCachedToken } from "./lib/auth.js";
+import {
+  clearSessionResourceCaches,
+  evictDocumentCache,
+  evictRepoChunkCache,
+  getCachedChunk,
+  getCachedDocPage,
+  setCachedChunk,
+  setCachedDocPage,
+} from "./lib/docCache.js";
 import { useBackToClose } from "./lib/useBackToClose.js";
 
 export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme }) {
@@ -150,6 +159,11 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
   const chatScrollPositionsRef = useRef({});
   const chunkReqRef = useRef(0);
   const docPageReqRef = useRef(0);
+  const reposLoadedRef = useRef(false);
+  const loadedRepoMessagesRef = useRef(new Set());
+  const docsLoadedRef = useRef(false);
+  const docsPrefetchedUserRef = useRef(null);
+  const docsLoadPromiseRef = useRef(null);
 
   const [activeChunk, setActiveChunk] = useState(null);
   const [activeCitationNumber, setActiveCitationNumber] = useState(null);
@@ -333,6 +347,12 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     try { docAskControllerRef.current?.controller.abort(); } catch {}
     docAskControllerRef.current = null;
     clearCachedToken();
+    clearSessionResourceCaches();
+    reposLoadedRef.current = false;
+    loadedRepoMessagesRef.current.clear();
+    docsLoadedRef.current = false;
+    docsPrefetchedUserRef.current = null;
+    docsLoadPromiseRef.current = null;
     try {
       await authClient.signOut();
     } catch {
@@ -376,31 +396,68 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     }
   }, [sidebarCollapsed]);
 
-  const loadDocumentsWorkspace = useCallback(async () => {
-    if (!user?.id) return;
-    setDocsLoading(true);
-    setDocMessagesLoading(true);
-    setDocUploadError("");
-    try {
-      const [docResp, hist] = await Promise.all([listDocuments(), listDocumentMessages()]);
-      setDocuments(docResp.documents || []);
-      if (docResp.limits) setDocLimits(docResp.limits);
-      setDocMessages(hist || []);
-    } catch (err) {
-      setDocUploadError(
-        import.meta.env.PROD
-          ? "Server is waking up, please retry."
-          : `Could not load documents (${err.message}).`
-      );
-    } finally {
-      setDocsLoading(false);
-      setDocMessagesLoading(false);
-    }
-  }, [user?.id]);
+  const loadDocumentsWorkspace = useCallback(
+    ({ silent = false, force = false } = {}) => {
+      if (!user?.id) return Promise.resolve();
+      if (docsLoadPromiseRef.current && !force) {
+        if (!silent && !docsLoadedRef.current) {
+          setDocsLoading(true);
+          setDocMessagesLoading(true);
+        }
+        return docsLoadPromiseRef.current;
+      }
+
+      const showLoading = !silent && !docsLoadedRef.current;
+      if (showLoading) {
+        setDocsLoading(true);
+        setDocMessagesLoading(true);
+      }
+      if (!silent) {
+        setDocUploadError("");
+      }
+
+      const docsTask = listDocuments().then((docResp) => {
+        setDocuments(docResp.documents || []);
+        if (docResp.limits) setDocLimits(docResp.limits);
+        docsLoadedRef.current = true;
+        setDocsLoading(false);
+      });
+
+      const msgsTask = listDocumentMessages().then((hist) => {
+        setDocMessages(hist || []);
+        setDocMessagesLoading(false);
+      });
+
+      const promise = Promise.allSettled([docsTask, msgsTask])
+        .then((results) => {
+          const failed = results.find((r) => r.status === "rejected");
+          if (failed && !silent) {
+            const err = failed.reason;
+            setDocUploadError(
+              import.meta.env.PROD
+                ? "Server is waking up, please retry."
+                : `Could not load documents (${err?.message || "unknown error"}).`
+            );
+          }
+        })
+        .finally(() => {
+          setDocsLoading(false);
+          setDocMessagesLoading(false);
+          if (docsLoadPromiseRef.current === promise) {
+            docsLoadPromiseRef.current = null;
+          }
+        });
+
+      docsLoadPromiseRef.current = promise;
+      return promise;
+    },
+    [user?.id]
+  );
 
   useEffect(() => {
     if (user?.id && section === "documents") {
-      loadDocumentsWorkspace();
+      // Show already-loaded docs/chat instantaneously while refreshing silently in background.
+      loadDocumentsWorkspace({ silent: docsLoadedRef.current });
     }
   }, [user?.id, section, loadDocumentsWorkspace]);
 
@@ -453,6 +510,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
 
   async function handleRetryDoc(docId) {
     setDocUploadError("");
+    evictDocumentCache(docId);
     try {
       await retryDocument(docId);
       const docResp = await listDocuments();
@@ -465,6 +523,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
   async function handleDeleteDoc(docId) {
     try {
       await deleteDocument(docId);
+      evictDocumentCache(docId);
       startTransition(() => {
         setDocuments((prev) => prev.filter((d) => d.doc_id !== docId));
       });
@@ -554,6 +613,21 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     const docId = docOrCitation?.doc_id;
     if (!docId) return;
     const reqId = ++docPageReqRef.current;
+    const cachedPage = getCachedDocPage(docId, pageNumber);
+    if (cachedPage) {
+      runBadgeTransition(sourceEl, "[data-rf-doc-badge]", () => {
+        setShow((v) => ({ ...v, code: true }));
+        setActiveDocCitationNum(citationNum);
+        setActiveDocPage(cachedPage);
+        setDocPageLoading(false);
+        setDocPageError("");
+        if (window.matchMedia("(max-width: 1023px)").matches) {
+          setMobileCodeOpen(true);
+        }
+      });
+      return;
+    }
+
     const changingPage =
       !activeDocPage ||
       activeDocPage.doc_id !== docId ||
@@ -575,6 +649,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     runBadgeTransition(sourceEl, "[data-rf-doc-badge]", openUI);
     try {
       const page = await getDocumentPage(docId, pageNumber);
+      setCachedDocPage(docId, pageNumber, page);
       if (reqId !== docPageReqRef.current) return;
       setActiveDocPage(page);
     } catch (err) {
@@ -611,13 +686,25 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
 
   const loadWorkspace = useCallback(async () => {
     if (!user?.id) return;
-    setReposLoading(true);
+    if (!reposLoadedRef.current) {
+      setReposLoading(true);
+    }
     setIngestError("");
     setApiUnavailable(false);
+
+    // Fetch profile/usage independently so repos render as soon as /repos responds.
+    const meTask = getMe()
+      .then((me) => {
+        setUsage(me.usage || null);
+      })
+      .catch(() => {
+        // Non-fatal if quota badge can't refresh immediately.
+      });
+
     try {
-      const [data, me] = await Promise.all([listRepos(), getMe()]);
+      const data = await listRepos();
+      reposLoadedRef.current = true;
       setRepos(data);
-      setUsage(me.usage || null);
       // Always start on New Chat; only keep a previously selected repo if it is still in the list.
       setSelectedRepoId((prev) =>
         prev && data.some((r) => r.repo_id === prev) ? prev : null
@@ -639,6 +726,11 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
         });
         startStatusPolling(activeJob.repo_id, { selectOnComplete: false, repoName: activeJob.name });
       }
+      // Warm Documents silently in the background once per session so tab switching is instant.
+      if (docsPrefetchedUserRef.current !== user.id) {
+        docsPrefetchedUserRef.current = user.id;
+        loadDocumentsWorkspace({ silent: true });
+      }
     } catch (err) {
       const isProd = Boolean(import.meta.env.PROD);
       setApiUnavailable(true);
@@ -650,11 +742,18 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     } finally {
       setReposLoading(false);
     }
-  }, [user?.id]);
+    await meTask;
+  }, [user?.id, loadDocumentsWorkspace]);
 
   // Load user profile/usage and ONLY this user's repositories whenever session becomes active.
   useEffect(() => {
     if (!user?.id) {
+      clearSessionResourceCaches();
+      reposLoadedRef.current = false;
+      loadedRepoMessagesRef.current.clear();
+      docsLoadedRef.current = false;
+      docsPrefetchedUserRef.current = null;
+      docsLoadPromiseRef.current = null;
       setRepos([]);
       setSelectedRepoId(null);
       setMessagesByRepo({});
@@ -693,15 +792,21 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     };
   }, [user?.id, selectedRepo?.repo_id, selectedRepo?.commit_sha, selectedRepo?.index_status]);
 
-  // Load persisted per-user chat history when selecting a repo.
+  // Load persisted per-user chat history when selecting a repo (instant if cached, revalidated in background).
   useEffect(() => {
     if (!user?.id || !selectedRepoId) return;
     let cancelled = false;
+    const hasCached = loadedRepoMessagesRef.current.has(selectedRepoId);
 
     async function loadHistory() {
-      setMessagesLoading(true);
+      if (!hasCached) {
+        setMessagesLoading(true);
+      } else {
+        setMessagesLoading(false);
+      }
       try {
         const history = await listMessages(selectedRepoId);
+        loadedRepoMessagesRef.current.add(selectedRepoId);
         if (!cancelled) {
           setMessagesByRepo((prev) => ({
             ...prev,
@@ -711,7 +816,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
       } catch {
         // Leave existing messages intact if fetch fails transiently.
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !hasCached) {
           setMessagesLoading(false);
         }
       }
@@ -835,6 +940,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
 
     try {
       const result = await reindexRepo(repoId);
+      evictRepoChunkCache(repoId);
       if (result.index_status === "ready") {
         const updated = await listRepos();
         setRepos(updated);
@@ -896,6 +1002,8 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
   async function handleRemoveRepo(repoId) {
     try {
       await deleteRepo(repoId);
+      evictRepoChunkCache(repoId);
+      loadedRepoMessagesRef.current.delete(repoId);
       const updated = await listRepos();
       startTransition(() => {
         setRepos(updated);
@@ -1042,6 +1150,25 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     const repoId = selectedRepoId;
     const isMobile = window.matchMedia("(max-width: 1023px)").matches;
     const viewerOpenNow = isMobile ? mobileCodeOpen : show.code;
+    const cachedChunk = getCachedChunk(repoId, citation.chunk_id);
+    if (cachedChunk) {
+      const sameFileCached = Boolean(
+        viewerOpenNow && activeChunk && activeChunk.file_path === cachedChunk.file_path
+      );
+      runBadgeTransition(sourceEl, "[data-rf-code-badge]", () => {
+        setIsSameFileCitation(sameFileCached);
+        setShow((v) => ({ ...v, code: true }));
+        setActiveCitationNumber(citationNumber);
+        setActiveChunk(cachedChunk);
+        setChunkLoading(false);
+        setChunkError("");
+        if (isMobile) {
+          setMobileCodeOpen(true);
+        }
+      });
+      return;
+    }
+
     const sameFile = Boolean(
       viewerOpenNow && activeChunk && activeChunk.file_path === citation.file_path
     );
@@ -1078,6 +1205,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     runBadgeTransition(sourceEl, "[data-rf-code-badge]", openUI);
     try {
       const chunk = await fetchChunk(repoId, citation.chunk_id);
+      setCachedChunk(repoId, citation.chunk_id, chunk);
       if (reqId !== chunkReqRef.current) return;
       setActiveChunk(chunk);
     } catch (err) {
@@ -1237,7 +1365,7 @@ export default function WorkspaceApp({ user, refetchSession, isDark, toggleTheme
     onRetryDoc: handleRetryDoc,
     onDeleteDoc: handleDeleteDoc,
     onOpenDocViewer: (doc, pageNum) => handleOpenDocPage(doc, pageNum, null),
-    onRetryLoad: docUploadError ? loadDocumentsWorkspace : null,
+    onRetryLoad: docUploadError ? () => loadDocumentsWorkspace({ force: true }) : null,
     section,
     onSwitchSection: handleSwitchSection,
     collapsed: sidebarCollapsed,

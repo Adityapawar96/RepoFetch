@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { fetchDocumentPageImageBlob } from "@/api.js";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getCachedDocImageUrl, getOrFetchDocImageUrl } from "@/lib/docCache";
 import { useDelayedVisible } from "@/lib/useDelayedVisible";
 import { cn } from "@/lib/utils";
 
@@ -169,18 +170,25 @@ export default function DocumentViewer({
 
   useEffect(() => {
     let active = true;
-    let objectUrl = "";
 
     async function loadImage() {
       if (!page?.doc_id || !page?.page_number || !page?.has_image) {
         setImgUrl("");
+        setImgLoading(false);
+        return;
+      }
+      const cachedUrl = getCachedDocImageUrl(page.doc_id, page.page_number);
+      if (cachedUrl) {
+        setImgUrl(cachedUrl);
+        setImgLoading(false);
         return;
       }
       setImgLoading(true);
       try {
-        const blob = await fetchDocumentPageImageBlob(page.doc_id, page.page_number);
-        objectUrl = URL.createObjectURL(blob);
-        if (active) setImgUrl(objectUrl);
+        const url = await getOrFetchDocImageUrl(page.doc_id, page.page_number, () =>
+          fetchDocumentPageImageBlob(page.doc_id, page.page_number)
+        );
+        if (active) setImgUrl(url);
       } catch {
         if (active) setImgUrl("");
       } finally {
@@ -191,7 +199,6 @@ export default function DocumentViewer({
     loadImage();
     return () => {
       active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [page?.doc_id, page?.page_number, page?.has_image]);
 

@@ -312,12 +312,11 @@ def _embed_with_retry(
     raise RuntimeError("Embedding failed after maximum retries.")
 
 
-def embed_query(query: str) -> list[float]:
-    """Embed a user question using RETRIEVAL_QUERY task type with reserved query priority."""
+def get_cached_query_embedding(query: str) -> list[float] | None:
+    """Return a fresh cached embedding vector for an exact query string, or None on miss."""
     cleaned = query.strip()
     if not cleaned:
-        raise ValueError("Query cannot be empty.")
-
+        return None
     cache_key = cleaned[:MAX_EMBED_CHARS]
     now = time.monotonic()
     with _QUERY_EMBED_CACHE_LOCK:
@@ -327,7 +326,20 @@ def embed_query(query: str) -> list[float]:
             return list(cached[1])
         if cached is not None:
             _QUERY_EMBED_CACHE.pop(cache_key, None)
+    return None
 
+
+def embed_query(query: str) -> list[float]:
+    """Embed a user question using RETRIEVAL_QUERY task type with reserved query priority."""
+    cleaned = query.strip()
+    if not cleaned:
+        raise ValueError("Query cannot be empty.")
+
+    cached = get_cached_query_embedding(cleaned)
+    if cached is not None:
+        return cached
+
+    cache_key = cleaned[:MAX_EMBED_CHARS]
     client = _get_client()
     vectors = _embed_with_retry(
         client,

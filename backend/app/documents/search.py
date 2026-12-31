@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.config import get_gemini_client, get_gemini_model
 from app.db import run_user_queries
 from app.documents.chunker import build_multilingual_or_tsquery
-from app.embeddings import _to_vector_literal, embed_query
+from app.embeddings import _to_vector_literal, embed_query, get_cached_query_embedding
 from app.prompt_safety import escape_xml_attr, make_boundary_tag, neutralize_boundary_tag
 
 RRF_K = 10
@@ -42,6 +42,51 @@ class _DocRerankResponse(BaseModel):
     scores: list[_DocScore]
 
 
+_DOC_VECTOR_SQL = """
+    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
+           c.chunk_type, c.content,
+           1 - (c.embedding <=> %s::vector) AS score
+    FROM document_chunks c
+    JOIN documents d ON d.id = c.doc_id
+    WHERE c.user_id = %s
+      AND d.user_id = %s
+      AND c.doc_id = ANY(%s)
+      AND c.embedding IS NOT NULL
+    ORDER BY c.embedding <=> %s::vector
+    LIMIT %s;
+    """
+
+_DOC_KEYWORD_SQL = """
+    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
+           c.chunk_type, c.content,
+           ts_rank_cd(c.search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
+    FROM document_chunks c
+    JOIN documents d ON d.id = c.doc_id
+    WHERE c.user_id = %s
+      AND d.user_id = %s
+      AND c.doc_id = ANY(%s)
+      AND c.search_vector @@ to_tsquery('simple'::regconfig, %s)
+    ORDER BY score DESC
+    LIMIT %s;
+    """
+
+
+def _map_doc_rows(rows: list[tuple]) -> list[dict]:
+    return [
+        {
+            "id": r[0],
+            "doc_id": r[1],
+            "filename": r[2],
+            "page_number": r[3],
+            "section_heading": r[4] or "",
+            "chunk_type": r[5] or "text",
+            "content": r[6],
+            "score": round(float(r[7]), 4),
+        }
+        for r in rows
+    ]
+
+
 def doc_vector_search(
     user_id: str,
     doc_ids: list[int],
@@ -57,34 +102,11 @@ def doc_vector_search(
     vec = query_vector if query_vector is not None else embed_query(query)
     query_vec = _to_vector_literal(vec)
 
-    sql = """
-    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
-           c.chunk_type, c.content,
-           1 - (c.embedding <=> %s::vector) AS score
-    FROM document_chunks c
-    JOIN documents d ON d.id = c.doc_id
-    WHERE c.user_id = %s
-      AND d.user_id = %s
-      AND c.doc_id = ANY(%s)
-      AND c.embedding IS NOT NULL
-    ORDER BY c.embedding <=> %s::vector
-    LIMIT %s;
-    """
-    (rows,) = run_user_queries(user_id, [(sql, (query_vec, user_id, user_id, doc_ids, query_vec, top_k))])
-
-    return [
-        {
-            "id": r[0],
-            "doc_id": r[1],
-            "filename": r[2],
-            "page_number": r[3],
-            "section_heading": r[4] or "",
-            "chunk_type": r[5] or "text",
-            "content": r[6],
-            "score": round(float(r[7]), 4),
-        }
-        for r in rows
-    ]
+    (rows,) = run_user_queries(
+        user_id,
+        [(_DOC_VECTOR_SQL, (query_vec, user_id, user_id, doc_ids, query_vec, top_k))],
+    )
+    return _map_doc_rows(rows)
 
 
 def doc_keyword_search(
@@ -102,34 +124,11 @@ def doc_keyword_search(
         return []
     top_k = max(1, min(top_k, 40))
 
-    sql = """
-    SELECT c.id, c.doc_id, d.filename, c.page_number, c.section_heading,
-           c.chunk_type, c.content,
-           ts_rank_cd(c.search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
-    FROM document_chunks c
-    JOIN documents d ON d.id = c.doc_id
-    WHERE c.user_id = %s
-      AND d.user_id = %s
-      AND c.doc_id = ANY(%s)
-      AND c.search_vector @@ to_tsquery('simple'::regconfig, %s)
-    ORDER BY score DESC
-    LIMIT %s;
-    """
-    (rows,) = run_user_queries(user_id, [(sql, (tsquery_str, user_id, user_id, doc_ids, tsquery_str, top_k))])
-
-    return [
-        {
-            "id": r[0],
-            "doc_id": r[1],
-            "filename": r[2],
-            "page_number": r[3],
-            "section_heading": r[4] or "",
-            "chunk_type": r[5] or "text",
-            "content": r[6],
-            "score": round(float(r[7]), 4),
-        }
-        for r in rows
-    ]
+    (rows,) = run_user_queries(
+        user_id,
+        [(_DOC_KEYWORD_SQL, (tsquery_str, user_id, user_id, doc_ids, tsquery_str, top_k))],
+    )
+    return _map_doc_rows(rows)
 
 
 def doc_hybrid_search(
@@ -142,19 +141,35 @@ def doc_hybrid_search(
 ) -> list[dict]:
     if not doc_ids:
         return []
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        embed_future = pool.submit(embed_query, query)
-        kw_future = pool.submit(doc_keyword_search, user_id, doc_ids, query, top_k=candidate_k)
-        query_vec = embed_future.result()
-        kw_hits = kw_future.result()
+    cached_vec = get_cached_query_embedding(query)
+    if cached_vec is not None:
+        limit = max(1, min(candidate_k, 40))
+        query_vec = _to_vector_literal(cached_vec)
+        tsquery_str = build_multilingual_or_tsquery(query)
+        queries: list[tuple[str, tuple]] = [
+            (_DOC_VECTOR_SQL, (query_vec, user_id, user_id, doc_ids, query_vec, limit))
+        ]
+        if tsquery_str:
+            queries.append(
+                (_DOC_KEYWORD_SQL, (tsquery_str, user_id, user_id, doc_ids, tsquery_str, limit))
+            )
+        batched = run_user_queries(user_id, queries)
+        vec_hits = _map_doc_rows(batched[0])
+        kw_hits = _map_doc_rows(batched[1]) if tsquery_str else []
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            embed_future = pool.submit(embed_query, query)
+            kw_future = pool.submit(doc_keyword_search, user_id, doc_ids, query, top_k=candidate_k)
+            query_vec = embed_future.result()
+            kw_hits = kw_future.result()
 
-    vec_hits = doc_vector_search(
-        user_id,
-        doc_ids,
-        query,
-        top_k=candidate_k,
-        query_vector=query_vec,
-    )
+        vec_hits = doc_vector_search(
+            user_id,
+            doc_ids,
+            query,
+            top_k=candidate_k,
+            query_vector=query_vec,
+        )
 
     fused: dict[int, dict] = {}
     rrf: dict[int, float] = {}

@@ -33,18 +33,18 @@ class TestDatabaseSetupLifespan(unittest.TestCase):
         self.assertNotIn("init_schema", inspect.getsource(embeddings.embed_repo_chunks))
 
     def test_check_database_does_not_create_extension(self):
-        mock_cur = MagicMock()
-        mock_cur.fetchone.return_value = ("PostgreSQL 18.0, x86_64", "0.8.0")
-        mock_conn = MagicMock()
-        mock_conn.cursor.return_value = nullcontext(mock_cur)
-
         with (
             patch.object(db, "ensure_pgvector_extension") as mock_ext,
-            patch.object(db, "get_connection", return_value=nullcontext(mock_conn)),
+            patch.object(
+                db,
+                "run_read_queries",
+                return_value=[[("PostgreSQL 18.0, x86_64", "0.8.0")]],
+            ) as mock_read,
         ):
             res = db.check_database()
 
         mock_ext.assert_not_called()
+        mock_read.assert_called_once()
         self.assertEqual(res["status"], "ok")
         self.assertEqual(res["pgvector_version"], "0.8.0")
 

@@ -219,6 +219,59 @@ def run_user_queries(
     raise RuntimeError("Failed to execute RLS-scoped query batch.")
 
 
+def run_read_queries(
+    queries: Sequence[tuple[str, Sequence]],
+) -> list[list[tuple]]:
+    """Run one or more read-only non-RLS SELECT queries in a SINGLE autocommit RTT.
+
+    Uses autocommit=True + psycopg3 pipeline mode so reads skip BEGIN/COMMIT roundtrips.
+    Never use for RLS-scoped user tables (use `run_user_queries` instead).
+    """
+    if not queries:
+        return []
+
+    pool = _get_pool()
+    for attempt in range(2):
+        with pool.connection() as conn:
+            result_cursors: list[psycopg.Cursor] = []
+            try:
+                if conn.info.transaction_status != TransactionStatus.IDLE:
+                    conn.rollback()
+                conn.autocommit = True
+                with conn.pipeline():
+                    for sql, params in queries:
+                        cur = conn.cursor()
+                        cur.execute(sql, params)
+                        result_cursors.append(cur)
+                return [cur.fetchall() for cur in result_cursors]
+            except _STALE_ERRORS:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                if attempt == 0:
+                    continue
+                raise
+            finally:
+                for cur in result_cursors:
+                    try:
+                        cur.close()
+                    except Exception:
+                        pass
+                if not conn.closed:
+                    try:
+                        if conn.info.transaction_status != TransactionStatus.IDLE:
+                            conn.rollback()
+                    except Exception:
+                        pass
+                    try:
+                        conn.autocommit = False
+                    except Exception:
+                        pass
+
+    raise RuntimeError("Failed to execute read-only query batch.")
+
+
 def get_direct_connection() -> psycopg.Connection:
     """Open a direct (unpooled) connection for schema/extension setup."""
     return psycopg.connect(get_direct_database_url())
@@ -233,16 +286,19 @@ def ensure_pgvector_extension() -> None:
 
 
 def check_database() -> dict[str, str]:
-    """Read-only check verifying connectivity and pgvector version in one query (no DDL)."""
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
+    """Read-only check verifying connectivity and pgvector version in one autocommit RTT (no DDL)."""
+    (rows,) = run_read_queries(
+        [
+            (
                 """
                 SELECT version(),
                        (SELECT extversion FROM pg_extension WHERE extname = 'vector');
-                """
+                """,
+                (),
             )
-            pg_version, pgvector_version = cur.fetchone()
+        ]
+    )
+    pg_version, pgvector_version = rows[0]
 
     return {
         "status": "ok",

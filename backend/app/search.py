@@ -3,8 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import re
 
-from app.db import get_connection
-from app.embeddings import _to_vector_literal, embed_query
+from app.db import run_read_queries
+from app.embeddings import _to_vector_literal, embed_query, get_cached_query_embedding
 
 STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -33,6 +33,66 @@ def _build_or_tsquery(query: str) -> str:
     return " | ".join(unique)
 
 
+_VECTOR_SQL = """
+SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
+       1 - (embedding <=> %s::vector) AS score
+FROM code_chunks
+WHERE repo_id = %s AND embedding IS NOT NULL
+ORDER BY embedding <=> %s::vector
+LIMIT %s;
+"""
+
+_EMPTY_VECTOR_META_SQL = """
+SELECT r.id,
+       EXISTS (
+           SELECT 1 FROM code_chunks c
+           WHERE c.repo_id = r.id AND c.embedding IS NOT NULL
+       )
+FROM repos r
+WHERE r.id = %s;
+"""
+
+# Normalization flag 32 divides rank by document length (prevents giant JSX screens
+# from dominating short focused backend functions like logoutUser or errorHandler).
+_KEYWORD_SQL = """
+SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
+       ts_rank_cd(search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
+FROM code_chunks
+WHERE repo_id = %s
+  AND search_vector @@ to_tsquery('simple'::regconfig, %s)
+ORDER BY score DESC
+LIMIT %s;
+"""
+
+
+def _map_chunk_rows(rows: list[tuple]) -> list[dict]:
+    return [
+        {
+            "id": row[0],
+            "file_path": row[1],
+            "language": row[2] or "javascript",
+            "symbol_name": row[3],
+            "chunk_type": row[4],
+            "start_line": row[5],
+            "end_line": row[6],
+            "score": round(float(row[8]), 4),
+            "content": row[7],
+        }
+        for row in rows
+    ]
+
+
+def _check_empty_vector_repo(repo_id: int) -> None:
+    (meta_rows,) = run_read_queries([(_EMPTY_VECTOR_META_SQL, (repo_id,))])
+    meta = meta_rows[0] if meta_rows else None
+    if meta is None:
+        raise ValueError(f"Repository with id {repo_id} not found.")
+    if not meta[1]:
+        raise ValueError(
+            f"Repository {repo_id} has no embeddings yet. Call POST /repos/{repo_id}/embed first."
+        )
+
+
 def vector_search(
     repo_id: int,
     query: str,
@@ -45,57 +105,10 @@ def vector_search(
     vec = query_vector if query_vector is not None else embed_query(query)
     query_vec = _to_vector_literal(vec)
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
-                       1 - (embedding <=> %s::vector) AS score
-                FROM code_chunks
-                WHERE repo_id = %s AND embedding IS NOT NULL
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s;
-                """,
-                (query_vec, repo_id, query_vec, top_k),
-            )
-            rows = cur.fetchall()
-
-            # Check repo existence / embedding count only when 0 hits come back (saves 2 RTTs on happy path).
-            if not rows:
-                cur.execute(
-                    """
-                    SELECT r.id,
-                           EXISTS (
-                               SELECT 1 FROM code_chunks c
-                               WHERE c.repo_id = r.id AND c.embedding IS NOT NULL
-                           )
-                    FROM repos r
-                    WHERE r.id = %s;
-                    """,
-                    (repo_id,),
-                )
-                meta = cur.fetchone()
-                if meta is None:
-                    raise ValueError(f"Repository with id {repo_id} not found.")
-                if not meta[1]:
-                    raise ValueError(
-                        f"Repository {repo_id} has no embeddings yet. Call POST /repos/{repo_id}/embed first."
-                    )
-
-    return [
-        {
-            "id": row[0],
-            "file_path": row[1],
-            "language": row[2] or "javascript",
-            "symbol_name": row[3],
-            "chunk_type": row[4],
-            "start_line": row[5],
-            "end_line": row[6],
-            "score": round(float(row[8]), 4),
-            "content": row[7],
-        }
-        for row in rows
-    ]
+    (rows,) = run_read_queries([(_VECTOR_SQL, (query_vec, repo_id, query_vec, top_k))])
+    if not rows:
+        _check_empty_vector_repo(repo_id)
+    return _map_chunk_rows(rows)
 
 
 def keyword_search(repo_id: int, query: str, *, top_k: int = 20) -> list[dict]:
@@ -105,38 +118,8 @@ def keyword_search(repo_id: int, query: str, *, top_k: int = 20) -> list[dict]:
         return []
 
     top_k = max(1, min(top_k, 30))
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            # Normalization flag 32 divides rank by document length (prevents giant JSX screens
-            # from dominating short focused backend functions like logoutUser or errorHandler).
-            cur.execute(
-                """
-                SELECT id, file_path, language, symbol_name, chunk_type, start_line, end_line, content,
-                       ts_rank_cd(search_vector, to_tsquery('simple'::regconfig, %s), 32) AS score
-                FROM code_chunks
-                WHERE repo_id = %s
-                  AND search_vector @@ to_tsquery('simple'::regconfig, %s)
-                ORDER BY score DESC
-                LIMIT %s;
-                """,
-                (tsquery_str, repo_id, tsquery_str, top_k),
-            )
-            rows = cur.fetchall()
-
-    return [
-        {
-            "id": row[0],
-            "file_path": row[1],
-            "language": row[2] or "javascript",
-            "symbol_name": row[3],
-            "chunk_type": row[4],
-            "start_line": row[5],
-            "end_line": row[6],
-            "score": round(float(row[8]), 4),
-            "content": row[7],
-        }
-        for row in rows
-    ]
+    (rows,) = run_read_queries([(_KEYWORD_SQL, (tsquery_str, repo_id, tsquery_str, top_k))])
+    return _map_chunk_rows(rows)
 
 
 def hybrid_search(
@@ -148,15 +131,31 @@ def hybrid_search(
 ) -> list[dict]:
     """Combine vector search and keyword search using Reciprocal Rank Fusion (RRF).
 
-    Overlaps keyword FTS with query embedding so the keyword DB scan adds ~0 ms.
+    On cache hit, pipelines vector + keyword scans in 1 autocommit RTT.
+    On cache miss, overlaps keyword FTS with query embedding so keyword scan adds ~0 ms.
     """
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        embed_future = pool.submit(embed_query, query)
-        kw_future = pool.submit(keyword_search, repo_id, query, top_k=candidate_k)
-        query_vec = embed_future.result()
-        kw_results = kw_future.result()
+    cached_vec = get_cached_query_embedding(query)
+    if cached_vec is not None:
+        limit = max(1, min(candidate_k, 30))
+        query_vec = _to_vector_literal(cached_vec)
+        tsquery_str = _build_or_tsquery(query)
+        queries: list[tuple[str, tuple]] = [(_VECTOR_SQL, (query_vec, repo_id, query_vec, limit))]
+        if tsquery_str:
+            queries.append((_KEYWORD_SQL, (tsquery_str, repo_id, tsquery_str, limit)))
+        batched = run_read_queries(queries)
+        vec_rows = batched[0]
+        if not vec_rows:
+            _check_empty_vector_repo(repo_id)
+        vec_results = _map_chunk_rows(vec_rows)
+        kw_results = _map_chunk_rows(batched[1]) if tsquery_str else []
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            embed_future = pool.submit(embed_query, query)
+            kw_future = pool.submit(keyword_search, repo_id, query, top_k=candidate_k)
+            query_vec = embed_future.result()
+            kw_results = kw_future.result()
 
-    vec_results = vector_search(repo_id, query, top_k=candidate_k, query_vector=query_vec)
+        vec_results = vector_search(repo_id, query, top_k=candidate_k, query_vector=query_vec)
 
     fused: dict[int, dict] = {}
     rrf_scores: dict[int, float] = {}

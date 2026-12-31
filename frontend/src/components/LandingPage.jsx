@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -224,7 +224,6 @@ function usePrefersReducedMotion() {
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = (e) => setReduced(e.matches);
-    setReduced(mq.matches);
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
@@ -232,94 +231,11 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth }) {
-  const reducedMotion = usePrefersReducedMotion();
-  const rootRef = useRef(null);
-  const [scrolled, setScrolled] = useState(false);
-  const [revealReady, setRevealReady] = useState(false);
-
-  // Interactive demo state
-  const [stepIdx, setStepIdx] = useState(3); // Static finished Verify state for reduced motion; reset to 0 on mount if motion allowed
+const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
+  const [stepIdx, setStepIdx] = useState(3); // Static finished Verify state initially; auto-cycles after settle if motion allowed
   const [typedLen, setTypedLen] = useState(DEMO_STEPS[3].typedText.length);
   const [demoPhase, setDemoPhase] = useState("done"); // typing | answering | done
 
-  // Evidence interactive card state
-  const [activeEvidenceIdx, setActiveEvidenceIdx] = useState(0);
-
-  // Persona tabs + sliding indicator (x, y, w, h for wrapped mobile rows)
-  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
-  const tabListRef = useRef(null);
-  const tabRefs = useRef([]);
-  const [indicator, setIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
-
-  // FAQ accordion
-  const [openFaqIdx, setOpenFaqIdx] = useState(0);
-  const baseId = useId();
-
-  // Sticky nav background & border on scroll
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // Safe progressive-enhancement reveal (never hides content if observer fails).
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || reducedMotion || typeof IntersectionObserver === "undefined") {
-      setRevealReady(false);
-      return undefined;
-    }
-
-    const targets = Array.from(root.querySelectorAll("[data-reveal]"));
-    if (targets.length === 0) return undefined;
-
-    // Immediately show elements already inside the viewport on initial paint.
-    const vh = window.innerHeight || 900;
-    targets.forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.top < vh * 0.96) {
-        el.dataset.reveal = "shown";
-      } else {
-        el.dataset.reveal = "hidden";
-      }
-    });
-    setRevealReady(true);
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.dataset.reveal = "shown";
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" }
-    );
-
-    targets.forEach((el) => {
-      if (el.dataset.reveal === "hidden") observer.observe(el);
-    });
-
-    // Safety fallback: ensure nothing remains hidden if scrolling jumps or observer stalls.
-    const safety = setTimeout(() => {
-      targets.forEach((el) => {
-        if (el.dataset.reveal === "hidden") {
-          const r = el.getBoundingClientRect();
-          if (r.top < vh * 1.15) el.dataset.reveal = "shown";
-        }
-      });
-    }, 1500);
-
-    return () => {
-      clearTimeout(safety);
-      observer.disconnect();
-    };
-  }, [reducedMotion]);
-
-  // Demo state machine (typing -> reveal -> next step), reduced-motion aware.
   useEffect(() => {
     if (reducedMotion) {
       setDemoPhase("done");
@@ -363,6 +279,340 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
       setDemoPhase("typing");
     }, 2500);
     return () => clearTimeout(t);
+  }, [reducedMotion]);
+
+  function selectDemoStep(idx) {
+    setStepIdx(idx);
+    if (reducedMotion) {
+      setTypedLen(DEMO_STEPS[idx].typedText.length);
+      setDemoPhase("done");
+    } else {
+      setTypedLen(0);
+      setDemoPhase("typing");
+    }
+  }
+
+  function handleStepKeyDown(e, idx) {
+    let nextIdx = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % DEMO_STEPS.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + DEMO_STEPS.length) % DEMO_STEPS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = DEMO_STEPS.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    selectDemoStep(nextIdx);
+  }
+
+  const activeStep = DEMO_STEPS[stepIdx];
+  const visibleTypedText =
+    reducedMotion || demoPhase !== "typing"
+      ? activeStep.typedText
+      : activeStep.typedText.slice(0, typedLen);
+  const showDetail = reducedMotion || demoPhase === "answering" || demoPhase === "done";
+  const showHighlight = reducedMotion || demoPhase === "done";
+
+  return (
+    <div
+      data-reveal="shown"
+      style={{ "--rf-reveal-delay": "240ms" }}
+      className="mt-10 flex flex-col items-center gap-3"
+    >
+      <div
+        role="tablist"
+        aria-label="Workflow steps"
+        className="inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
+      >
+        {DEMO_STEPS.map((step, idx) => {
+          const selected = idx === stepIdx;
+          return (
+            <button
+              key={step.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectDemoStep(idx)}
+              onKeyDown={(e) => handleStepKeyDown(e, idx)}
+              className={cn(
+                "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 sm:px-4.5",
+                selected
+                  ? "bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                  : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
+              )}
+            >
+              {step.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Interactive split Demo Card — fixed pane height prevents layout jumps across steps */}
+      <div
+        data-rf-demo-card="true"
+        className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[0_1px_3px_rgba(17,24,21,0.04)]"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
+          <div className="flex h-[320px] flex-col gap-3.5 overflow-hidden border-b border-[var(--rf-lp-border)] p-5 sm:h-[296px] sm:p-6 md:border-r md:border-b-0">
+            <div className="flex shrink-0 items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
+                Example
+              </span>
+              <span className="truncate font-mono text-[12px] text-[var(--rf-lp-muted)]">
+                {activeStep.badgeMeta}
+              </span>
+            </div>
+
+            {/* Step-specific input / status bar */}
+            <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-3.5 font-mono text-[12.5px] text-[var(--rf-lp-ink)] sm:text-[13px]">
+              {activeStep.id === "paste" ? (
+                <GitHubMark className="h-4 w-4 shrink-0 text-[var(--rf-lp-ink)]" />
+              ) : activeStep.id === "index" ? (
+                <Code2 className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
+              ) : (
+                <SearchCheck className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
+              )}
+              <span className="min-w-0 truncate">
+                {visibleTypedText}
+                <span
+                  data-paused={reducedMotion ? "true" : "false"}
+                  aria-hidden="true"
+                  className="rf-lp-caret ml-0.5 inline-block h-4 w-[2px] align-middle bg-[var(--rf-lp-accent-ink)]"
+                />
+              </span>
+            </div>
+
+            {/* Step-specific body inside fixed remaining height */}
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {showDetail && activeStep.id === "paste" && (
+                <div className="rf-lp-panel-fade space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-[13px] font-medium text-[var(--rf-lp-ink)]">
+                        {activeStep.repoName}
+                      </p>
+                      <p className="text-[12px] text-[var(--rf-lp-muted)]">
+                        Ready to shallow-clone default branch
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center rounded-[8px] bg-[var(--rf-lp-accent)] px-2.5 py-1 text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                      Index repo
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    {activeStep.checks.map((chk) => (
+                      <span
+                        key={chk}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-2.5 py-1 text-[12px] text-[var(--rf-lp-muted)]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={2} aria-hidden="true" />
+                        <span>{chk}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showDetail && activeStep.id === "index" && (
+                <div className="rf-lp-panel-fade space-y-2.5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[12px] text-[var(--rf-lp-muted)]">
+                      <span>Indexing AST chunks &amp; embeddings</span>
+                      <span className="tabular-nums font-medium text-[var(--rf-lp-ink)]">
+                        {activeStep.progressPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--rf-lp-surface-soft)]">
+                      <div
+                        style={{ width: `${activeStep.progressPct}%` }}
+                        className="h-full rounded-full bg-[var(--rf-lp-accent)]"
+                      />
+                    </div>
+                  </div>
+                  <ul className="space-y-1.5 font-mono text-[12px]">
+                    {activeStep.parsedItems.slice(0, 3).map((item) => (
+                      <li
+                        key={item.file}
+                        className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3 py-1.5"
+                      >
+                        <span className="truncate text-[var(--rf-lp-ink)]">
+                          {item.file} <span className="text-[var(--rf-lp-muted)]">· {item.symbol}</span>
+                        </span>
+                        <span className="shrink-0 text-[12px] text-[var(--rf-lp-accent-ink)]">
+                          {item.tag}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {showDetail && activeStep.id === "ask" && (
+                <div className="rf-lp-panel-fade space-y-3">
+                  <div className="rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 p-3.5">
+                    <p className="text-[14px] leading-relaxed text-[var(--rf-lp-ink)]">
+                      {activeStep.answer}
+                      <span className="ml-1.5 inline-flex items-center rounded-[5px] bg-[var(--rf-lp-accent)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                        1
+                      </span>
+                    </p>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[var(--rf-lp-muted)]">
+                    {activeStep.followupHint}
+                  </p>
+                </div>
+              )}
+
+              {showDetail && activeStep.id === "verify" && (
+                <div className="rf-lp-panel-fade space-y-2">
+                  <p className="truncate text-[13.5px] text-[var(--rf-lp-ink)]">
+                    {activeStep.answer}
+                    <span
+                      className={cn(
+                        "ml-1.5 inline-flex items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[12px] font-medium",
+                        showHighlight
+                          ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
+                          : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
+                      )}
+                    >
+                      1
+                    </span>
+                  </p>
+                  <div
+                    role="region"
+                    tabIndex={0}
+                    aria-label="Example code snippet"
+                    className="overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                  >
+                    <div className="w-max min-w-full p-2.5">
+                      {activeStep.codeLines.map((line, i) => {
+                        const isHi = showHighlight && Boolean(line.hi);
+                        const prevHi = showHighlight && Boolean(activeStep.codeLines[i - 1]?.hi);
+                        const nextHi = showHighlight && Boolean(activeStep.codeLines[i + 1]?.hi);
+                        const radiusClass = isHi
+                          ? !prevHi && !nextHi
+                            ? "rounded-[4px]"
+                            : !prevHi
+                              ? "rounded-t-[4px]"
+                              : !nextHi
+                                ? "rounded-b-[4px]"
+                                : "rounded-none"
+                          : "";
+                        return (
+                          <div
+                            key={line.n}
+                            className={cn(
+                              "flex gap-3 px-2 py-0.5 whitespace-pre",
+                              radiusClass,
+                              isHi
+                                ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
+                                : "text-[var(--rf-lp-muted)]"
+                            )}
+                          >
+                            <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                              {line.n}
+                            </span>
+                            <span>{line.text}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 sm:p-6 md:h-[296px]">
+            <span className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
+              Step {stepIdx + 1} of 4
+            </span>
+            <h2 className="mt-2 text-[20px] font-semibold tracking-tight text-[var(--rf-lp-ink)]">
+              {activeStep.title}
+            </h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-[var(--rf-lp-muted)]">
+              {activeStep.body}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const rootRef = useRef(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Evidence interactive card state
+  const [activeEvidenceIdx, setActiveEvidenceIdx] = useState(0);
+
+  // Persona tabs + sliding indicator (x, y, w, h for wrapped mobile rows)
+  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
+  const tabListRef = useRef(null);
+  const tabRefs = useRef([]);
+  const [indicator, setIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
+
+  // FAQ accordion
+  const [openFaqIdx, setOpenFaqIdx] = useState(0);
+  const baseId = useId();
+
+  // Sticky nav background & border on scroll
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Safe progressive-enhancement reveal: mutate dataset directly without triggering a full-page React re-render,
+  // and batch all geometry reads before writes to avoid forced layout thrashing.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || reducedMotion || typeof IntersectionObserver === "undefined") {
+      if (root) root.dataset.revealReady = "false";
+      return undefined;
+    }
+
+    const targets = Array.from(root.querySelectorAll("[data-reveal]"));
+    if (targets.length === 0) return undefined;
+
+    const vh = window.innerHeight || 900;
+    const states = targets.map((el) => (el.getBoundingClientRect().top < vh * 0.96 ? "shown" : "hidden"));
+    targets.forEach((el, i) => {
+      el.dataset.reveal = states[i];
+    });
+    root.dataset.revealReady = "true";
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.dataset.reveal = "shown";
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" }
+    );
+
+    targets.forEach((el) => {
+      if (el.dataset.reveal === "hidden") observer.observe(el);
+    });
+
+    // Safety fallback: ensure nothing remains hidden if scrolling jumps or observer stalls.
+    const safety = setTimeout(() => {
+      const hidden = targets.filter((el) => el.dataset.reveal === "hidden");
+      const visible = hidden.map((el) => el.getBoundingClientRect().top < vh * 1.15);
+      hidden.forEach((el, i) => {
+        if (visible[i]) el.dataset.reveal = "shown";
+      });
+    }, 1500);
+
+    return () => {
+      clearTimeout(safety);
+      observer.disconnect();
+    };
   }, [reducedMotion]);
 
   // Update sliding indicator position (both X & Y so wrapped mobile tabs stay aligned).
@@ -414,28 +664,6 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     }
   }
 
-  function selectDemoStep(idx) {
-    setStepIdx(idx);
-    if (reducedMotion) {
-      setTypedLen(DEMO_STEPS[idx].typedText.length);
-      setDemoPhase("done");
-    } else {
-      setTypedLen(0);
-      setDemoPhase("typing");
-    }
-  }
-
-  function handleStepKeyDown(e, idx) {
-    let nextIdx = null;
-    if (e.key === "ArrowRight") nextIdx = (idx + 1) % DEMO_STEPS.length;
-    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + DEMO_STEPS.length) % DEMO_STEPS.length;
-    else if (e.key === "Home") nextIdx = 0;
-    else if (e.key === "End") nextIdx = DEMO_STEPS.length - 1;
-    if (nextIdx === null) return;
-    e.preventDefault();
-    selectDemoStep(nextIdx);
-  }
-
   function handleTabKeyDown(e, idx) {
     let nextIdx = null;
     if (e.key === "ArrowRight") nextIdx = (idx + 1) % USE_CASES.length;
@@ -448,20 +676,13 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     tabRefs.current[nextIdx]?.focus();
   }
 
-  const activeStep = DEMO_STEPS[stepIdx];
-  const visibleTypedText =
-    reducedMotion || demoPhase !== "typing"
-      ? activeStep.typedText
-      : activeStep.typedText.slice(0, typedLen);
-  const showDetail = reducedMotion || demoPhase === "answering" || demoPhase === "done";
-  const showHighlight = reducedMotion || demoPhase === "done";
   const activeEvidence = EVIDENCE_ITEMS[activeEvidenceIdx];
   const activeCase = USE_CASES[activeCaseIdx];
 
   return (
     <div
       ref={rootRef}
-      data-reveal-ready={revealReady ? "true" : "false"}
+      data-reveal-ready="false"
       className="rf-landing-shell"
     >
       {/* Skip link for keyboard accessibility */}
@@ -594,230 +815,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           </div>
 
           {/* Step strip (Paste, Index, Ask, Verify) */}
-          <div
-            data-reveal="shown"
-            style={{ "--rf-reveal-delay": "240ms" }}
-            className="mt-10 flex flex-col items-center gap-3"
-          >
-            <div
-              role="tablist"
-              aria-label="Workflow steps"
-              className="inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
-            >
-              {DEMO_STEPS.map((step, idx) => {
-                const selected = idx === stepIdx;
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => selectDemoStep(idx)}
-                    onKeyDown={(e) => handleStepKeyDown(e, idx)}
-                    className={cn(
-                      "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 sm:px-4.5",
-                      selected
-                        ? "bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                        : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
-                    )}
-                  >
-                    {step.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Interactive split Demo Card — fixed pane height prevents layout jumps across steps */}
-            <div
-              data-rf-demo-card="true"
-              className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[0_1px_3px_rgba(17,24,21,0.04)]"
-            >
-              <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
-                <div className="flex h-[320px] flex-col gap-3.5 overflow-hidden border-b border-[var(--rf-lp-border)] p-5 sm:h-[296px] sm:p-6 md:border-r md:border-b-0">
-                  <div className="flex shrink-0 items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
-                      Example
-                    </span>
-                    <span className="truncate font-mono text-[12px] text-[var(--rf-lp-muted)]">
-                      {activeStep.badgeMeta}
-                    </span>
-                  </div>
-
-                  {/* Step-specific input / status bar */}
-                  <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-3.5 font-mono text-[12.5px] text-[var(--rf-lp-ink)] sm:text-[13px]">
-                    {activeStep.id === "paste" ? (
-                      <GitHubMark className="h-4 w-4 shrink-0 text-[var(--rf-lp-ink)]" />
-                    ) : activeStep.id === "index" ? (
-                      <Code2 className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
-                    ) : (
-                      <SearchCheck className="h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.9} aria-hidden="true" />
-                    )}
-                    <span className="min-w-0 truncate">
-                      {visibleTypedText}
-                      <span
-                        data-paused={reducedMotion ? "true" : "false"}
-                        aria-hidden="true"
-                        className="rf-lp-caret ml-0.5 inline-block h-4 w-[2px] align-middle bg-[var(--rf-lp-accent-ink)]"
-                      />
-                    </span>
-                  </div>
-
-                  {/* Step-specific body inside fixed remaining height */}
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    {showDetail && activeStep.id === "paste" && (
-                      <div className="rf-lp-panel-fade space-y-2.5">
-                        <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3.5 py-2.5">
-                          <div className="min-w-0">
-                            <p className="truncate font-mono text-[13px] font-medium text-[var(--rf-lp-ink)]">
-                              {activeStep.repoName}
-                            </p>
-                            <p className="text-[12px] text-[var(--rf-lp-muted)]">
-                              Ready to shallow-clone default branch
-                            </p>
-                          </div>
-                          <span className="inline-flex shrink-0 items-center rounded-[8px] bg-[var(--rf-lp-accent)] px-2.5 py-1 text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
-                            Index repo
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2 pt-0.5">
-                          {activeStep.checks.map((chk) => (
-                            <span
-                              key={chk}
-                              className="inline-flex items-center gap-1 rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-2.5 py-1 text-[12px] text-[var(--rf-lp-muted)]"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={2} aria-hidden="true" />
-                              <span>{chk}</span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {showDetail && activeStep.id === "index" && (
-                      <div className="rf-lp-panel-fade space-y-2.5">
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[12px] text-[var(--rf-lp-muted)]">
-                            <span>Indexing AST chunks &amp; embeddings</span>
-                            <span className="tabular-nums font-medium text-[var(--rf-lp-ink)]">
-                              {activeStep.progressPct}%
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--rf-lp-surface-soft)]">
-                            <div
-                              style={{ width: `${activeStep.progressPct}%` }}
-                              className="h-full rounded-full bg-[var(--rf-lp-accent)]"
-                            />
-                          </div>
-                        </div>
-                        <ul className="space-y-1.5 font-mono text-[12px]">
-                          {activeStep.parsedItems.slice(0, 3).map((item) => (
-                            <li
-                              key={item.file}
-                              className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3 py-1.5"
-                            >
-                              <span className="truncate text-[var(--rf-lp-ink)]">
-                                {item.file} <span className="text-[var(--rf-lp-muted)]">· {item.symbol}</span>
-                              </span>
-                              <span className="shrink-0 text-[12px] text-[var(--rf-lp-accent-ink)]">
-                                {item.tag}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {showDetail && activeStep.id === "ask" && (
-                      <div className="rf-lp-panel-fade space-y-3">
-                        <div className="rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 p-3.5">
-                          <p className="text-[14px] leading-relaxed text-[var(--rf-lp-ink)]">
-                            {activeStep.answer}
-                            <span className="ml-1.5 inline-flex items-center rounded-[5px] bg-[var(--rf-lp-accent)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
-                              1
-                            </span>
-                          </p>
-                        </div>
-                        <p className="text-[12.5px] leading-relaxed text-[var(--rf-lp-muted)]">
-                          {activeStep.followupHint}
-                        </p>
-                      </div>
-                    )}
-
-                    {showDetail && activeStep.id === "verify" && (
-                      <div className="rf-lp-panel-fade space-y-2">
-                        <p className="truncate text-[13.5px] text-[var(--rf-lp-ink)]">
-                          {activeStep.answer}
-                          <span
-                            className={cn(
-                              "ml-1.5 inline-flex items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[12px] font-medium",
-                              showHighlight
-                                ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
-                                : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
-                            )}
-                          >
-                            1
-                          </span>
-                        </p>
-                        <div
-                          role="region"
-                          tabIndex={0}
-                          aria-label="Example code snippet"
-                          className="overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
-                        >
-                          <div className="w-max min-w-full p-2.5">
-                            {activeStep.codeLines.map((line, i) => {
-                              const isHi = showHighlight && Boolean(line.hi);
-                              const prevHi = showHighlight && Boolean(activeStep.codeLines[i - 1]?.hi);
-                              const nextHi = showHighlight && Boolean(activeStep.codeLines[i + 1]?.hi);
-                              const radiusClass = isHi
-                                ? !prevHi && !nextHi
-                                  ? "rounded-[4px]"
-                                  : !prevHi
-                                    ? "rounded-t-[4px]"
-                                    : !nextHi
-                                      ? "rounded-b-[4px]"
-                                      : "rounded-none"
-                                : "";
-                              return (
-                                <div
-                                  key={line.n}
-                                  className={cn(
-                                    "flex gap-3 px-2 py-0.5 whitespace-pre",
-                                    radiusClass,
-                                    isHi
-                                      ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
-                                      : "text-[var(--rf-lp-muted)]"
-                                  )}
-                                >
-                                  <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
-                                    {line.n}
-                                  </span>
-                                  <span>{line.text}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 sm:p-6 md:h-[296px]">
-                  <span className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-                    Step {stepIdx + 1} of 4
-                  </span>
-                  <h2 className="mt-2 text-[20px] font-semibold tracking-tight text-[var(--rf-lp-ink)]">
-                    {activeStep.title}
-                  </h2>
-                  <p className="mt-2 text-[14px] leading-relaxed text-[var(--rf-lp-muted)]">
-                    {activeStep.body}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <HeroDemo reducedMotion={reducedMotion} />
         </section>
 
         {/* BUILT FOR — Full-bleed dark contrast band with static pill chips (#34D399 accents!) */}

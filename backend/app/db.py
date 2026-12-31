@@ -233,22 +233,21 @@ def ensure_pgvector_extension() -> None:
 
 
 def check_database() -> dict[str, str]:
-    """Read-only check verifying connectivity and pgvector version (no DDL)."""
+    """Read-only check verifying connectivity and pgvector version in one query (no DDL)."""
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT version();")
-            pg_version = cur.fetchone()[0]
-
             cur.execute(
-                "SELECT extversion FROM pg_extension WHERE extname = 'vector';"
+                """
+                SELECT version(),
+                       (SELECT extversion FROM pg_extension WHERE extname = 'vector');
+                """
             )
-            row = cur.fetchone()
-            pgvector_version = row[0] if row else "not installed"
+            pg_version, pgvector_version = cur.fetchone()
 
     return {
         "status": "ok",
         "postgres_version": pg_version.split(",")[0],
-        "pgvector_version": pgvector_version,
+        "pgvector_version": pgvector_version or "not installed",
     }
 
 

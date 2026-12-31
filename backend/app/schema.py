@@ -1444,6 +1444,46 @@ def _build_neighbor_context(
     return ctx_start, ctx_end, "\n".join(merged)
 
 
+def _merge_neighbor_rows(
+    neighbors: list[tuple[int, int, str]],
+    start_line: int,
+    end_line: int,
+    content: str,
+    context_lines: int,
+) -> tuple[int, int, str]:
+    """Merge contiguous stored neighbor chunks around [start_line, end_line] in memory."""
+    if context_lines <= 0:
+        return start_line, end_line, content
+
+    window_start = max(1, start_line - context_lines)
+    window_end = end_line + context_lines
+
+    line_map: dict[int, str] = {}
+    for n_start, _n_end, n_content in neighbors:
+        if not n_content:
+            continue
+        for offset, line in enumerate(n_content.split("\n")):
+            line_no = n_start + offset
+            if window_start <= line_no <= window_end and line_no not in line_map:
+                line_map[line_no] = line
+
+    for offset, line in enumerate(content.split("\n")):
+        line_map[start_line + offset] = line
+
+    if not line_map:
+        return start_line, end_line, content
+
+    ctx_start = start_line
+    while ctx_start > window_start and (ctx_start - 1) in line_map:
+        ctx_start -= 1
+
+    ctx_end = end_line
+    while ctx_end < window_end and (ctx_end + 1) in line_map:
+        ctx_end += 1
+
+    return ctx_start, ctx_end, "\n".join(line_map[num] for num in range(ctx_start, ctx_end + 1))
+
+
 def get_user_chunk_by_id(
     user_id: str,
     repo_id: int,
@@ -1451,30 +1491,57 @@ def get_user_chunk_by_id(
     *,
     context_lines: int = 15,
 ) -> tuple[bool, dict | None]:
-    """Verify ownership AND fetch a cited chunk + context lines (1 RTT on the common path)."""
+    """Verify ownership AND fetch a cited chunk + neighbor context in a single RLS-enforced RTT."""
     context_lines = max(0, min(context_lines, 100))
     chunk_sql = """
+    WITH target AS (
+        SELECT
+            c.id,
+            c.repo_id,
+            c.file_path,
+            c.language,
+            c.symbol_name,
+            c.chunk_type,
+            c.start_line,
+            c.end_line,
+            c.content,
+            r.owner,
+            r.name
+        FROM code_chunks c
+        JOIN repos r ON r.id = c.repo_id
+        WHERE c.repo_id = %s AND c.id = %s
+    )
     SELECT
-        c.id,
-        c.repo_id,
-        c.file_path,
-        c.language,
-        c.symbol_name,
-        c.chunk_type,
-        c.start_line,
-        c.end_line,
-        c.content,
-        r.owner,
-        r.name
-    FROM code_chunks c
-    JOIN repos r ON r.id = c.repo_id
-    WHERE c.repo_id = %s AND c.id = %s;
+        t.id,
+        t.repo_id,
+        t.file_path,
+        t.language,
+        t.symbol_name,
+        t.chunk_type,
+        t.start_line,
+        t.end_line,
+        t.content,
+        t.owner,
+        t.name,
+        n.start_line,
+        n.end_line,
+        n.content
+    FROM target t
+    LEFT JOIN code_chunks n
+      ON n.repo_id = t.repo_id
+     AND n.file_path = t.file_path
+     AND COALESCE(t.language, '') <> 'jupyter'
+     AND %s > 0
+     AND n.end_line >= GREATEST(1, t.start_line - %s)
+     AND n.start_line <= t.end_line + %s
+    ORDER BY n.start_line, n.id
+    LIMIT 60;
     """
     owner_rows, chunk_rows = run_user_queries(
         user_id,
         [
             ("SELECT 1 FROM user_repos WHERE user_id = %s AND repo_id = %s;", (user_id, repo_id)),
-            (chunk_sql, (repo_id, chunk_id)),
+            (chunk_sql, (repo_id, chunk_id, context_lines, context_lines, context_lines)),
         ],
     )
     if not owner_rows:
@@ -1494,6 +1561,9 @@ def get_user_chunk_by_id(
         content,
         owner,
         name,
+        _n_start,
+        _n_end,
+        _n_content,
     ) = chunk_rows[0]
 
     if language == "jupyter":
@@ -1503,16 +1573,18 @@ def get_user_chunk_by_id(
         if disk_ctx is not None:
             ctx_start, ctx_end, ctx_content = disk_ctx
         else:
-            with get_connection() as conn:
-                ctx_start, ctx_end, ctx_content = _build_neighbor_context(
-                    conn,
-                    c_repo_id,
-                    file_path,
-                    start_line,
-                    end_line,
-                    content,
-                    context_lines,
-                )
+            neighbors = [
+                (r[11], r[12], r[13])
+                for r in chunk_rows
+                if r[11] is not None and r[13] is not None
+            ]
+            ctx_start, ctx_end, ctx_content = _merge_neighbor_rows(
+                neighbors,
+                start_line,
+                end_line,
+                content,
+                context_lines,
+            )
 
     return (
         True,

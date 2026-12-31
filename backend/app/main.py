@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 
 from app.auth import AuthUser, get_current_user
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
         openapi_url=None if prod else "/openapi.json",
     )
 
+    application.add_middleware(GZipMiddleware, minimum_size=500)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=get_allowed_origins(),

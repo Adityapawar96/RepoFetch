@@ -33,7 +33,7 @@ class TestDatabaseSetupLifespan(unittest.TestCase):
 
     def test_check_database_does_not_create_extension(self):
         mock_cur = MagicMock()
-        mock_cur.fetchone.side_effect = [("PostgreSQL 18.0, x86_64",), ("0.8.0",)]
+        mock_cur.fetchone.return_value = ("PostgreSQL 18.0, x86_64", "0.8.0")
         mock_conn = MagicMock()
         mock_conn.cursor.return_value = nullcontext(mock_cur)
 

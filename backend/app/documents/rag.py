@@ -296,13 +296,20 @@ def _summarize_all_pages(
         )
         answer_text = notice + answer_text
 
-    # Cap displayed citation chips cleanly while exposing exact totals so truncation is never silent.
+    # Keep every actually cited page across all selected documents (avoids dropping doc 2/3 past page 30).
+    cited_pages = extract_verified_doc_citations(answer_text, citations_out)
+    if cited_pages:
+        answer_text = strip_unverified_doc_citations(answer_text, cited_pages)
+        final_citations = cited_pages
+    else:
+        final_citations = citations_out[:100]
+
     return {
         "found": True,
         "answer": answer_text,
-        "citations": citations_out[:30],
+        "citations": final_citations,
         "citations_total": len(citations_out),
-        "citations_truncated": max(0, len(citations_out) - 30),
+        "citations_truncated": max(0, len(citations_out) - len(final_citations)),
         "model": model,
         "retrieval_mode": "full_summary",
         "retrieved_count": pages_covered,
@@ -659,14 +666,21 @@ def _stream_summarize_all_pages(
         )
         answer_text = notice + answer_text
 
+    cited_pages = extract_verified_doc_citations(answer_text, citations_out)
+    if cited_pages:
+        answer_text = strip_unverified_doc_citations(answer_text, cited_pages)
+        final_citations = cited_pages
+    else:
+        final_citations = citations_out[:100]
+
     yield {
         "event": "result",
         "data": {
             "found": True,
             "answer": answer_text,
-            "citations": citations_out[:30],
+            "citations": final_citations,
             "citations_total": len(citations_out),
-            "citations_truncated": max(0, len(citations_out) - 30),
+            "citations_truncated": max(0, len(citations_out) - len(final_citations)),
             "model": model,
             "retrieval_mode": "full_summary",
             "retrieved_count": pages_covered,

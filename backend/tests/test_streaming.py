@@ -179,6 +179,28 @@ class TestStreamingHelpers(unittest.TestCase):
         self.assertIn("[unclear]", cleaned)
         self.assertNotIn("Fake.pdf", cleaned)
 
+    def test_summary_citations_keep_all_cited_docs_past_page_30(self):
+        # 1 + 33 + 26 = 60 pages (mirrors Resume + Chapter 2 + 1. Introduction.pdf)
+        all_pages = [
+            {"chunk_id": None, "doc_id": 23, "filename": "Resume12.26.pdf", "page_number": 1, "section_heading": "Page 1", "chunk_type": "text", "score": 1.0}
+        ]
+        for p in range(1, 34):
+            all_pages.append({"chunk_id": None, "doc_id": 20, "filename": "Chapter 2 Intero Chat  GPT.pdf", "page_number": p, "section_heading": f"Page {p}", "chunk_type": "text", "score": 1.0})
+        for p in range(1, 27):
+            all_pages.append({"chunk_id": None, "doc_id": 18, "filename": "1. Introduction.pdf", "page_number": p, "section_heading": f"Page {p}", "chunk_type": "text", "score": 1.0})
+
+        summary_text = (
+            "Resume [Resume12.26.pdf, p. 1]. "
+            "Ch2 [Chapter 2 Intero Chat GPT.pdf, p. 33]. "
+            "Intro [1. Introduction.pdf, pp. 10–11] [1. Introduction.pdf, p. 16]."
+        )
+        cited = extract_verified_doc_citations(summary_text, all_pages)
+        pairs = [(c["doc_id"], c["page_number"]) for c in cited]
+        self.assertEqual(pairs, [(23, 1), (20, 33), (18, 10), (18, 11), (18, 16)])
+        cleaned = strip_unverified_doc_citations(summary_text, cited)
+        self.assertIn("[1. Introduction.pdf, p. 16]", cleaned)
+        self.assertIn("[Chapter 2 Intero Chat GPT.pdf, p. 33]", cleaned)
+
     def test_sse_endpoints_bypass_gzip_and_emit_expected_events(self):
         fake_user = AuthUser(user_id="user-1", email="u1@example.com", name="U1")
         app = main.create_app()

@@ -92,7 +92,7 @@ def _expand_doc_pages(spec: str) -> list[int]:
         m = re.match(r"^(\d+)\s*[-–]\s*(\d+)$", p)
         if m:
             lo, hi = sorted((int(m.group(1)), int(m.group(2))))
-            for num in range(lo, min(hi, lo + 25) + 1):
+            for num in range(lo, min(hi, lo + 100) + 1):
                 if num not in seen:
                     seen.add(num)
                     pages.append(num)
@@ -146,7 +146,7 @@ def extract_verified_doc_citations(answer: str, retrieved_chunks: list[dict]) ->
             by_pair.setdefault((fname, int(page_num)), c)
 
     verified: list[dict] = []
-    seen_ids: set[int] = set()
+    seen_keys: set[tuple] = set()
     for match in _DOC_BRACKET_RE.finditer(answer or ""):
         segments = _parse_doc_citation_segments(match.group(1))
         if not segments:
@@ -157,9 +157,10 @@ def extract_verified_doc_citations(answer: str, retrieved_chunks: list[dict]) ->
                 c = by_pair.get((norm_name, p))
                 if c is None:
                     continue
-                cid = c["id"]
-                if cid not in seen_ids:
-                    seen_ids.add(cid)
+                cid = c.get("id", c.get("chunk_id"))
+                dedupe_key = ("chunk", cid) if cid is not None else ("page", c["doc_id"], int(c["page_number"]))
+                if dedupe_key not in seen_keys:
+                    seen_keys.add(dedupe_key)
                     verified.append(
                         {
                             "chunk_id": cid,
@@ -168,7 +169,7 @@ def extract_verified_doc_citations(answer: str, retrieved_chunks: list[dict]) ->
                             "page_number": c["page_number"],
                             "section_heading": c.get("section_heading", ""),
                             "chunk_type": c.get("chunk_type", "text"),
-                            "score": c["score"],
+                            "score": c.get("score", 1.0),
                         }
                     )
     return verified

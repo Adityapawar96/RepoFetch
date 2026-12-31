@@ -43,12 +43,23 @@ function renderDocInline(text, keyPrefix) {
       );
     }
     if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      const inner = tok.slice(1, -1);
+      if (inner.trim().toLowerCase() === "[unclear]") {
+        return (
+          <mark
+            key={key}
+            className="rounded-[5px] bg-[var(--rf-warning-bg)] px-1 font-mono text-[12px] font-medium not-italic text-[var(--rf-warning-text)]"
+          >
+            {inner.trim()}
+          </mark>
+        );
+      }
       return (
         <code
           key={key}
           className="rounded-[var(--rf-radius-chip)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] px-1.5 py-0.5 font-mono text-[0.86em] text-[var(--rf-text)]"
         >
-          {tok.slice(1, -1)}
+          {inner}
         </code>
       );
     }
@@ -62,7 +73,7 @@ function renderDocInline(text, keyPrefix) {
     if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
       return (
         <em key={key} className="italic">
-          {tok.slice(1, -1)}
+          {renderDocInline(tok.slice(1, -1), `${key}-i`)}
         </em>
       );
     }
@@ -80,7 +91,7 @@ function parseDocPageList(pageSpec) {
       const start = Number(range[1]);
       const end = Number(range[2]);
       const lo = Math.min(start, end);
-      const hi = Math.min(Math.max(start, end), lo + 25);
+      const hi = Math.min(Math.max(start, end), lo + 100);
       for (let p = lo; p <= hi; p += 1) {
         if (!seen.has(p)) {
           seen.add(p);
@@ -161,31 +172,46 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
   if (!citations || citations.length === 0) return renderDocInline(text, keyPrefix);
 
   const parts = (text || "").split(DOC_BRACKET_SPLIT_RE);
-  return parts.map((part, idx) => {
-    if (!part.startsWith("[") || !part.endsWith("]")) {
-      return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
-    }
-    const segments = parseDocCitationSegments(part.slice(1, -1));
-    if (!segments) {
-      return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(part, `${keyPrefix}-t-${idx}`)}</span>;
-    }
-
-    const entries = [];
-    const seenKeys = new Set();
-    for (const seg of segments) {
-      for (const entry of findDocCitations(seg, citations)) {
-        const dedupeKey = `${entry.citation.doc_id}:${entry.citation.page_number}`;
-        if (!seenKeys.has(dedupeKey)) {
-          seenKeys.add(dedupeKey);
-          entries.push(entry);
+  // Merge consecutive non-citation text (including `[unclear]`) so inline `*italic*`/`**bold**` spans stay intact.
+  const merged = [];
+  for (const part of parts) {
+    if (!part) continue;
+    let matchedEntries = null;
+    if (part.startsWith("[") && part.endsWith("]")) {
+      const segments = parseDocCitationSegments(part.slice(1, -1));
+      if (segments) {
+        const entries = [];
+        const seenKeys = new Set();
+        for (const seg of segments) {
+          for (const entry of findDocCitations(seg, citations)) {
+            const dedupeKey = `${entry.citation.doc_id}:${entry.citation.page_number}`;
+            if (!seenKeys.has(dedupeKey)) {
+              seenKeys.add(dedupeKey);
+              entries.push(entry);
+            }
+          }
+        }
+        if (entries.length > 0) {
+          matchedEntries = entries;
         }
       }
     }
-    if (entries.length === 0) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
+    if (matchedEntries) {
+      merged.push({ type: "cite", entries });
+    } else if (merged.length > 0 && merged[merged.length - 1].type === "text") {
+      merged[merged.length - 1].value += part;
+    } else {
+      merged.push({ type: "text", value: part });
+    }
+  }
 
+  return merged.map((node, idx) => {
+    if (node.type === "text") {
+      return <span key={`${keyPrefix}-t-${idx}`}>{renderDocInline(node.value, `${keyPrefix}-t-${idx}`)}</span>;
+    }
     return (
       <span key={`${keyPrefix}-cg-${idx}`}>
-        {entries.map(({ citation, number }, eIdx) => {
+        {node.entries.map(({ citation, number }, eIdx) => {
           const isActive =
             activeDocPage?.doc_id === citation.doc_id &&
             activeDocPage?.page_number === citation.page_number;

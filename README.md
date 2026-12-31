@@ -85,7 +85,7 @@ See [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`]
 - **Core:** `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `ALLOWED_ORIGINS`
 - **Shared embedding limiter:** `EMBED_RPM_LIMIT` (`100`), `EMBED_TPM_LIMIT` (`30000`), `EMBED_RPD_LIMIT` (`1000`), `EMBED_QUERY_RESERVE_RPM` (`10`), `EMBED_QUERY_RESERVE_TPM` (`3000`), `EMBED_QUERY_RESERVE_RPD` (`50`), `EMBED_MAX_BATCH_TEXTS` (`20`), `EMBED_MAX_BATCH_TOKENS` (`12000`)
 - **Per-user daily quotas:** `MAX_REPOS_PER_DAY` (`5`), `MAX_EMBEDS_PER_DAY` (`10`), `MAX_QUESTIONS_PER_DAY` (`30`)
-- **Repo & Document limits:** `MAX_REPO_SIZE_MB` (`200`), `MAX_REPO_FILES` (`5000`), `MAX_DOC_MB` (`10`), `MAX_DOC_PAGES` (`100`), `MAX_DOCS_PER_USER` (`10`), `DOC_OCR_DPI` (`150`)
+- **Repo & Document limits:** `MAX_REPO_SIZE_MB` (`350`), `MAX_REPO_FILES` (`5000`), `MAX_DOC_MB` (`10`), `MAX_DOC_PAGES` (`100`), `MAX_DOCS_PER_USER` (`10`), `DOC_OCR_DPI` (`150`)
 - **Optional S3 storage for Documents:** `S3_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
 
 ### 2. Backend & Tests

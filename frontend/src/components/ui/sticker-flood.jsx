@@ -160,11 +160,11 @@ function StaticStickerGrid({ list, className = "" }) {
   return (
     <div
       data-sticker-fallback="true"
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden p-5 sm:p-8 ${className}`}
+      className={`relative flex h-full w-full items-end justify-center overflow-hidden px-4 pb-5 pt-[112px] sm:px-6 sm:pb-6 sm:pt-[164px] ${className}`}
     >
       <ul
         aria-label="Supported programming language stickers"
-        className="grid w-full max-w-[760px] grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-4"
+        className="grid w-full max-w-[820px] grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3"
       >
         {list.map((name) => {
           const label = STICKER_LABELS[name] || name;
@@ -175,16 +175,16 @@ function StaticStickerGrid({ list, className = "" }) {
                 backgroundColor: "var(--rf-lp-dark-card)",
                 borderColor: "var(--rf-lp-dark-border)",
               }}
-              className="flex flex-col items-center justify-center gap-1.5 rounded-[14px] border px-2 py-2.5 sm:gap-2 sm:px-3 sm:py-4"
+              className="flex flex-col items-center justify-center gap-1 rounded-[14px] border px-2 py-2 sm:gap-1.5 sm:px-3 sm:py-3"
             >
               <img
                 src={sticker(name, 0.7, 160)}
                 alt=""
-                width={56}
-                height={56}
+                width={52}
+                height={52}
                 loading="lazy"
                 decoding="async"
-                className="h-10 w-10 object-contain sm:h-14 sm:w-14"
+                className="h-9 w-9 object-contain sm:h-12 sm:w-12"
               />
               <span
                 style={{ color: "var(--rf-lp-dark-ink)" }}
@@ -489,7 +489,7 @@ export function StickerFlood({
         }
       }
 
-      const maxCount = activeList.length * 10;
+      const maxCount = activeList.length * 16;
       n = Math.min(
         600,
         maxCount,

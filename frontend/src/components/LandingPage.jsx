@@ -22,35 +22,6 @@ import { cn } from "@/lib/utils";
 
 const REPO_URL = safeGitHubUrl("https://github.com/Adityapawar96/RepoFetch");
 
-const TREE_SITTER_PARSERS = [
-  "JavaScript",
-  "JSX",
-  "TypeScript",
-  "TSX",
-  "Python",
-  "Java",
-  "C",
-  "C++",
-  "Go",
-  "Rust",
-  "C#",
-  "Ruby",
-  "PHP",
-  "Kotlin",
-];
-
-const DOC_FORMATS_AND_LANGS = [
-  "PDF",
-  "DOCX",
-  "PNG",
-  "JPG",
-  "TXT",
-  "English",
-  "Hindi",
-  "Marathi",
-  "Latin & Devanagari scripts",
-];
-
 const DEMO_STEPS = [
   {
     id: "paste",
@@ -541,7 +512,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
 
 const LazyStickerFlood = lazy(() => import("@/components/ui/sticker-flood"));
 
-function LazyStackStage() {
+function LazyStackStage({ headingId }) {
   const stageRef = useRef(null);
   const [shouldLoad, setShouldLoad] = useState(false);
 
@@ -568,18 +539,34 @@ function LazyStackStage() {
   return (
     <div
       ref={stageRef}
-      style={{
-        backgroundColor: "var(--rf-lp-dark-card)",
-        borderColor: "var(--rf-lp-dark-border)",
-      }}
-      className="relative mx-auto mt-8 h-[60svh] w-full max-w-[1040px] overflow-hidden rounded-[20px] border"
+      className="relative h-[60svh] w-full overflow-hidden"
     >
+      {/* Heading sits behind the transparent WebGL2 canvas so pouring/bouncing stickers pass over it */}
+      <div
+        data-reveal="shown"
+        className="pointer-events-none absolute inset-x-0 top-7 z-0 flex flex-col items-center px-4 text-center sm:top-10"
+      >
+        <p
+          style={{ color: "var(--rf-lp-dark-accent)" }}
+          className="text-[12px] font-medium tracking-[0.06em] uppercase"
+        >
+          Built for
+        </p>
+        <h2
+          id={headingId}
+          style={{ color: "var(--rf-lp-dark-ink)" }}
+          className="mt-2.5 max-w-[920px] text-balance text-[clamp(2.4rem,7vw,5.25rem)] leading-[1] font-bold tracking-[-0.035em]"
+        >
+          Speaks your stack.
+        </h2>
+      </div>
+
       {shouldLoad ? (
         <Suspense fallback={<div className="h-full w-full" aria-hidden="true" />}>
-          <LazyStickerFlood className="h-full" />
+          <LazyStickerFlood className="relative z-10 h-full w-full" />
         </Suspense>
       ) : (
-        <div className="h-full w-full" aria-hidden="true" />
+        <div className="relative z-10 h-full w-full" aria-hidden="true" />
       )}
     </div>
   );
@@ -864,100 +851,19 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           <HeroDemo reducedMotion={reducedMotion} />
         </section>
 
-        {/* BUILT FOR — Full-bleed dark contrast band with interactive StickerFlood & static pill chips */}
+        {/* BUILT FOR — Full-bleed edge-to-edge interactive StickerFlood band with heading behind stickers */}
         <section
           aria-labelledby={`${baseId}-built-for`}
           style={{ backgroundColor: "var(--rf-lp-dark-bg)", color: "var(--rf-lp-dark-ink)" }}
-          className="w-full py-20 sm:py-[88px]"
+          className="w-full"
         >
-          <div className="mx-auto max-w-[1160px] px-4 text-center sm:px-6">
-            <div data-reveal="shown">
-              <p
-                style={{ color: "var(--rf-lp-dark-accent)" }}
-                className="text-[12px] font-medium tracking-[0.05em] uppercase"
-              >
-                Built for
-              </p>
-              <h2
-                id={`${baseId}-built-for`}
-                style={{ color: "var(--rf-lp-dark-ink)" }}
-                className="mx-auto mt-3 max-w-[640px] text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] sm:text-[33px]"
-              >
-                Speaks your stack.
-              </h2>
-              <p
-                style={{ color: "var(--rf-lp-dark-muted)" }}
-                className="mx-auto mt-2.5 max-w-[620px] text-[14.5px] leading-relaxed"
-              >
-                14 Tree-sitter parsers and multilingual documents.
-              </p>
-            </div>
-
-            <LazyStackStage />
-
-            <div className="mt-10 space-y-8">
-              <div>
-                <p
-                  style={{ color: "var(--rf-lp-dark-muted)" }}
-                  className="mb-3.5 text-[12px] font-medium tracking-[0.05em] uppercase"
-                >
-                  Code parsers (plus line-window fallback &amp; .ipynb cells)
-                </p>
-                <div className="mx-auto flex max-w-[820px] flex-wrap justify-center gap-2.5">
-                  {TREE_SITTER_PARSERS.map((lang, i) => (
-                    <span
-                      key={lang}
-                      data-reveal="shown"
-                      data-reveal-kind="pill"
-                      style={{
-                        "--rf-reveal-delay": `${(i % 6) * 50}ms`,
-                        backgroundColor: "var(--rf-lp-dark-card)",
-                        borderColor: "var(--rf-lp-dark-border)",
-                        color: "var(--rf-lp-dark-ink)",
-                      }}
-                      className="inline-flex h-10 items-center rounded-full border px-4 text-[14px]"
-                    >
-                      {lang}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p
-                  style={{ color: "var(--rf-lp-dark-muted)" }}
-                  className="mb-3.5 text-[12px] font-medium tracking-[0.05em] uppercase"
-                >
-                  Document formats · 3 languages in 2 scripts
-                </p>
-                <div className="mx-auto flex max-w-[780px] flex-wrap justify-center gap-2.5">
-                  {DOC_FORMATS_AND_LANGS.map((item, i) => (
-                    <span
-                      key={item}
-                      data-reveal="shown"
-                      data-reveal-kind="pill"
-                      style={{
-                        "--rf-reveal-delay": `${(i % 5) * 50}ms`,
-                        backgroundColor: "var(--rf-lp-dark-card)",
-                        borderColor: "var(--rf-lp-dark-border)",
-                        color: "var(--rf-lp-dark-ink)",
-                      }}
-                      className="inline-flex h-10 items-center rounded-full border px-4 text-[14px]"
-                    >
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <p
-                style={{ color: "var(--rf-lp-dark-muted)" }}
-                className="mx-auto max-w-[680px] text-[12px] leading-relaxed"
-              >
-                JSX and TSX share the JavaScript and TypeScript stickers; Java uses a plain text sticker. Logos remain trademarks of their respective owners — RepoFetch is not affiliated with or endorsed by them. Icons from Devicon (MIT).
-              </p>
-            </div>
-          </div>
+          <LazyStackStage headingId={`${baseId}-built-for`} />
+          <p
+            style={{ color: "var(--rf-lp-dark-muted)" }}
+            className="mx-auto max-w-[1040px] px-4 py-3 text-center text-[12px] leading-relaxed"
+          >
+            Logos remain trademarks of their respective owners — RepoFetch is not affiliated with or endorsed by them. Icons from Devicon (MIT).
+          </p>
         </section>
 
         {/* PROBLEMS (3 tonal pastel cards) */}

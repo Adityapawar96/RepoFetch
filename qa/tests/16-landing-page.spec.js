@@ -20,7 +20,7 @@ test.describe("Landing page & auth routing", () => {
     expect(bodyText).not.toMatch(/\b14 languages\b/i);
     expect(bodyText).not.toMatch(/\b3 OCR scripts\b/i);
     expect(bodyText).toMatch(/14 Tree-sitter parsers/i);
-    expect(bodyText).toMatch(/3 languages in 2 scripts/i);
+    expect(bodyText).toMatch(/3\s+OCR languages/i);
     expect(bodyText).toMatch(/Google's Gemini API/i);
 
     // Open Sign in mode, go back, open Get started (Sign up mode).

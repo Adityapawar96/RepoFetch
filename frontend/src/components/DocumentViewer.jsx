@@ -86,7 +86,7 @@ function renderExtractedMarkdown(text) {
       p.toLowerCase() === "[unclear]" ? (
         <mark
           key={`${keyPrefix}-${idx}`}
-          className="rounded border border-[var(--rf-warning)]/40 bg-[var(--rf-warning-bg)] px-1 font-mono text-xs font-semibold text-[var(--rf-warning-text)]"
+          className="rounded-[5px] bg-[var(--rf-warning-bg)] px-1 font-mono text-[12px] font-medium text-[var(--rf-warning-text)]"
         >
           {p}
         </mark>
@@ -117,12 +117,12 @@ function renderExtractedMarkdown(text) {
         }
         if (b.type === "table") {
           return (
-            <div key={idx} className="rf-scroll overflow-x-auto rounded border border-[var(--rf-hairline)]">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-[var(--rf-sidebar)] font-semibold text-[var(--rf-text)]">
+            <div key={idx} className="rf-scroll overflow-x-auto rounded-[var(--rf-radius-card)] border border-[var(--rf-hairline)]">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead className="bg-[var(--rf-surface-elevated)] font-medium text-[var(--rf-text)]">
                   <tr>
                     {b.header.map((cell, ci) => (
-                      <th key={ci} className="border-b border-[var(--rf-hairline)] px-2.5 py-2">
+                      <th key={ci} className="border-b border-[var(--rf-hairline)] px-3 py-2">
                         {highlightUnclear(cell, `th-${idx}-${ci}`)}
                       </th>
                     ))}
@@ -132,7 +132,7 @@ function renderExtractedMarkdown(text) {
                   {b.rows.map((row, ri) => (
                     <tr key={ri} className="border-b border-[var(--rf-hairline)] last:border-b-0">
                       {row.map((cell, ci) => (
-                        <td key={ci} className="px-2.5 py-2 text-[var(--rf-text-muted)]">
+                        <td key={ci} className="px-3 py-2 text-[var(--rf-text-muted)]">
                           {highlightUnclear(cell, `td-${idx}-${ri}-${ci}`)}
                         </td>
                       ))}
@@ -282,44 +282,61 @@ export default function DocumentViewer({
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
-            {[
-              { id: "split", label: "Side by side" },
-              { id: "original", label: "Original" },
-              { id: "text", label: "Text" },
-            ].map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setViewMode(m.id)}
-                className={cn(
-                  "min-h-11 cursor-pointer rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors lg:min-h-8",
-                  viewMode === m.id
-                    ? "bg-[var(--rf-surface)] text-[var(--rf-text)]"
-                    : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-                )}
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="rf-segmented inline-flex items-center gap-0.5"
+              role="group"
+              aria-label="Page view mode"
+            >
+              {[
+                { id: "split", label: "Side by side" },
+                { id: "original", label: "Original" },
+                { id: "text", label: "Text" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={viewMode === m.id}
+                  data-active={viewMode === m.id ? "true" : undefined}
+                  onClick={() => setViewMode(m.id)}
+                  className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer px-2.5 py-1 text-[12px] font-medium whitespace-nowrap lg:min-h-8"
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
 
             {viewMode !== "text" && (
-              <div className="ml-1 flex items-center gap-0.5">
+              <div className="flex items-center gap-0.5">
                 <button
                   type="button"
+                  disabled={zoom <= 0.6}
                   onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
                   aria-label="Zoom out"
-                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-8 lg:w-8"
+                  title="Zoom out"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-8 lg:w-8"
                 >
-                  <ZoomOut className="h-3.5 w-3.5" />
+                  <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.8} />
                 </button>
                 <button
                   type="button"
+                  onClick={() => setZoom(1)}
+                  disabled={zoom === 1}
+                  title="Reset zoom to 100%"
+                  aria-label={`Zoom ${Math.round(zoom * 100)} percent, click to reset`}
+                  className="rf-pressable inline-flex min-h-11 min-w-[44px] items-center justify-center rounded-[var(--rf-radius-btn)] px-1 font-mono text-[12px] tabular-nums text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:cursor-default disabled:hover:bg-transparent lg:min-h-8"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  disabled={zoom >= 2.2}
                   onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
                   aria-label="Zoom in"
-                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-elevated)] lg:h-8 lg:w-8"
+                  title="Zoom in"
+                  className="rf-pressable inline-flex h-11 w-11 items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] cursor-pointer hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)] disabled:pointer-events-none disabled:opacity-40 lg:h-8 lg:w-8"
                 >
-                  <ZoomIn className="h-3.5 w-3.5" />
+                  <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.8} />
                 </button>
               </div>
             )}

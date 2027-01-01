@@ -9,7 +9,9 @@ import {
   PanelRight,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatCopyText } from "@/lib/formatCopyText";
 import { MenuPopover } from "@/components/ui/menu-popover";
@@ -142,12 +144,17 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
     const entries = findDocCitations(m[1], citations);
     if (entries.length === 0) return <span key={`${keyPrefix}-u-${idx}`}>{part}</span>;
 
+    const nextPart = parts[idx + 1];
+    const followedByPunct =
+      nextPart != null && /^[.,;:!?)]/.test(nextPart);
+
     return (
       <span key={`${keyPrefix}-cg-${idx}`}>
         {entries.map(({ citation, number }, eIdx) => {
           const isActive =
             activeDocPage?.doc_id === citation.doc_id &&
             activeDocPage?.page_number === citation.page_number;
+          const isLastInGroup = eIdx === entries.length - 1;
 
           return (
             <button
@@ -162,7 +169,8 @@ function renderWithDocCitations(text, citations, activeDocPage, onOpenCitation, 
               }}
               title={`${citation.filename}, page ${citation.page_number}`}
               className={cn(
-                "rf-pressable rf-pressable-chip rf-keycap relative mx-1.5 inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
+                "rf-pressable rf-pressable-chip rf-keycap relative inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
+                isLastInGroup && followedByPunct ? "ml-1.5 mr-0.5" : "mx-1.5",
                 isActive
                   ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
                   : "border-[var(--rf-hairline-strong)] bg-[var(--rf-surface)] text-[var(--rf-text)] hover:border-[var(--rf-cite)] hover:text-[var(--rf-cite)]"
@@ -352,7 +360,7 @@ function DocumentAssistantMessage({ msg, activeDocPage, onOpenCitation }) {
         />
       )}
 
-      <div className="flex items-center gap-1">
+      <div className="-ml-3 flex items-center gap-1 lg:-ml-2">
         <button
           type="button"
           onClick={handleCopy}
@@ -565,10 +573,10 @@ export default function DocumentChatPanel({
             <h2 className="text-[22px] font-semibold tracking-tight text-[var(--rf-text)]">
               Ask your documents
             </h2>
-            <p className="mt-2 text-[15px] text-[var(--rf-text-muted)]">
+            <p className="mt-2 max-w-[44ch] text-balance text-[15px] text-[var(--rf-text-muted)]">
               Grounded answers in English, Hindi, or Marathi with clickable page citations.
             </p>
-            {activeScopeCount > 0 && (
+            {activeScopeCount > 0 ? (
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {samples.map((s) => (
                   <button
@@ -582,6 +590,19 @@ export default function DocumentChatPanel({
                   </button>
                 ))}
               </div>
+            ) : (
+              onUploadFiles && (
+                <Button
+                  variant="outline"
+                  disabled={uploading}
+                  loading={uploading}
+                  onClick={() => attachInputRef.current?.click()}
+                  className="mt-6"
+                >
+                  <Upload className="h-4 w-4" strokeWidth={1.8} />
+                  <span>Upload documents</span>
+                </Button>
+              )
             )}
           </div>
         ) : (
@@ -681,7 +702,7 @@ export default function DocumentChatPanel({
             onKeyDown={handleKeyDown}
             disabled={activeScopeCount === 0 || asking}
             required
-            className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
+            className="rf-scroll rf-composer-input min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
           />
           {question.length >= 800 && (
             <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">

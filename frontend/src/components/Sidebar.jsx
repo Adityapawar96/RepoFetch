@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import GitHubMark from "@/components/GitHubMark";
 import UserMenu from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
@@ -442,6 +443,7 @@ export default function Sidebar({
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
           )}
+          <BrandMark className="h-5 w-5 shrink-0" />
           <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
             RepoFetch
           </span>
@@ -477,8 +479,10 @@ export default function Sidebar({
                 <Input
                   ref={urlInputRef}
                   id={urlInputId}
+                  name="repo-url"
                   type="text"
                   inputMode="url"
+                  enterKeyHint="go"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -523,19 +527,15 @@ export default function Sidebar({
           <div
             role="tablist"
             aria-label="Workspace"
-            className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] p-[3px]"
+            className="rf-segmented grid grid-cols-2 gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={section === "repos"}
+              data-active={section === "repos" ? "true" : undefined}
               onClick={() => onSwitchSection("repos")}
-              className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-[7px] text-[13px] font-medium lg:min-h-8",
-                section === "repos"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
-                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
-              )}
+              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
             >
               Repos
             </button>
@@ -543,13 +543,9 @@ export default function Sidebar({
               type="button"
               role="tab"
               aria-selected={section === "documents"}
+              data-active={section === "documents" ? "true" : undefined}
               onClick={() => onSwitchSection("documents")}
-              className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-[7px] text-[13px] font-medium lg:min-h-8",
-                section === "documents"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
-                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
-              )}
+              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
             >
               Documents
             </button>

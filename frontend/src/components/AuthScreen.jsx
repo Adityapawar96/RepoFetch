@@ -1,10 +1,10 @@
-import { useId, useState } from "react";
-import { AlertCircle, Moon, Sun } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { AlertCircle, Eye, EyeOff, Moon, Sun } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import GitHubMark from "@/components/GitHubMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient, clearCachedToken } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 
 function GoogleIcon() {
   return (
@@ -34,23 +34,54 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [socialPending, setSocialPending] = useState(null);
   const [error, setError] = useState("");
+  const [errorSource, setErrorSource] = useState(null);
   const [errorSeq, setErrorSeq] = useState(0);
+  const signinTabRef = useRef(null);
+  const signupTabRef = useRef(null);
 
-  function showError(msg) {
+  function showError(msg, source = "form") {
     setError(msg);
+    setErrorSource(source);
     setErrorSeq((n) => n + 1);
   }
 
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
+  const errorId = useId();
+
+  function switchMode(next) {
+    setMode(next);
+    setError("");
+    setErrorSource(null);
+  }
+
+  function handleTabKeyDown(event) {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const target =
+        event.key === "Home"
+          ? "signin"
+          : event.key === "End"
+          ? "signup"
+          : mode === "signin"
+          ? "signup"
+          : "signin";
+      switchMode(target);
+      requestAnimationFrame(() => {
+        (target === "signin" ? signinTabRef : signupTabRef).current?.focus();
+      });
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    setErrorSource(null);
     setPending(true);
     clearCachedToken();
 
@@ -62,7 +93,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           name: name.trim() || email.trim().split("@")[0],
         });
         if (authErr) {
-          showError(authErr.message || "Could not create account.");
+          showError(authErr.message || "Could not create account.", "form");
           return;
         }
         if (data?.user && onAuthenticated) {
@@ -74,7 +105,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           password,
         });
         if (authErr) {
-          showError(authErr.message || "Invalid email or password.");
+          showError(authErr.message || "Invalid email or password.", "credentials");
           return;
         }
         if (data?.user && onAuthenticated) {
@@ -82,7 +113,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         }
       }
     } catch (err) {
-      showError(err?.message || "Authentication failed. Please try again.");
+      showError(err?.message || "Authentication failed. Please try again.", "form");
     } finally {
       setPending(false);
     }
@@ -90,6 +121,7 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
   async function handleSocial(provider) {
     setError("");
+    setErrorSource(null);
     setSocialPending(provider);
     clearCachedToken();
     try {
@@ -98,10 +130,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
         callbackURL: window.location.origin,
       });
       if (result?.error) {
-        showError(result.error.message || `Could not start ${provider} sign-in.`);
+        showError(result.error.message || `Could not start ${provider} sign-in.`, "social");
       }
     } catch (err) {
-      showError(err?.message || `Could not start ${provider} sign-in.`);
+      showError(err?.message || `Could not start ${provider} sign-in.`, "social");
     } finally {
       setSocialPending(null);
     }
@@ -130,7 +162,8 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
 
       <div className="w-full max-w-[400px] overflow-hidden rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
-        <div className="flex items-center border-b border-[var(--rf-hairline)] px-6 py-4">
+        <div className="flex items-center gap-2 border-b border-[var(--rf-hairline)] px-6 py-4">
+          <BrandMark className="h-5 w-5 shrink-0" />
           <span className="text-[16px] font-semibold tracking-tight text-[var(--rf-text)]">
             RepoFetch
           </span>
@@ -147,34 +180,33 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           </div>
 
           {/* Mode Tabs (recessed Instrument track) */}
-          <div className="grid grid-cols-2 gap-1 rounded-[var(--rf-radius-btn)] bg-[color-mix(in_srgb,var(--rf-text)_6%,transparent)] p-[3px]">
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            onKeyDown={handleTabKeyDown}
+            className="rf-segmented grid grid-cols-2 gap-1"
+          >
             <button
+              ref={signinTabRef}
               type="button"
-              onClick={() => {
-                setMode("signin");
-                setError("");
-              }}
-              className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
-                mode === "signin"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
-                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
-              )}
+              role="tab"
+              aria-selected={mode === "signin"}
+              tabIndex={mode === "signin" ? 0 : -1}
+              data-active={mode === "signin" ? "true" : undefined}
+              onClick={() => switchMode("signin")}
+              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer py-1.5 text-[13px] font-medium lg:min-h-8"
             >
               Sign in
             </button>
             <button
+              ref={signupTabRef}
               type="button"
-              onClick={() => {
-                setMode("signup");
-                setError("");
-              }}
-              className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-[7px] py-1.5 text-[13px] font-medium lg:min-h-8",
-                mode === "signup"
-                  ? "bg-[var(--rf-surface)] text-[var(--rf-text)] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[var(--rf-hairline)] dark:bg-[var(--rf-surface-hover)]"
-                  : "text-[var(--rf-text-muted)] hover:text-[var(--rf-text)]"
-              )}
+              role="tab"
+              aria-selected={mode === "signup"}
+              tabIndex={mode === "signup" ? 0 : -1}
+              data-active={mode === "signup" ? "true" : undefined}
+              onClick={() => switchMode("signup")}
+              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer py-1.5 text-[13px] font-medium lg:min-h-8"
             >
               Sign up
             </button>
@@ -213,17 +245,18 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
           {error && (
             <div
               key={errorSeq}
+              id={errorId}
               data-state="error"
               className="rf-error-shake flex items-start gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-danger)]/35 bg-[var(--rf-danger-bg)] p-3 text-[13px] leading-relaxed text-[var(--rf-danger-text)]"
               role="alert"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.9} />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-danger)]" strokeWidth={1.9} aria-hidden="true" />
               <span className="break-words">{error}</span>
             </div>
           )}
 
           {/* Email/Password Form */}
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form key={mode} onSubmit={handleSubmit} className="space-y-3">
             {mode === "signup" && (
               <div className="space-y-1.5">
                 <label htmlFor={nameId} className="block text-xs font-medium text-[var(--rf-text-muted)]">
@@ -231,8 +264,10 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
                 </label>
                 <Input
                   id={nameId}
+                  name="name"
                   type="text"
                   autoComplete="name"
+                  enterKeyHint="next"
                   placeholder="Your name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -247,12 +282,18 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               </label>
               <Input
                 id={emailId}
+                name="email"
                 type="email"
-                autoComplete="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={Boolean(error) || undefined}
+                aria-invalid={errorSource === "credentials" ? true : undefined}
+                aria-describedby={error && errorSource === "credentials" ? errorId : undefined}
                 required
                 disabled={busy}
               />
@@ -262,18 +303,39 @@ export default function AuthScreen({ onAuthenticated, isDark = false, onToggleTh
               <label htmlFor={passwordId} className="block text-xs font-medium text-[var(--rf-text-muted)]">
                 Password
               </label>
-              <Input
-                id={passwordId}
-                type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
-                minLength={mode === "signup" ? 8 : undefined}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-invalid={Boolean(error) || undefined}
-                required
-                disabled={busy}
-              />
+              <div className="relative">
+                <Input
+                  id={passwordId}
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  enterKeyHint="done"
+                  placeholder={mode === "signup" ? "At least 8 characters" : "Enter your password"}
+                  minLength={mode === "signup" ? 8 : undefined}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={errorSource === "credentials" ? true : undefined}
+                  aria-describedby={error && errorSource === "credentials" ? errorId : undefined}
+                  required
+                  disabled={busy}
+                  className="pr-11 lg:pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  disabled={busy}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  className="rf-pressable absolute top-1/2 right-0 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--rf-radius-btn)] text-[var(--rf-text-muted)] hover:text-[var(--rf-text)] disabled:pointer-events-none disabled:opacity-45 lg:right-0.5 lg:h-8 lg:w-8"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <Button type="submit" disabled={busy} loading={pending} className="mt-1 w-full">

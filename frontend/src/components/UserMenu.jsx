@@ -69,11 +69,11 @@ export default function UserMenu({
         open={open}
         origin="bottom-left"
         className={cn(
-          "absolute bottom-full z-50 mb-2 space-y-3 rounded-[var(--rf-radius-dialog)] p-4 text-[var(--rf-text)]",
+          "absolute bottom-full z-50 mb-2 space-y-2.5 rounded-[var(--rf-radius-dialog)] p-2.5 text-[var(--rf-text)]",
           collapsed ? "left-0 w-64" : "right-2 left-2 w-auto min-w-[228px]"
         )}
       >
-        <div className="border-b border-[var(--rf-hairline)] pb-2.5">
+        <div className="border-b border-[var(--rf-hairline)] px-2 pt-1 pb-2.5">
           <div className="truncate text-[14px] font-semibold text-[var(--rf-text)]">
             {displayName}
           </div>
@@ -84,7 +84,7 @@ export default function UserMenu({
           )}
         </div>
 
-        <section className="space-y-2.5 text-[12px]" aria-label="Daily usage">
+        <section className="space-y-2.5 px-2 text-[12px]" aria-label="Daily usage">
           <h3 className="font-medium text-[var(--rf-text-muted)]">Daily usage</h3>
           <div>
             <div className="mb-1 flex justify-between text-[var(--rf-text-muted)]">
@@ -106,14 +106,14 @@ export default function UserMenu({
           </div>
         </section>
 
-        <section className="space-y-1 border-t border-[var(--rf-hairline)] pt-2" aria-label="Appearance">
-          <h3 className="px-2.5 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Appearance</h3>
+        <section className="space-y-0.5 border-t border-[var(--rf-hairline)] pt-2" aria-label="Appearance">
+          <h3 className="px-2 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Appearance</h3>
           {onToggleTheme && (
             <button
               type="button"
               role="menuitem"
               onClick={() => onToggleTheme()}
-              className="rf-pressable flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9"
+              className="rf-pressable flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--rf-radius-row)] px-2 text-[13px] font-medium text-[var(--rf-text)] hover:bg-[var(--rf-surface-hover)] lg:min-h-9"
             >
               <span className="flex items-center gap-2">
                 {isDark ? (
@@ -127,8 +127,8 @@ export default function UserMenu({
           )}
         </section>
 
-        <section className="space-y-1 border-t border-[var(--rf-hairline)] pt-2" aria-label="Account">
-          <h3 className="px-2.5 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Account</h3>
+        <section className="space-y-0.5 border-t border-[var(--rf-hairline)] pt-2" aria-label="Account">
+          <h3 className="px-2 pb-0.5 text-[12px] font-medium text-[var(--rf-text-muted)]">Account</h3>
           <button
             type="button"
             role="menuitem"
@@ -136,7 +136,7 @@ export default function UserMenu({
               setOpen(false);
               setConfirmSignOut(true);
             }}
-            className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2.5 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-9"
+            className="rf-pressable flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--rf-radius-row)] px-2 text-[13px] font-medium text-[var(--rf-danger-text)] hover:bg-[var(--rf-danger-bg)] lg:min-h-9"
           >
             <LogOut className="h-4 w-4" strokeWidth={1.8} />
             <span>Sign out</span>

@@ -20,14 +20,14 @@ function getBasename(filePath) {
   return parts[parts.length - 1] || filePath;
 }
 
-function formatMiddlePath(filePath, maxLen = 46) {
-  if (!filePath || filePath.length <= maxLen) return filePath;
+function splitFilePath(filePath) {
+  if (!filePath) return { dir: "", base: "" };
   const parts = filePath.split("/");
-  if (parts.length <= 2) return filePath;
-  const file = parts[parts.length - 1];
-  const first = parts[0];
-  if (first.length + file.length + 5 >= maxLen) return `…/${file}`;
-  return `${first}/…/${file}`;
+  const base = parts.pop() || filePath;
+  if (parts.length === 0) return { dir: "", base };
+  const fullDir = parts.join("/");
+  const shortDir = parts.length > 2 ? `${parts[0]}/…` : fullDir;
+  return { dir: `${shortDir}/`, base };
 }
 
 const LANG_LOADERS = {
@@ -304,15 +304,25 @@ export default function CodeViewer({
             />
           )}
 
-          {chunk ? (
-            <span
-              className="min-w-0 truncate font-mono text-[12.5px] font-medium text-[var(--rf-text)]"
-              title={`${chunk.file_path} (lines ${chunk.start_line}–${chunk.end_line})`}
-            >
-              <span className="sm:hidden">{getBasename(chunk.file_path)}</span>
-              <span className="hidden sm:inline">{formatMiddlePath(chunk.file_path, 48)}</span>
-            </span>
-          ) : (
+          {chunk ? (() => {
+            const { dir, base } = splitFilePath(chunk.file_path);
+            return (
+              <span
+                className="flex min-w-0 items-baseline font-mono text-[12.5px] font-medium text-[var(--rf-text)]"
+                title={`${chunk.file_path} (lines ${chunk.start_line}–${chunk.end_line})`}
+              >
+                <span className="truncate sm:hidden">{getBasename(chunk.file_path)}</span>
+                {dir && (
+                  <span className="hidden min-w-0 shrink truncate font-normal text-[var(--rf-text-muted)] sm:inline">
+                    {dir}
+                  </span>
+                )}
+                <span className="hidden max-w-full shrink-0 truncate sm:inline">
+                  {base}
+                </span>
+              </span>
+            );
+          })() : (
             <span className="text-[14px] font-medium text-[var(--rf-text)]">
               Code viewer
             </span>
@@ -407,14 +417,14 @@ export default function CodeViewer({
         </div>
       ) : (
         <div
-          className="rf-scroll shiki-container flex-1 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rf-primary)]"
+          className="rf-scroll shiki-container flex-1 overflow-auto scroll-pt-14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rf-primary)]"
           role="region"
           tabIndex={0}
           aria-label={`${chunk.file_path} lines ${chunk.start_line} to ${chunk.end_line}`}
         >
           {/* Direction B (Instrument): floating mono metadata pill bar */}
           {(chunk.symbol_name || chunk.chunk_type || chunk.file_path) && (
-            <div className="sticky top-2 z-10 mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-3 py-1.5 font-mono text-[12px]">
+            <div className="sticky top-2 left-2.5 z-10 mt-2 flex w-[calc(100%-1.25rem)] items-center justify-between gap-2 rounded-[var(--rf-radius-btn)] border border-[var(--rf-hairline)] bg-[var(--rf-ground)] px-3 py-1.5 font-mono text-[12px] shadow-[var(--rf-shadow-row-active)]">
               <span className="min-w-0 truncate text-[var(--rf-text-muted)]" title={chunk.file_path}>
                 {chunk.symbol_name ? (
                   <span className="font-medium text-[var(--rf-text)]">

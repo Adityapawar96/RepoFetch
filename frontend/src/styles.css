@@ -1106,7 +1106,8 @@ html.theme-switch {
    Landing page (scoped; inspired by reference layout rhythm & easing)
    ========================================================================== */
 .rf-landing-shell {
-  --rf-lp-ease: cubic-bezier(0.21, 0.47, 0.32, 0.98);
+  --rf-lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --rf-lp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --rf-lp-bg: var(--rf-surface);
   --rf-lp-surface: #ffffff;
   --rf-lp-surface-soft: #f6f8f7;
@@ -1116,7 +1117,10 @@ html.theme-switch {
   --rf-lp-tab-active-bg: #ffffff;
   --rf-lp-tab-active-ring: rgba(17, 24, 21, 0.08);
   --rf-lp-shadow-card: 0 1px 3px rgba(17, 24, 21, 0.04);
+  --rf-lp-shadow-card-hover: 0 12px 28px -14px rgba(17, 24, 21, 0.16), 0 2px 6px rgba(17, 24, 21, 0.05);
+  --rf-lp-shadow-card-drag: 0 20px 40px -16px rgba(17, 24, 21, 0.24), 0 4px 10px rgba(17, 24, 21, 0.08);
   --rf-lp-shadow-tab: 0 1px 2px rgba(17, 24, 21, 0.08);
+  --rf-lp-sheen: rgba(4, 120, 87, 0.055);
   --rf-lp-ink: #111815;
   --rf-lp-muted: #525d57;
   --rf-lp-eyebrow: #525d57;
@@ -1156,7 +1160,10 @@ html.dark .rf-landing-shell {
   --rf-lp-tab-active-bg: #26332d;
   --rf-lp-tab-active-ring: #3d4f46;
   --rf-lp-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --rf-lp-shadow-card-hover: 0 14px 32px -12px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --rf-lp-shadow-card-drag: 0 22px 46px -14px rgba(0, 0, 0, 0.65), 0 6px 14px rgba(0, 0, 0, 0.4);
   --rf-lp-shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --rf-lp-sheen: rgba(52, 211, 153, 0.09);
   --rf-lp-ink: #e8eeeb;
   --rf-lp-muted: #9eb0a7;
   --rf-lp-eyebrow: #9eb0a7;
@@ -1183,7 +1190,7 @@ html.dark .rf-landing-shell {
 .rf-lp-nav {
   background-color: transparent;
   border-bottom: 1px solid transparent;
-  transition: background-color 180ms ease-out, border-color 180ms ease-out, backdrop-filter 180ms ease-out;
+  transition: background-color 180ms var(--rf-lp-ease), border-color 180ms var(--rf-lp-ease), backdrop-filter 180ms var(--rf-lp-ease);
 }
 
 .rf-lp-nav[data-scrolled="true"] {
@@ -1192,12 +1199,67 @@ html.dark .rf-landing-shell {
   backdrop-filter: blur(8px);
 }
 
+/* Scroll-linked reading progress hairline under sticky landing nav (zero JS) */
+.rf-lp-scroll-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background-color: var(--rf-lp-accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--rf-lp-ease);
+}
+
+.rf-lp-nav[data-scrolled="true"] .rf-lp-scroll-progress {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    @keyframes rf-lp-progress-grow {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .rf-lp-scroll-progress {
+      animation: rf-lp-progress-grow auto linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0% 100%;
+    }
+  }
+
+  /* Subtle scroll-linked settle on the hero demo card (translateY only so card height never fluctuates) */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes rf-lp-demo-settle {
+      from {
+        transform: translateY(10px);
+      }
+      to {
+        transform: translateY(0);
+      }
+    }
+
+    .rf-lp-demo-settle {
+      animation: rf-lp-demo-settle auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 85%;
+    }
+  }
+}
+
 /* Reveal safety: visible by default unless JS explicitly enables pre-reveal state. */
 [data-reveal] {
   opacity: 1;
   transform: none;
   filter: none;
-  transition: opacity 500ms var(--rf-lp-ease), transform 500ms var(--rf-lp-ease), filter 500ms var(--rf-lp-ease);
+  transition: opacity 460ms var(--rf-lp-ease-out), transform 460ms var(--rf-lp-ease-out), filter 460ms var(--rf-lp-ease-out);
   transition-delay: var(--rf-reveal-delay, 0ms);
 }
 
@@ -1214,6 +1276,145 @@ html.dark .rf-landing-shell {
   transform: translateY(8px);
   transition-duration: 300ms;
   transition-timing-function: ease-out;
+}
+
+/* Movable tactile cards: outer slot stays stationary so pointer hover never flickers */
+.rf-lp-card-slot {
+  position: relative;
+  perspective: 960px;
+}
+
+.rf-lp-card-slot:hover,
+.rf-lp-card-slot[data-dragging="true"] {
+  z-index: 2;
+}
+
+.rf-lp-card-surface {
+  --rf-drag-x: 0px;
+  --rf-drag-y: 0px;
+  --rf-tilt-x: 0deg;
+  --rf-tilt-y: 0deg;
+  --rf-lift-y: 0px;
+  --rf-card-scale: 1;
+  --rf-sheen-x: 50%;
+  --rf-sheen-y: 50%;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translate3d(var(--rf-drag-x), calc(var(--rf-drag-y) + var(--rf-lift-y)), 0)
+    rotateX(var(--rf-tilt-x))
+    rotateY(var(--rf-tilt-y))
+    scale(var(--rf-card-scale));
+  transition:
+    transform 420ms var(--rf-lp-ease-out),
+    box-shadow 260ms var(--rf-lp-ease),
+    border-color 220ms var(--rf-lp-ease);
+}
+
+.rf-lp-card-surface > * {
+  position: relative;
+  z-index: 1;
+}
+
+.rf-lp-card-surface[data-draggable="true"] {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.rf-lp-card-surface[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+  box-shadow: var(--rf-lp-shadow-card-drag);
+  transition:
+    box-shadow 140ms var(--rf-lp-ease),
+    border-color 140ms var(--rf-lp-ease);
+}
+
+.rf-lp-card-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--rf-sheen-x) var(--rf-sheen-y),
+    var(--rf-lp-sheen),
+    transparent 68%
+  );
+  transition: opacity 220ms var(--rf-lp-ease);
+}
+
+.rf-lp-card-slot:hover .rf-lp-card-surface::after {
+  opacity: 1;
+}
+
+.rf-lp-card-surface .rf-lp-card-icon {
+  transition: transform 240ms var(--rf-lp-ease-out);
+}
+
+.rf-lp-card-slot:hover .rf-lp-card-surface .rf-lp-card-icon {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.rf-lp-card-slot:hover .rf-lp-card-surface:not([data-dragging="true"]) {
+  box-shadow: var(--rf-lp-shadow-card-hover);
+  border-color: var(--rf-lp-border-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-lp-card-slot:hover .rf-lp-card-surface:not([data-dragging="true"]) {
+    --rf-lift-y: -4px;
+  }
+}
+
+/* Dark stat cards keep a subtle dark border highlight & quiet sheen */
+.rf-lp-card-slot[data-tone="dark"] .rf-lp-card-surface::after {
+  background: radial-gradient(
+    280px circle at var(--rf-sheen-x) var(--rf-sheen-y),
+    rgba(52, 211, 153, 0.11),
+    transparent 70%
+  );
+}
+
+.rf-lp-card-slot[data-tone="dark"]:hover .rf-lp-card-surface:not([data-dragging="true"]) {
+  border-color: color-mix(in srgb, var(--rf-lp-dark-accent) 42%, var(--rf-lp-dark-border));
+}
+
+/* Evidence companion card peek (sits behind active source card) */
+.rf-lp-evidence-peek {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  border: 1px solid var(--rf-lp-border);
+  background-color: var(--rf-lp-surface-soft);
+  opacity: 0.78;
+  pointer-events: none;
+  transform: translate3d(-6px, 8px, 0) rotate(-1.6deg);
+  transition: transform 360ms var(--rf-lp-ease-out), opacity 240ms var(--rf-lp-ease);
+}
+
+.rf-lp-evidence-deck[data-active-idx="1"] .rf-lp-evidence-peek {
+  transform: translate3d(6px, 8px, 0) rotate(1.6deg);
+}
+
+.rf-lp-evidence-deck:hover .rf-lp-evidence-peek {
+  transform: translate3d(-10px, 11px, 0) rotate(-2.4deg);
+  opacity: 0.92;
+}
+
+.rf-lp-evidence-deck[data-active-idx="1"]:hover .rf-lp-evidence-peek {
+  transform: translate3d(10px, 11px, 0) rotate(2.4deg);
+}
+
+/* Quiet borderless feature icon lift */
+.rf-lp-feature-item .rf-lp-feature-icon {
+  transition: transform 220ms var(--rf-lp-ease-out), background-color 180ms var(--rf-lp-ease);
+}
+
+.rf-lp-feature-item:hover .rf-lp-feature-icon {
+  transform: translateY(-2px);
 }
 
 @keyframes rf-lp-caret {
@@ -1242,7 +1443,20 @@ html.dark .rf-landing-shell {
 }
 
 .rf-lp-panel-fade {
-  animation: rf-lp-fade-in 240ms var(--rf-lp-ease) both;
+  animation: rf-lp-fade-in 260ms var(--rf-lp-ease-out) both;
+}
+
+.rf-lp-dir-forward {
+  animation: rf-lp-slide-forward 280ms var(--rf-lp-ease-out) both;
+}
+
+.rf-lp-dir-back {
+  animation: rf-lp-slide-back 280ms var(--rf-lp-ease-out) both;
+}
+
+.rf-lp-fill-bar {
+  transform-origin: left center;
+  animation: rf-lp-fill-bar 520ms var(--rf-lp-ease-out) both;
 }
 
 @keyframes rf-lp-fade-in {
@@ -1250,11 +1464,26 @@ html.dark .rf-landing-shell {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes rf-lp-slide-forward {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rf-lp-slide-back {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rf-lp-fill-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(var(--rf-fill-target, 0.78)); }
+}
+
 .rf-lp-accordion-panel {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 220ms ease-in-out, opacity 220ms ease-in-out;
+  transition: grid-template-rows 260ms var(--rf-lp-ease), opacity 220ms var(--rf-lp-ease);
 }
 
 .rf-lp-accordion-panel[data-open="true"] {
@@ -1277,11 +1506,33 @@ html.dark .rf-landing-shell {
     transition: none !important;
   }
 
+  .rf-lp-card-surface,
+  .rf-lp-card-surface::after,
+  .rf-lp-card-surface .rf-lp-card-icon,
+  .rf-lp-evidence-peek,
+  .rf-lp-feature-item .rf-lp-feature-icon {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .rf-lp-card-surface[data-draggable="true"] {
+    cursor: default;
+  }
+
+  .rf-lp-scroll-progress {
+    opacity: 0 !important;
+  }
+
   .rf-lp-caret,
   .rf-stream-caret,
   .rf-lp-panel-fade,
+  .rf-lp-dir-forward,
+  .rf-lp-dir-back,
+  .rf-lp-fill-bar,
   .rf-lp-accordion-panel,
   .rf-lp-nav,
+  .rf-lp-scroll-progress,
+  .rf-lp-demo-settle,
   .rf-lp-tab-indicator {
     animation: none !important;
     transition: none !important;

@@ -209,13 +209,217 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+/**
+ * Tactile movable card: outer slot stays stationary in layout so hover never
+ * flickers, while the inner surface carries pointer-driven tilt, sheen, and
+ * damped drag-with-spring-return (disabled under prefers-reduced-motion).
+ */
+function MovableCard({
+  children,
+  className = "",
+  surfaceClassName = "",
+  surfaceStyle,
+  slotStyle,
+  maxTilt = 4,
+  maxDrag = 14,
+  draggable = true,
+  tone = "light",
+  reducedMotion = false,
+  ...slotProps
+}) {
+  const surfaceRef = useRef(null);
+  const dragRef = useRef({
+    active: false,
+    dragging: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+  });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const setVars = useCallback((vars) => {
+    const el = surfaceRef.current;
+    if (!el) return;
+    for (const [k, v] of Object.entries(vars)) {
+      el.style.setProperty(k, v);
+    }
+  }, []);
+
+  const resetTransform = useCallback(() => {
+    setVars({
+      "--rf-drag-x": "0px",
+      "--rf-drag-y": "0px",
+      "--rf-tilt-x": "0deg",
+      "--rf-tilt-y": "0deg",
+      "--rf-card-scale": "1",
+    });
+  }, [setVars]);
+
+  useEffect(() => {
+    if (reducedMotion) resetTransform();
+  }, [reducedMotion, resetTransform]);
+
+  function handlePointerDown(e) {
+    if (reducedMotion || !draggable || e.button !== 0) return;
+    if (e.target.closest?.("button, a, input, textarea, [role='region'][tabindex='0'], [role='tab']")) {
+      return;
+    }
+    dragRef.current = {
+      active: true,
+      dragging: false,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
+  }
+
+  function handlePointerMove(e) {
+    if (reducedMotion) return;
+    const el = surfaceRef.current;
+    if (!el) return;
+    const d = dragRef.current;
+
+    if (d.active && e.pointerId === d.pointerId) {
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (!d.dragging && Math.hypot(dx, dy) > 3) {
+        d.dragging = true;
+        setIsDragging(true);
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture failures on synthetic events.
+        }
+      }
+      if (d.dragging) {
+        const clampedX = Math.max(-maxDrag, Math.min(maxDrag, dx * 0.45));
+        const clampedY = Math.max(-maxDrag, Math.min(maxDrag, dy * 0.45));
+        setVars({
+          "--rf-drag-x": `${clampedX.toFixed(1)}px`,
+          "--rf-drag-y": `${clampedY.toFixed(1)}px`,
+          "--rf-tilt-x": `${(-clampedY * 0.14).toFixed(2)}deg`,
+          "--rf-tilt-y": `${(clampedX * 0.14).toFixed(2)}deg`,
+          "--rf-card-scale": "1.015",
+        });
+        return;
+      }
+    }
+
+    if (e.pointerType !== "mouse") return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const tiltY = (px - 0.5) * 2 * maxTilt;
+    const tiltX = (0.5 - py) * 2 * maxTilt;
+    setVars({
+      "--rf-tilt-x": `${tiltX.toFixed(2)}deg`,
+      "--rf-tilt-y": `${tiltY.toFixed(2)}deg`,
+      "--rf-sheen-x": `${(px * 100).toFixed(1)}%`,
+      "--rf-sheen-y": `${(py * 100).toFixed(1)}%`,
+    });
+  }
+
+  function finishDrag(e) {
+    const d = dragRef.current;
+    if (!d.active && !d.dragging) return;
+    if (e?.pointerId != null && d.pointerId != null && e.pointerId !== d.pointerId) return;
+    const el = surfaceRef.current;
+    if (el && d.dragging && d.pointerId != null) {
+      try {
+        el.releasePointerCapture(d.pointerId);
+      } catch {
+        // Already released.
+      }
+    }
+    dragRef.current = { active: false, dragging: false, pointerId: null, startX: 0, startY: 0 };
+    setIsDragging(false);
+    resetTransform();
+  }
+
+  function handlePointerLeave() {
+    if (dragRef.current.dragging) return;
+    resetTransform();
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === "Escape" && dragRef.current.dragging) {
+      finishDrag();
+    }
+  }
+
+  return (
+    <div
+      data-tone={tone}
+      data-dragging={isDragging ? "true" : undefined}
+      style={slotStyle}
+      className={cn("rf-lp-card-slot", className)}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onPointerLeave={handlePointerLeave}
+      onDoubleClick={() => {
+        if (!reducedMotion) resetTransform();
+      }}
+      onKeyDown={handleKeyDown}
+      {...slotProps}
+    >
+      <div
+        ref={surfaceRef}
+        data-draggable={!reducedMotion && draggable ? "true" : undefined}
+        data-dragging={isDragging ? "true" : undefined}
+        style={surfaceStyle}
+        className={cn("rf-lp-card-surface", surfaceClassName)}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   const demoId = useId();
+  const stepListRef = useRef(null);
   const stepTabRefs = useRef([]);
+  const startupTimerRef = useRef(null);
   const [stepIdx, setStepIdx] = useState(3); // Static finished Verify state initially; auto-cycles after settle if motion allowed
+  const [stepDir, setStepDir] = useState(1);
   const [typedLen, setTypedLen] = useState(DEMO_STEPS[3].typedText.length);
   const [demoPhase, setDemoPhase] = useState("done"); // typing | answering | done
   const [hasStepped, setHasStepped] = useState(false);
+  const [stepIndicator, setStepIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
+
+  const syncStepIndicator = useCallback(() => {
+    const activeEl = stepTabRefs.current[stepIdx];
+    if (!activeEl || !stepListRef.current) return;
+    setStepIndicator({
+      x: activeEl.offsetLeft,
+      y: activeEl.offsetTop,
+      w: activeEl.offsetWidth,
+      h: activeEl.offsetHeight,
+      ready: true,
+    });
+  }, [stepIdx]);
+
+  useLayoutEffect(() => {
+    syncStepIndicator();
+  }, [syncStepIndicator]);
+
+  useEffect(() => {
+    const listEl = stepListRef.current;
+    window.addEventListener("resize", syncStepIndicator);
+    let ro = null;
+    if (listEl && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(syncStepIndicator);
+      ro.observe(listEl);
+    }
+    document.fonts?.ready?.then(syncStepIndicator).catch(() => {});
+    return () => {
+      window.removeEventListener("resize", syncStepIndicator);
+      ro?.disconnect();
+    };
+  }, [syncStepIndicator]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -229,21 +433,22 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
 
     if (demoPhase === "typing") {
       if (typedLen < fullLen) {
-        const t = setTimeout(() => setTypedLen((n) => Math.min(fullLen, n + 2)), 45);
+        const t = setTimeout(() => setTypedLen((n) => Math.min(fullLen, n + 2)), 35);
         return () => clearTimeout(t);
       }
-      const t = setTimeout(() => setDemoPhase("answering"), 180);
+      const t = setTimeout(() => setDemoPhase("answering"), 160);
       return () => clearTimeout(t);
     }
 
     if (demoPhase === "answering") {
-      const t = setTimeout(() => setDemoPhase("done"), 450);
+      const t = setTimeout(() => setDemoPhase("done"), 420);
       return () => clearTimeout(t);
     }
 
     const t = setTimeout(() => {
       const next = (stepIdx + 1) % DEMO_STEPS.length;
       setHasStepped(true);
+      setStepDir(next > stepIdx || (stepIdx === DEMO_STEPS.length - 1 && next === 0) ? 1 : -1);
       setStepIdx(next);
       setTypedLen(0);
       setDemoPhase("typing");
@@ -252,20 +457,32 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   }, [demoPhase, reducedMotion, stepIdx, typedLen]);
 
   // Keep the complete Verify state painted initially so mobile LCP/TBT stay crisp;
-  // begin the auto-cycling typing demo after initial settle (or reduced-motion stays static).
+  // begin the auto-cycling typing demo after initial settle (cancelled immediately on user interaction).
   useEffect(() => {
     if (reducedMotion) return undefined;
-    const t = setTimeout(() => {
+    startupTimerRef.current = setTimeout(() => {
+      startupTimerRef.current = null;
       setHasStepped(true);
+      setStepDir(1);
       setStepIdx(0);
       setTypedLen(0);
       setDemoPhase("typing");
     }, 2500);
-    return () => clearTimeout(t);
+    return () => {
+      if (startupTimerRef.current) {
+        clearTimeout(startupTimerRef.current);
+        startupTimerRef.current = null;
+      }
+    };
   }, [reducedMotion]);
 
   function selectDemoStep(idx, moveFocus = false) {
+    if (startupTimerRef.current) {
+      clearTimeout(startupTimerRef.current);
+      startupTimerRef.current = null;
+    }
     setHasStepped(true);
+    setStepDir(idx >= stepIdx ? 1 : -1);
     setStepIdx(idx);
     if (reducedMotion) {
       setTypedLen(DEMO_STEPS[idx].typedText.length);
@@ -298,7 +515,11 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   const showDetail = reducedMotion || demoPhase === "answering" || demoPhase === "done";
   const showHighlight = reducedMotion || demoPhase === "done";
   const isTyping = !reducedMotion && demoPhase === "typing";
-  const panelAnimClass = hasStepped ? "rf-lp-panel-fade" : "";
+  const panelAnimClass = hasStepped
+    ? stepDir >= 0
+      ? "rf-lp-dir-forward"
+      : "rf-lp-dir-back"
+    : "";
   const activeTabId = `${demoId}-tab-${activeStep.id}`;
   const panelId = `${demoId}-panel`;
 
@@ -309,10 +530,22 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
       className="mt-10 flex flex-col items-center gap-3 sm:mt-12"
     >
       <div
+        ref={stepListRef}
         role="tablist"
         aria-label="Workflow steps"
-        className="inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
+        className="relative inline-flex rounded-full border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-1"
       >
+        {stepIndicator.ready && (
+          <span
+            aria-hidden="true"
+            style={{
+              transform: `translate(${stepIndicator.x}px, ${stepIndicator.y}px)`,
+              width: `${stepIndicator.w}px`,
+              height: `${stepIndicator.h}px`,
+            }}
+            className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-tab-active-bg)] shadow-[var(--rf-lp-shadow-tab)] ring-1 ring-inset ring-[var(--rf-lp-tab-active-ring)] transition-[transform,width,height] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          />
+        )}
         {DEMO_STEPS.map((step, idx) => {
           const selected = idx === stepIdx;
           return (
@@ -330,10 +563,11 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
               onClick={() => selectDemoStep(idx)}
               onKeyDown={(e) => handleStepKeyDown(e, idx)}
               className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9 sm:px-4.5",
+                "rf-pressable relative z-10 min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9 sm:px-4.5",
                 selected
-                  ? "bg-[var(--rf-lp-tab-active-bg)] text-[var(--rf-lp-ink)] shadow-[var(--rf-lp-shadow-tab)] ring-1 ring-inset ring-[var(--rf-lp-tab-active-ring)]"
-                  : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
+                  ? "text-[var(--rf-lp-ink)]"
+                  : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]",
+                selected && !stepIndicator.ready && "bg-[var(--rf-lp-tab-active-bg)] shadow-[var(--rf-lp-shadow-tab)] ring-1 ring-inset ring-[var(--rf-lp-tab-active-ring)]"
               )}
             >
               {step.label}
@@ -348,7 +582,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
         role="tabpanel"
         aria-labelledby={activeTabId}
         data-rf-demo-card="true"
-        className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[var(--rf-lp-shadow-card)]"
+        className="rf-lp-demo-settle mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[var(--rf-lp-shadow-card)]"
       >
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px] lg:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
           <div className="flex h-[344px] flex-col gap-3 overflow-hidden border-b border-[var(--rf-lp-border)] p-4 sm:h-[296px] sm:gap-3.5 sm:p-5 md:border-r md:border-b-0 lg:p-6">
@@ -429,8 +663,11 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--rf-lp-surface-soft)]">
                       <div
-                        style={{ width: `${activeStep.progressPct}%` }}
-                        className="h-full rounded-full bg-[var(--rf-lp-accent)]"
+                        style={{
+                          "--rf-fill-target": activeStep.progressPct / 100,
+                          transform: `scaleX(${activeStep.progressPct / 100})`,
+                        }}
+                        className="rf-lp-fill-bar h-full w-full rounded-full bg-[var(--rf-lp-accent)]"
                       />
                     </div>
                   </div>
@@ -532,7 +769,13 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
             </div>
           </div>
 
-          <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 md:h-[296px] lg:p-6">
+          <div
+            key={activeStep.id}
+            className={cn(
+              "flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 md:h-[296px] lg:p-6",
+              panelAnimClass
+            )}
+          >
             <span className="font-mono text-[12px] font-medium tabular-nums text-[var(--rf-lp-muted)]">
               Step {stepIdx + 1} of 4
             </span>
@@ -610,11 +853,15 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
   const rootRef = useRef(null);
   const [scrolled, setScrolled] = useState(false);
 
-  // Evidence interactive card state
+  // Evidence interactive card state (with directional snippet slide)
   const [activeEvidenceIdx, setActiveEvidenceIdx] = useState(0);
+  const [evidenceDir, setEvidenceDir] = useState(1);
+  const [evidenceHasSwitched, setEvidenceHasSwitched] = useState(false);
 
   // Persona tabs + sliding indicator (x, y, w, h for wrapped mobile rows)
   const [activeCaseIdx, setActiveCaseIdx] = useState(0);
+  const [caseDir, setCaseDir] = useState(1);
+  const [caseHasSwitched, setCaseHasSwitched] = useState(false);
   const tabListRef = useRef(null);
   const tabRefs = useRef([]);
   const [indicator, setIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
@@ -730,6 +977,20 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     }
   }
 
+  function selectEvidence(idx) {
+    if (idx === activeEvidenceIdx) return;
+    setEvidenceDir(idx > activeEvidenceIdx ? 1 : -1);
+    setEvidenceHasSwitched(true);
+    setActiveEvidenceIdx(idx);
+  }
+
+  function selectCase(idx) {
+    if (idx === activeCaseIdx) return;
+    setCaseDir(idx > activeCaseIdx ? 1 : -1);
+    setCaseHasSwitched(true);
+    setActiveCaseIdx(idx);
+  }
+
   function handleTabKeyDown(e, idx) {
     let nextIdx = null;
     if (e.key === "ArrowRight") nextIdx = (idx + 1) % USE_CASES.length;
@@ -738,7 +999,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
     else if (e.key === "End") nextIdx = USE_CASES.length - 1;
     if (nextIdx === null) return;
     e.preventDefault();
-    setActiveCaseIdx(nextIdx);
+    selectCase(nextIdx);
     tabRefs.current[nextIdx]?.focus();
   }
 
@@ -830,6 +1091,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             </button>
           </div>
         </div>
+        <span aria-hidden="true" className="rf-lp-scroll-progress" />
       </header>
 
       <main id="rf-lp-main">
@@ -916,21 +1178,25 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 body: "Digging through scanned PDFs, tables, or mixed English, Hindi, and Marathi pages by hand.",
               },
             ].map(({ Icon, bg, ink, title, body }, i) => (
-              <div
+              <MovableCard
                 key={title}
                 data-reveal="shown"
-                style={{ "--rf-reveal-delay": `${i * 80}ms`, backgroundColor: bg }}
-                className="rounded-[16px] border border-[var(--rf-lp-card-border)] p-7"
+                slotStyle={{ "--rf-reveal-delay": `${i * 80}ms` }}
+                surfaceStyle={{ backgroundColor: bg }}
+                surfaceClassName="rounded-[16px] border border-[var(--rf-lp-card-border)] p-7 shadow-[var(--rf-lp-shadow-card)]"
+                maxTilt={5}
+                maxDrag={14}
+                reducedMotion={reducedMotion}
               >
                 <div
                   style={{ color: ink, backgroundColor: "color-mix(in srgb, currentColor 11%, transparent)" }}
-                  className="mb-5 inline-flex h-10 w-10 items-center justify-center rounded-[10px]"
+                  className="rf-lp-card-icon mb-5 inline-flex h-10 w-10 items-center justify-center rounded-[10px]"
                 >
                   <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                 </div>
                 <h3 className="text-[16.5px] font-semibold text-[var(--rf-lp-ink)]">{title}</h3>
                 <p className="mt-2 text-[14px] leading-[1.6] text-[var(--rf-lp-muted)]">{body}</p>
-              </div>
+              </MovableCard>
             ))}
           </div>
         </section>
@@ -974,9 +1240,9 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   key={title}
                   data-reveal="shown"
                   style={{ "--rf-reveal-delay": `${i * 60}ms` }}
-                  className="text-left"
+                  className="rf-lp-feature-item text-left"
                 >
-                  <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--rf-lp-accent-soft)] text-[var(--rf-lp-accent-ink)]">
+                  <div className="rf-lp-feature-icon mb-4 inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--rf-lp-accent-soft)] text-[var(--rf-lp-accent-ink)]">
                     <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                   </div>
                   <h3 className="text-[16px] font-semibold text-[var(--rf-lp-ink)]">{title}</h3>
@@ -1020,84 +1286,100 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             </div>
 
             <div
-              data-reveal="shown"
-              style={{ "--rf-reveal-delay": "100ms" }}
-              className="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] p-5 shadow-[var(--rf-lp-shadow-card)] sm:p-6"
+              data-active-idx={activeEvidenceIdx}
+              className="rf-lp-evidence-deck relative"
             >
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
-                  Example
-                </span>
-                <span className="font-mono text-[12px] text-[var(--rf-lp-muted)]">
-                  {activeEvidence.file} · {activeEvidence.range}
-                </span>
-              </div>
+              <div aria-hidden="true" className="rf-lp-evidence-peek" />
+              <MovableCard
+                data-reveal="shown"
+                slotStyle={{ "--rf-reveal-delay": "100ms" }}
+                surfaceClassName="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] p-5 shadow-[var(--rf-lp-shadow-card)] sm:p-6"
+                maxTilt={3}
+                maxDrag={20}
+                reducedMotion={reducedMotion}
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
+                    Example
+                  </span>
+                  <span className="font-mono text-[12px] text-[var(--rf-lp-muted)]">
+                    {activeEvidence.file} · {activeEvidence.range}
+                  </span>
+                </div>
 
-              <p className="text-[14.5px] leading-relaxed text-[var(--rf-lp-ink)]">
-                Tokens are checked via EdDSA JWKS verification{" "}
-                <button
-                  type="button"
-                  onClick={() => setActiveEvidenceIdx(0)}
-                  aria-pressed={activeEvidenceIdx === 0}
-                  title="Inspect backend/app/auth.py L28-L35"
-                  className={cn(
-                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
-                    activeEvidenceIdx === 0
-                      ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
-                      : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)] hover:bg-[var(--rf-lp-surface-soft)]"
-                  )}
-                >
-                  1
-                </button>{" "}
-                and user chats are isolated with Postgres FORCE{" "}
-                <span className="whitespace-nowrap">
-                  RLS{" "}
+                <p className="text-[14.5px] leading-relaxed text-[var(--rf-lp-ink)]">
+                  Tokens are checked via EdDSA JWKS verification{" "}
                   <button
                     type="button"
-                    onClick={() => setActiveEvidenceIdx(1)}
-                    aria-pressed={activeEvidenceIdx === 1}
-                    title="Inspect backend/app/schema.py L176-L181"
+                    onClick={() => selectEvidence(0)}
+                    aria-pressed={activeEvidenceIdx === 0}
+                    title="Inspect backend/app/auth.py L28-L35"
                     className={cn(
-                      "rf-pressable relative ml-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
-                      activeEvidenceIdx === 1
+                      "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
+                      activeEvidenceIdx === 0
                         ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
                         : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)] hover:bg-[var(--rf-lp-surface-soft)]"
                     )}
                   >
-                    2
-                  </button>
-                  .
-                </span>
-              </p>
+                    1
+                  </button>{" "}
+                  and user chats are isolated with Postgres FORCE{" "}
+                  <span className="whitespace-nowrap">
+                    RLS{" "}
+                    <button
+                      type="button"
+                      onClick={() => selectEvidence(1)}
+                      aria-pressed={activeEvidenceIdx === 1}
+                      title="Inspect backend/app/schema.py L176-L181"
+                      className={cn(
+                        "rf-pressable relative ml-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
+                        activeEvidenceIdx === 1
+                          ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
+                          : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)] hover:bg-[var(--rf-lp-surface-soft)]"
+                      )}
+                    >
+                      2
+                    </button>
+                    .
+                  </span>
+                </p>
 
-              <div
-                role="region"
-                tabIndex={0}
-                aria-label="Cited code snippet"
-                className="mt-4 overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
-              >
-                <div className="w-max min-w-full p-3">
-                  <div className="mb-2 border-b border-[var(--rf-lp-border)] pb-1.5 text-[12px] text-[var(--rf-lp-muted)]">
-                    {activeEvidence.symbol}
-                  </div>
+                <div
+                  role="region"
+                  tabIndex={0}
+                  aria-label="Cited code snippet"
+                  className="mt-4 overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                >
                   <div
-                    data-rf-evidence-highlight="true"
-                    className="rounded-[6px] bg-[color-mix(in_srgb,var(--rf-lp-accent)_11%,transparent)] py-1"
+                    key={activeEvidence.num}
+                    className={cn(
+                      "w-max min-w-full p-3",
+                      evidenceHasSwitched &&
+                        (evidenceDir >= 0 ? "rf-lp-dir-forward" : "rf-lp-dir-back")
+                    )}
                   >
-                    {activeEvidence.lines.map((l) => (
-                      <div
-                        key={`${activeEvidence.num}-${l.n}`}
-                        className="flex gap-3 px-2 py-0.5 whitespace-pre text-[var(--rf-lp-ink)]"
-                      >
-                        <span className="w-7 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
-                          {l.n}
-                        </span>
-                        <span>{l.text}</span>
-                      </div>
-                    ))}
+                    <div className="mb-2 border-b border-[var(--rf-lp-border)] pb-1.5 text-[12px] text-[var(--rf-lp-muted)]">
+                      {activeEvidence.symbol}
+                    </div>
+                    <div
+                      data-rf-evidence-highlight="true"
+                      className="rounded-[6px] bg-[color-mix(in_srgb,var(--rf-lp-accent)_11%,transparent)] py-1"
+                    >
+                      {activeEvidence.lines.map((l) => (
+                        <div
+                          key={`${activeEvidence.num}-${l.n}`}
+                          className="flex gap-3 px-2 py-0.5 whitespace-pre text-[var(--rf-lp-ink)]"
+                        >
+                          <span className="w-7 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                            {l.n}
+                          </span>
+                          <span>{l.text}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </MovableCard>
             </div>
           </div>
         </section>
@@ -1127,7 +1409,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       width: `${indicator.w}px`,
                       height: `${indicator.h}px`,
                     }}
-                    className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.12)] transition-[transform,width,height] duration-200 ease-out"
+                    className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.12)] transition-[transform,width,height] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
                   />
                 )}
                 {USE_CASES.map((uc, idx) => {
@@ -1144,7 +1426,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       aria-selected={selected}
                       aria-controls={`${baseId}-panel-${uc.id}`}
                       tabIndex={selected ? 0 : -1}
-                      onClick={() => setActiveCaseIdx(idx)}
+                      onClick={() => selectCase(idx)}
                       onKeyDown={(e) => handleTabKeyDown(e, idx)}
                       className={cn(
                         "relative z-10 min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9 sm:px-4",
@@ -1165,7 +1447,14 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
               id={`${baseId}-panel-${activeCase.id}`}
               role="tabpanel"
               aria-labelledby={`${baseId}-tab-${activeCase.id}`}
-              className="rf-lp-panel-fade grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-14"
+              className={cn(
+                "grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-14",
+                caseHasSwitched
+                  ? caseDir >= 0
+                    ? "rf-lp-dir-forward"
+                    : "rf-lp-dir-back"
+                  : ""
+              )}
             >
               <div>
                 <h3 className="text-[22px] leading-[1.25] font-semibold tracking-[-0.02em] text-[var(--rf-lp-ink)]">
@@ -1200,7 +1489,12 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 </ul>
               </div>
 
-              <div className="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-6">
+              <MovableCard
+                surfaceClassName="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-6 shadow-[var(--rf-lp-shadow-card)]"
+                maxTilt={3.5}
+                maxDrag={12}
+                reducedMotion={reducedMotion}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
                     Example
@@ -1215,7 +1509,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 <p className="mt-3 text-[14px] leading-relaxed text-[var(--rf-lp-muted)]">
                   {activeCase.exampleResult}
                 </p>
-              </div>
+              </MovableCard>
             </div>
           </div>
         </section>
@@ -1250,15 +1544,19 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   label: "Lines of cloned repository code executed during ingestion or Q&A.",
                 },
               ].map((stat, i) => (
-                <div
+                <MovableCard
                   key={stat.value}
                   data-reveal="shown"
-                  style={{
-                    "--rf-reveal-delay": `${i * 80}ms`,
+                  tone="dark"
+                  slotStyle={{ "--rf-reveal-delay": `${i * 80}ms` }}
+                  surfaceStyle={{
                     backgroundColor: "var(--rf-lp-dark-card)",
                     borderColor: "var(--rf-lp-dark-border)",
                   }}
-                  className="rounded-[16px] border p-7"
+                  surfaceClassName="rounded-[16px] border p-7 shadow-[var(--rf-lp-shadow-card)]"
+                  maxTilt={4}
+                  maxDrag={10}
+                  reducedMotion={reducedMotion}
                 >
                   <div
                     style={{ color: "var(--rf-lp-dark-accent)" }}
@@ -1272,7 +1570,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   >
                     {stat.label}
                   </p>
-                </div>
+                </MovableCard>
               ))}
             </div>
           </div>

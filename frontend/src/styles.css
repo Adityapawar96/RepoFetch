@@ -1039,6 +1039,12 @@ html.theme-switch {
   --rf-lp-surface: #ffffff;
   --rf-lp-surface-soft: #f6f8f7;
   --rf-lp-border: #e0e6e3;
+  --rf-lp-border-strong: #c6d0cb;
+  --rf-lp-card-border: rgba(17, 24, 21, 0.055);
+  --rf-lp-tab-active-bg: #ffffff;
+  --rf-lp-tab-active-ring: rgba(17, 24, 21, 0.08);
+  --rf-lp-shadow-card: 0 1px 3px rgba(17, 24, 21, 0.04);
+  --rf-lp-shadow-tab: 0 1px 2px rgba(17, 24, 21, 0.08);
   --rf-lp-ink: #111815;
   --rf-lp-muted: #525d57;
   --rf-lp-eyebrow: #525d57;
@@ -1073,6 +1079,12 @@ html.dark .rf-landing-shell {
   --rf-lp-surface: #151c19;
   --rf-lp-surface-soft: #1a231f;
   --rf-lp-border: #29352f;
+  --rf-lp-border-strong: #3f5047;
+  --rf-lp-card-border: #24302a;
+  --rf-lp-tab-active-bg: #26332d;
+  --rf-lp-tab-active-ring: #3d4f46;
+  --rf-lp-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --rf-lp-shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.35);
   --rf-lp-ink: #e8eeeb;
   --rf-lp-muted: #9eb0a7;
   --rf-lp-eyebrow: #9eb0a7;

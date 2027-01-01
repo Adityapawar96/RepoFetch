@@ -13,7 +13,6 @@ import {
   Quote,
   SearchCheck,
   ShieldAlert,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
@@ -170,13 +169,21 @@ const FAQ_ITEMS = [
   },
 ];
 
-function BrandMark() {
+function BrandMark({ tone = "theme" }) {
+  const isDarkSurface = tone === "dark";
   return (
     <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="var(--rf-lp-accent)" />
+      <rect
+        x="2.5"
+        y="2.5"
+        width="19"
+        height="19"
+        rx="5.5"
+        fill={isDarkSurface ? "var(--rf-lp-dark-accent)" : "var(--rf-lp-accent)"}
+      />
       <path
         d="M8.2 9.2L11 12L8.2 14.8M12.5 15H16"
-        stroke="var(--rf-lp-on-accent)"
+        stroke={isDarkSurface ? "#0a0e0c" : "var(--rf-lp-on-accent)"}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -203,9 +210,12 @@ function usePrefersReducedMotion() {
 }
 
 const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
+  const demoId = useId();
+  const stepTabRefs = useRef([]);
   const [stepIdx, setStepIdx] = useState(3); // Static finished Verify state initially; auto-cycles after settle if motion allowed
   const [typedLen, setTypedLen] = useState(DEMO_STEPS[3].typedText.length);
   const [demoPhase, setDemoPhase] = useState("done"); // typing | answering | done
+  const [hasStepped, setHasStepped] = useState(false);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -233,6 +243,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
 
     const t = setTimeout(() => {
       const next = (stepIdx + 1) % DEMO_STEPS.length;
+      setHasStepped(true);
       setStepIdx(next);
       setTypedLen(0);
       setDemoPhase("typing");
@@ -245,6 +256,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   useEffect(() => {
     if (reducedMotion) return undefined;
     const t = setTimeout(() => {
+      setHasStepped(true);
       setStepIdx(0);
       setTypedLen(0);
       setDemoPhase("typing");
@@ -252,7 +264,8 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
     return () => clearTimeout(t);
   }, [reducedMotion]);
 
-  function selectDemoStep(idx) {
+  function selectDemoStep(idx, moveFocus = false) {
+    setHasStepped(true);
     setStepIdx(idx);
     if (reducedMotion) {
       setTypedLen(DEMO_STEPS[idx].typedText.length);
@@ -260,6 +273,9 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
     } else {
       setTypedLen(0);
       setDemoPhase("typing");
+    }
+    if (moveFocus) {
+      stepTabRefs.current[idx]?.focus();
     }
   }
 
@@ -271,7 +287,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
     else if (e.key === "End") nextIdx = DEMO_STEPS.length - 1;
     if (nextIdx === null) return;
     e.preventDefault();
-    selectDemoStep(nextIdx);
+    selectDemoStep(nextIdx, true);
   }
 
   const activeStep = DEMO_STEPS[stepIdx];
@@ -281,12 +297,16 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
       : activeStep.typedText.slice(0, typedLen);
   const showDetail = reducedMotion || demoPhase === "answering" || demoPhase === "done";
   const showHighlight = reducedMotion || demoPhase === "done";
+  const isTyping = !reducedMotion && demoPhase === "typing";
+  const panelAnimClass = hasStepped ? "rf-lp-panel-fade" : "";
+  const activeTabId = `${demoId}-tab-${activeStep.id}`;
+  const panelId = `${demoId}-panel`;
 
   return (
     <div
       data-reveal="shown"
       style={{ "--rf-reveal-delay": "240ms" }}
-      className="mt-10 flex flex-col items-center gap-3"
+      className="mt-10 flex flex-col items-center gap-3 sm:mt-12"
     >
       <div
         role="tablist"
@@ -298,16 +318,21 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
           return (
             <button
               key={step.id}
+              ref={(el) => {
+                stepTabRefs.current[idx] = el;
+              }}
+              id={`${demoId}-tab-${step.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
               onClick={() => selectDemoStep(idx)}
               onKeyDown={(e) => handleStepKeyDown(e, idx)}
               className={cn(
-                "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 sm:px-4.5",
+                "rf-pressable min-h-11 cursor-pointer rounded-full px-3.5 text-[13.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:min-h-9 sm:px-4.5",
                 selected
-                  ? "bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                  ? "bg-[var(--rf-lp-tab-active-bg)] text-[var(--rf-lp-ink)] shadow-[var(--rf-lp-shadow-tab)] ring-1 ring-inset ring-[var(--rf-lp-tab-active-ring)]"
                   : "text-[var(--rf-lp-muted)] hover:text-[var(--rf-lp-ink)]"
               )}
             >
@@ -319,11 +344,14 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
 
       {/* Interactive split Demo Card — fixed pane height prevents layout jumps across steps */}
       <div
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={activeTabId}
         data-rf-demo-card="true"
-        className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[0_1px_3px_rgba(17,24,21,0.04)]"
+        className="mt-2 w-full max-w-[940px] overflow-hidden rounded-t-[16px] border border-b-0 border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-left shadow-[var(--rf-lp-shadow-card)]"
       >
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
-          <div className="flex h-[320px] flex-col gap-3.5 overflow-hidden border-b border-[var(--rf-lp-border)] p-5 sm:h-[296px] sm:p-6 md:border-r md:border-b-0">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px] lg:grid-cols-[minmax(0,1.95fr)_minmax(240px,1fr)]">
+          <div className="flex h-[344px] flex-col gap-3 overflow-hidden border-b border-[var(--rf-lp-border)] p-4 sm:h-[296px] sm:gap-3.5 sm:p-5 md:border-r md:border-b-0 lg:p-6">
             <div className="flex shrink-0 items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
                 Example
@@ -354,18 +382,25 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
 
             {/* Step-specific body inside fixed remaining height */}
             <div className="min-h-0 flex-1 overflow-hidden">
-              {showDetail && activeStep.id === "paste" && (
-                <div className="rf-lp-panel-fade space-y-2.5">
+              {activeStep.id === "paste" && (
+                <div className={cn("space-y-2.5", panelAnimClass)}>
                   <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 px-3.5 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate font-mono text-[13px] font-medium text-[var(--rf-lp-ink)]">
                         {activeStep.repoName}
                       </p>
                       <p className="text-[12px] text-[var(--rf-lp-muted)]">
-                        Ready to shallow-clone default branch
+                        {isTyping ? "Checking public GitHub URL…" : "Ready to shallow-clone default branch"}
                       </p>
                     </div>
-                    <span className="inline-flex shrink-0 items-center rounded-[8px] bg-[var(--rf-lp-accent)] px-2.5 py-1 text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors duration-200",
+                        isTyping
+                          ? "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-muted)]"
+                          : "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
+                      )}
+                    >
                       Index repo
                     </span>
                   </div>
@@ -384,7 +419,7 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
               )}
 
               {showDetail && activeStep.id === "index" && (
-                <div className="rf-lp-panel-fade space-y-2.5">
+                <div className={cn("space-y-2.5", panelAnimClass)}>
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[12px] text-[var(--rf-lp-muted)]">
                       <span>Indexing AST chunks &amp; embeddings</span>
@@ -418,11 +453,11 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
               )}
 
               {showDetail && activeStep.id === "ask" && (
-                <div className="rf-lp-panel-fade space-y-3">
-                  <div className="rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 p-3.5">
+                <div className={cn("space-y-3", panelAnimClass)}>
+                  <div className="rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)]/70 p-3.5">
                     <p className="text-[14px] leading-relaxed text-[var(--rf-lp-ink)]">
                       {activeStep.answer}
-                      <span className="ml-1.5 inline-flex items-center rounded-[5px] bg-[var(--rf-lp-accent)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--rf-lp-on-accent)]">
+                      <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--rf-radius-chip)] bg-[var(--rf-lp-accent)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums text-[var(--rf-lp-on-accent)]">
                         1
                       </span>
                     </p>
@@ -434,18 +469,22 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
               )}
 
               {showDetail && activeStep.id === "verify" && (
-                <div className="rf-lp-panel-fade space-y-2">
-                  <p className="truncate text-[13.5px] text-[var(--rf-lp-ink)]">
-                    {activeStep.answer}
-                    <span
-                      className={cn(
-                        "ml-1.5 inline-flex items-center rounded-[5px] px-1.5 py-0.5 font-mono text-[12px] font-medium",
-                        showHighlight
-                          ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
-                          : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
-                      )}
-                    >
-                      1
+                <div className={cn("space-y-2.5", panelAnimClass)}>
+                  <p className="text-[13.5px] leading-snug text-[var(--rf-lp-ink)]">
+                    <span className="whitespace-nowrap">Tokens are validated in</span>{" "}
+                    <span className="font-mono text-[12.5px]">verify_bearer_token</span> using the EdDSA signing{" "}
+                    <span className="whitespace-nowrap">
+                      key.
+                      <span
+                        className={cn(
+                          "ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums",
+                          showHighlight
+                            ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
+                            : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)]"
+                        )}
+                      >
+                        1
+                      </span>
                     </span>
                   </p>
                   <div
@@ -472,14 +511,14 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
                           <div
                             key={line.n}
                             className={cn(
-                              "flex gap-3 px-2 py-0.5 whitespace-pre",
+                              "flex gap-2.5 px-2 py-0.5 whitespace-pre sm:gap-3",
                               radiusClass,
                               isHi
                                 ? "bg-[color-mix(in_srgb,var(--rf-lp-accent)_14%,transparent)] text-[var(--rf-lp-ink)]"
                                 : "text-[var(--rf-lp-muted)]"
                             )}
                           >
-                            <span className="w-6 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)]">
+                            <span className="w-5 shrink-0 select-none text-right tabular-nums text-[var(--rf-lp-muted)] sm:w-6">
                               {line.n}
                             </span>
                             <span>{line.text}</span>
@@ -493,11 +532,11 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
             </div>
           </div>
 
-          <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 sm:p-6 md:h-[296px]">
-            <span className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
+          <div className="flex h-[168px] flex-col justify-center bg-[var(--rf-lp-surface-soft)]/50 p-5 md:h-[296px] lg:p-6">
+            <span className="font-mono text-[12px] font-medium tabular-nums text-[var(--rf-lp-muted)]">
               Step {stepIdx + 1} of 4
             </span>
-            <h2 className="mt-2 text-[20px] font-semibold tracking-tight text-[var(--rf-lp-ink)]">
+            <h2 className="mt-2 text-[19px] leading-[1.25] font-semibold tracking-[-0.02em] text-[var(--rf-lp-ink)] sm:text-[20px]">
               {activeStep.title}
             </h2>
             <p className="mt-2 text-[14px] leading-relaxed text-[var(--rf-lp-muted)]">
@@ -539,23 +578,17 @@ function LazyStackStage({ headingId }) {
   return (
     <div
       ref={stageRef}
-      className="relative h-[60svh] w-full overflow-hidden"
+      className="relative h-[46svh] min-h-[340px] w-full overflow-hidden sm:h-[60svh]"
     >
       {/* Heading sits behind the transparent WebGL2 canvas so pouring/bouncing stickers pass over it */}
       <div
         data-reveal="shown"
-        className="pointer-events-none absolute inset-x-0 top-7 z-0 flex flex-col items-center px-4 text-center sm:top-10"
+        className="pointer-events-none absolute inset-x-0 top-9 z-0 flex flex-col items-center px-4 text-center sm:top-[76px]"
       >
-        <p
-          style={{ color: "var(--rf-lp-dark-accent)" }}
-          className="text-[12px] font-medium tracking-[0.06em] uppercase"
-        >
-          Built for
-        </p>
         <h2
           id={headingId}
           style={{ color: "var(--rf-lp-dark-ink)" }}
-          className="mt-2.5 max-w-[920px] text-balance text-[clamp(2.4rem,7vw,5.25rem)] leading-[1] font-bold tracking-[-0.035em]"
+          className="max-w-[920px] text-balance text-[clamp(2.4rem,7vw,5.25rem)] leading-[1] font-bold tracking-[-0.035em]"
         >
           Speaks your stack.
         </h2>
@@ -745,21 +778,21 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <a
               href="#how-it-works"
               onClick={(e) => handleNavClick(e, "how-it-works")}
-              className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
+              className="rounded-[6px] py-1 text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
             >
               How it works
             </a>
             <a
               href="#features"
               onClick={(e) => handleNavClick(e, "features")}
-              className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
+              className="rounded-[6px] py-1 text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
             >
               Features
             </a>
             <a
               href="#faq"
               onClick={(e) => handleNavClick(e, "faq")}
-              className="text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)]"
+              className="rounded-[6px] py-1 text-[14px] font-medium text-[var(--rf-lp-muted)] transition-colors hover:text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
             >
               FAQ
             </a>
@@ -772,7 +805,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 onClick={onToggleTheme}
                 title={isDark ? "Switch to light theme" : "Switch to dark theme"}
                 aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-                className="rf-pressable relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] transition-colors hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] after:absolute after:-inset-1 after:content-[''] sm:after:inset-0"
+                className="rf-pressable rf-keycap relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] transition-colors hover:border-[var(--rf-lp-border-strong)] hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] after:absolute after:-inset-1 after:content-[''] sm:after:inset-0"
               >
                 {isDark ? (
                   <Sun className="h-4 w-4" strokeWidth={1.8} />
@@ -784,7 +817,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <button
               type="button"
               onClick={() => onOpenAuth?.("signin")}
-              className="rf-pressable relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-2.5 text-[13px] font-medium whitespace-nowrap text-[var(--rf-lp-ink)] transition-colors hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] sm:px-3.5 sm:after:inset-0"
+              className="rf-pressable rf-keycap relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-2.5 text-[13px] font-medium whitespace-nowrap text-[var(--rf-lp-ink)] transition-colors hover:border-[var(--rf-lp-border-strong)] hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] sm:px-3.5 sm:after:inset-0"
             >
               Sign in
             </button>
@@ -801,16 +834,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
 
       <main id="rf-lp-main">
         {/* HERO */}
-        <section id="top" className="mx-auto max-w-[1160px] px-4 pt-14 pb-0 text-center sm:px-6 sm:pt-20">
-          <div
-            data-reveal="shown"
-            style={{ "--rf-reveal-delay": "0ms" }}
-            className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full bg-[var(--rf-lp-accent-soft)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--rf-lp-accent-ink)]"
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>Public GitHub repos &amp; documents</span>
-          </div>
-
+        <section id="top" className="mx-auto max-w-[1160px] px-4 pt-12 pb-0 text-center sm:px-6 sm:pt-20">
           <h1
             className="mx-auto max-w-[780px] text-balance text-[40px] leading-[1.06] font-bold tracking-[-0.028em] text-[var(--rf-lp-ink)] sm:text-[58px]"
           >
@@ -819,15 +843,15 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
 
           <p
             data-reveal="shown"
-            style={{ "--rf-reveal-delay": "160ms" }}
-            className="mx-auto mt-5 max-w-[600px] text-[15.5px] leading-[1.55] text-[var(--rf-lp-muted)] sm:text-[17px]"
+            style={{ "--rf-reveal-delay": "120ms" }}
+            className="mx-auto mt-5 max-w-[580px] text-balance text-[15.5px] leading-[1.55] text-[var(--rf-lp-muted)] sm:text-[17px]"
           >
             Ask questions across public GitHub repositories and uploaded documents, then open the exact retrieved lines or page yourself.
           </p>
 
           <div
             data-reveal="shown"
-            style={{ "--rf-reveal-delay": "200ms" }}
+            style={{ "--rf-reveal-delay": "180ms" }}
             className="mt-7 flex flex-wrap items-center justify-center gap-3"
           >
             <button
@@ -841,7 +865,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <button
               type="button"
               onClick={() => onOpenAuth?.("signin")}
-              className="rf-pressable inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-5 text-[14.5px] font-medium text-[var(--rf-lp-ink)] transition-colors hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+              className="rf-pressable rf-keycap inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-5 text-[14.5px] font-medium text-[var(--rf-lp-ink)] transition-colors hover:border-[var(--rf-lp-border-strong)] hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
             >
               Sign in
             </button>
@@ -862,11 +886,8 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
 
         {/* PROBLEMS (3 tonal pastel cards) */}
         <section id="how-it-works" className="mx-auto max-w-[1160px] scroll-mt-16 px-4 py-20 sm:scroll-mt-[72px] sm:px-6 sm:py-[88px]">
-          <div data-reveal="shown" className="mx-auto mb-12 max-w-[560px] text-center">
-            <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-              Why we built this
-            </p>
-            <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[33px]">
+          <div data-reveal="shown" className="mx-auto mb-10 max-w-[560px] text-center sm:mb-12">
+            <h2 className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[34px]">
               The problems we kept running into.
             </h2>
           </div>
@@ -899,7 +920,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 key={title}
                 data-reveal="shown"
                 style={{ "--rf-reveal-delay": `${i * 80}ms`, backgroundColor: bg }}
-                className="rounded-[16px] p-7"
+                className="rounded-[16px] border border-[var(--rf-lp-card-border)] p-7"
               >
                 <div
                   style={{ color: ink, backgroundColor: "color-mix(in srgb, currentColor 11%, transparent)" }}
@@ -920,11 +941,8 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           className="scroll-mt-16 border-t border-[var(--rf-lp-border)] py-20 sm:scroll-mt-[72px] sm:py-[88px]"
         >
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
-            <div data-reveal="shown" className="mx-auto mb-12 max-w-[560px] text-center">
-              <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-                Why RepoFetch
-              </p>
-              <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[33px]">
+            <div data-reveal="shown" className="mx-auto mb-10 max-w-[560px] text-center sm:mb-12">
+              <h2 className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[34px]">
                 Less digging. Clearer sources.
               </h2>
             </div>
@@ -956,7 +974,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   key={title}
                   data-reveal="shown"
                   style={{ "--rf-reveal-delay": `${i * 60}ms` }}
-                  className="rounded-[12px] p-1 text-left transition-transform duration-200 hover:-translate-y-0.5"
+                  className="text-left"
                 >
                   <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--rf-lp-accent-soft)] text-[var(--rf-lp-accent-ink)]">
                     <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
@@ -967,13 +985,13 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
               ))}
             </div>
 
-            <p className="mt-8 flex items-start gap-2 rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-4 py-3 text-[13px] leading-relaxed text-[var(--rf-lp-muted)]">
+            <div className="mx-auto mt-10 flex max-w-[820px] items-start gap-2.5 rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-4 py-3 text-[13px] leading-[1.55] text-[var(--rf-lp-muted)]">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={1.8} aria-hidden="true" />
-              <span>
+              <p className="text-balance">
                 <strong className="font-semibold text-[var(--rf-lp-ink)]">Gemini API processing notice:</strong>{" "}
                 On Gemini&apos;s free (unpaid) tier, Google may use and review submitted content to improve its products. Do not upload sensitive, confidential, or personal files.
-              </span>
-            </p>
+              </p>
+            </div>
           </div>
         </section>
 
@@ -981,10 +999,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         <section className="border-t border-[var(--rf-lp-border)] py-20 sm:py-[88px]">
           <div className="mx-auto grid max-w-[1160px] grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16">
             <div data-reveal="shown">
-              <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-                Source inspection
-              </p>
-              <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[33px]">
+              <h2 className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[34px]">
                 Every citation links back to retrieved lines.
               </h2>
               <p className="mt-4 text-[15.5px] leading-[1.6] text-[var(--rf-lp-muted)]">
@@ -1007,7 +1022,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <div
               data-reveal="shown"
               style={{ "--rf-reveal-delay": "100ms" }}
-              className="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] p-5 shadow-[0_1px_3px_rgba(17,24,21,0.04)] sm:p-6"
+              className="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] p-5 shadow-[var(--rf-lp-shadow-card)] sm:p-6"
             >
               <div className="mb-3 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
@@ -1024,37 +1039,42 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   type="button"
                   onClick={() => setActiveEvidenceIdx(0)}
                   aria-pressed={activeEvidenceIdx === 0}
+                  title="Inspect backend/app/auth.py L28-L35"
                   className={cn(
-                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[5px] px-1.5 align-middle font-mono text-[12px] leading-none font-medium after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
+                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
                     activeEvidenceIdx === 0
                       ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
-                      : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
+                      : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)] hover:bg-[var(--rf-lp-surface-soft)]"
                   )}
                 >
                   1
                 </button>{" "}
-                and user chats are isolated with Postgres FORCE RLS{" "}
-                <button
-                  type="button"
-                  onClick={() => setActiveEvidenceIdx(1)}
-                  aria-pressed={activeEvidenceIdx === 1}
-                  className={cn(
-                    "rf-pressable relative mx-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[5px] px-1.5 align-middle font-mono text-[12px] leading-none font-medium after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
-                    activeEvidenceIdx === 1
-                      ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
-                      : "border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] text-[var(--rf-lp-ink)]"
-                  )}
-                >
-                  2
-                </button>
-                .
+                and user chats are isolated with Postgres FORCE{" "}
+                <span className="whitespace-nowrap">
+                  RLS{" "}
+                  <button
+                    type="button"
+                    onClick={() => setActiveEvidenceIdx(1)}
+                    aria-pressed={activeEvidenceIdx === 1}
+                    title="Inspect backend/app/schema.py L176-L181"
+                    className={cn(
+                      "rf-pressable relative ml-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-[var(--rf-radius-chip)] px-1.5 align-middle font-mono text-[12px] leading-none font-medium tabular-nums after:absolute after:-inset-[10px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] lg:after:inset-0",
+                      activeEvidenceIdx === 1
+                        ? "bg-[var(--rf-lp-accent)] text-[var(--rf-lp-on-accent)]"
+                        : "border border-[var(--rf-lp-border-strong)] bg-[var(--rf-lp-surface)] text-[var(--rf-lp-ink)] shadow-[var(--rf-shadow-key)] hover:bg-[var(--rf-lp-surface-soft)]"
+                    )}
+                  >
+                    2
+                  </button>
+                  .
+                </span>
               </p>
 
               <div
                 role="region"
                 tabIndex={0}
                 aria-label="Cited code snippet"
-                className="mt-4 overflow-x-auto rounded-[12px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                className="mt-4 overflow-x-auto rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] font-mono text-[12px] leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
               >
                 <div className="w-max min-w-full p-3">
                   <div className="mb-2 border-b border-[var(--rf-lp-border)] pb-1.5 text-[12px] text-[var(--rf-lp-muted)]">
@@ -1085,11 +1105,8 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         {/* USE CASES TABS (with arrow keys + CSS sliding indicator) */}
         <section className="border-t border-[var(--rf-lp-border)] py-20 sm:py-[88px]">
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
-            <div data-reveal="shown" className="mx-auto mb-10 max-w-[560px] text-center">
-              <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-                Use cases
-              </p>
-              <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[33px]">
+            <div data-reveal="shown" className="mx-auto mb-9 max-w-[560px] text-center sm:mb-10">
+              <h2 className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[34px]">
                 Built for how you read and learn.
               </h2>
             </div>
@@ -1110,7 +1127,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       width: `${indicator.w}px`,
                       height: `${indicator.h}px`,
                     }}
-                    className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-ink)] transition-[transform,width,height] duration-200 ease-out"
+                    className="rf-lp-tab-indicator pointer-events-none absolute top-0 left-0 rounded-full bg-[var(--rf-lp-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.12)] transition-[transform,width,height] duration-200 ease-out"
                   />
                 )}
                 {USE_CASES.map((uc, idx) => {
@@ -1151,26 +1168,47 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
               className="rf-lp-panel-fade grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-14"
             >
               <div>
-                <h3 className="text-[22px] font-semibold tracking-tight text-[var(--rf-lp-ink)]">
+                <h3 className="text-[22px] leading-[1.25] font-semibold tracking-[-0.02em] text-[var(--rf-lp-ink)]">
                   {activeCase.title}
                 </h3>
                 <p className="mt-3 text-[15px] leading-[1.6] text-[var(--rf-lp-muted)]">
                   {activeCase.description}
                 </p>
-                <ul className="mt-5 space-y-2.5 text-[14.5px] text-[var(--rf-lp-ink)]">
-                  {activeCase.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-2.5">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={2} aria-hidden="true" />
-                      <span>{b}</span>
-                    </li>
-                  ))}
+                <ul className="mt-5 max-w-[46ch] space-y-2.5 text-[14.5px] text-pretty text-[var(--rf-lp-ink)]">
+                  {activeCase.bullets.map((b) => {
+                    const parts = b.split(/(\[unclear\])/g);
+                    return (
+                      <li key={b} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-lp-accent-ink)]" strokeWidth={2} aria-hidden="true" />
+                        <span>
+                          {parts.map((part, idx) =>
+                            part === "[unclear]" ? (
+                              <code
+                                key={idx}
+                                className="rounded-[4px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] px-1 py-0.5 font-mono text-[12.5px] whitespace-nowrap text-[var(--rf-lp-ink)]"
+                              >
+                                [unclear]
+                              </code>
+                            ) : (
+                              <span key={idx}>{part}</span>
+                            )
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 
               <div className="rounded-[16px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface-soft)] p-6">
-                <span className="text-[12px] font-medium text-[var(--rf-lp-eyebrow)]">
-                  {activeCase.exampleMeta}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-full bg-[var(--rf-lp-accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rf-lp-accent-ink)]">
+                    Example
+                  </span>
+                  <span className="font-mono text-[12px] text-[var(--rf-lp-muted)]">
+                    {activeCase.exampleMeta.replace(/^Example\s*·\s*/i, "")}
+                  </span>
+                </div>
                 <p className="mt-3 rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-3.5 py-2.5 text-[14px] font-medium text-[var(--rf-lp-ink)]">
                   {activeCase.examplePrompt}
                 </p>
@@ -1188,16 +1226,10 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           className="w-full py-20 sm:py-[88px]"
         >
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
-            <div data-reveal="shown" className="mx-auto mb-12 max-w-[560px] text-center">
-              <p
-                style={{ color: "var(--rf-lp-dark-accent)" }}
-                className="text-[12px] font-medium tracking-[0.05em] uppercase"
-              >
-                How it is built
-              </p>
+            <div data-reveal="shown" className="mx-auto mb-10 max-w-[560px] text-center sm:mb-12">
               <h2
                 style={{ color: "var(--rf-lp-dark-ink)" }}
-                className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] sm:text-[33px]"
+                className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] sm:text-[34px]"
               >
                 Grounded architecture, no hype.
               </h2>
@@ -1230,13 +1262,13 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 >
                   <div
                     style={{ color: "var(--rf-lp-dark-accent)" }}
-                    className="text-[36px] font-bold tracking-tight tabular-nums"
+                    className="text-[36px] leading-none font-semibold tracking-[-0.03em] tabular-nums"
                   >
                     {stat.value}
                   </div>
                   <p
                     style={{ color: "var(--rf-lp-dark-muted)" }}
-                    className="mt-2 text-[14px] leading-relaxed"
+                    className="mt-3 text-[14px] leading-relaxed"
                   >
                     {stat.label}
                   </p>
@@ -1249,13 +1281,10 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         {/* FINAL CTA */}
         <section className="mx-auto max-w-[1160px] px-4 py-20 text-center sm:px-6 sm:py-[88px]">
           <div data-reveal="shown" className="mx-auto max-w-[560px]">
-            <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-              Get started
-            </p>
-            <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[36px]">
+            <h2 className="text-balance text-[28px] leading-[1.16] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[36px]">
               Paste a repo. Start asking.
             </h2>
-            <p className="mt-3 text-[15.5px] leading-[1.6] text-[var(--rf-lp-muted)]">
+            <p className="mx-auto mt-3 max-w-[460px] text-balance text-[15.5px] leading-[1.6] text-[var(--rf-lp-muted)]">
               Sign in with email, Google, or GitHub. Free-tier daily limits apply per account.
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -1270,7 +1299,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
               <button
                 type="button"
                 onClick={() => onOpenAuth?.("signin")}
-                className="rf-pressable inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-5 text-[14.5px] font-medium text-[var(--rf-lp-ink)] transition-colors hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                className="rf-pressable rf-keycap inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-[var(--rf-lp-border)] bg-[var(--rf-lp-surface)] px-5 text-[14.5px] font-medium text-[var(--rf-lp-ink)] transition-colors hover:border-[var(--rf-lp-border-strong)] hover:bg-[var(--rf-lp-surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
               >
                 Sign in
               </button>
@@ -1282,10 +1311,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         <section id="faq" className="scroll-mt-16 border-t border-[var(--rf-lp-border)] py-20 sm:scroll-mt-[72px] sm:py-[88px]">
           <div className="mx-auto max-w-[740px] px-4 sm:px-6">
             <div data-reveal="shown" className="mb-10 text-center">
-              <p className="text-[12px] font-medium tracking-[0.05em] uppercase text-[var(--rf-lp-eyebrow)]">
-                Questions
-              </p>
-              <h2 className="mt-2.5 text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[33px]">
+              <h2 className="text-balance text-[28px] leading-[1.18] font-semibold tracking-[-0.025em] text-[var(--rf-lp-ink)] sm:text-[34px]">
                 Frequently asked questions
               </h2>
             </div>
@@ -1301,12 +1327,12 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       aria-expanded={open}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqIdx(open ? -1 : idx)}
-                      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-[15.5px] font-semibold text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
+                      className="group flex min-h-14 w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-[15.5px] font-semibold text-[var(--rf-lp-ink)] transition-colors hover:text-[var(--rf-lp-accent-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
                     >
                       <span>{item.q}</span>
                       <Plus
                         className={cn(
-                          "h-4.5 w-4.5 shrink-0 text-[var(--rf-lp-muted)] transition-transform duration-200",
+                          "h-4.5 w-4.5 shrink-0 text-[var(--rf-lp-muted)] transition-transform duration-200 group-hover:text-[var(--rf-lp-accent-ink)]",
                           open && "rotate-45 text-[var(--rf-lp-ink)]"
                         )}
                         strokeWidth={1.8}
@@ -1321,7 +1347,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                       className="rf-lp-accordion-panel"
                     >
                       <div className="rf-lp-accordion-inner">
-                        <p className="pb-5 text-[14.5px] leading-[1.65] text-[var(--rf-lp-muted)]">
+                        <p className="max-w-[64ch] pb-5 text-[14.5px] leading-[1.65] text-[var(--rf-lp-muted)]">
                           {item.a}
                         </p>
                       </div>
@@ -1343,7 +1369,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3">
               <div className="flex items-center gap-2 font-semibold">
-                <BrandMark />
+                <BrandMark tone="dark" />
                 <span>RepoFetch</span>
               </div>
               <p
@@ -1357,23 +1383,38 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <div>
               <p
                 style={{ color: "var(--rf-lp-dark-muted)" }}
-                className="mb-3 text-[12px] font-medium tracking-[0.05em] uppercase"
+                className="mb-2 text-[13px] font-medium sm:mb-3"
               >
                 Product
               </p>
-              <ul className="space-y-2 text-[14px]">
+              <ul className="space-y-0.5 text-[14px] sm:space-y-2">
                 <li>
-                  <a href="#how-it-works" onClick={(e) => handleNavClick(e, "how-it-works")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a
+                    href="#how-it-works"
+                    onClick={(e) => handleNavClick(e, "how-it-works")}
+                    className="inline-flex min-h-11 items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
+                    style={{ color: "var(--rf-lp-dark-ink)" }}
+                  >
                     How it works
                   </a>
                 </li>
                 <li>
-                  <a href="#features" onClick={(e) => handleNavClick(e, "features")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a
+                    href="#features"
+                    onClick={(e) => handleNavClick(e, "features")}
+                    className="inline-flex min-h-11 items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
+                    style={{ color: "var(--rf-lp-dark-ink)" }}
+                  >
                     Features
                   </a>
                 </li>
                 <li>
-                  <a href="#faq" onClick={(e) => handleNavClick(e, "faq")} className="hover:underline" style={{ color: "var(--rf-lp-dark-ink)" }}>
+                  <a
+                    href="#faq"
+                    onClick={(e) => handleNavClick(e, "faq")}
+                    className="inline-flex min-h-11 items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
+                    style={{ color: "var(--rf-lp-dark-ink)" }}
+                  >
                     FAQ
                   </a>
                 </li>
@@ -1383,16 +1424,16 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <div>
               <p
                 style={{ color: "var(--rf-lp-dark-muted)" }}
-                className="mb-3 text-[12px] font-medium tracking-[0.05em] uppercase"
+                className="mb-2 text-[13px] font-medium sm:mb-3"
               >
                 Account
               </p>
-              <ul className="space-y-2 text-[14px]">
+              <ul className="space-y-0.5 text-[14px] sm:space-y-2">
                 <li>
                   <button
                     type="button"
                     onClick={() => onOpenAuth?.("signin")}
-                    className="cursor-pointer hover:underline"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
                     style={{ color: "var(--rf-lp-dark-ink)" }}
                   >
                     Sign in
@@ -1402,7 +1443,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   <button
                     type="button"
                     onClick={() => onOpenAuth?.("signup")}
-                    className="cursor-pointer hover:underline"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
                     style={{ color: "var(--rf-lp-dark-ink)" }}
                   >
                     Get started
@@ -1414,18 +1455,18 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             <div>
               <p
                 style={{ color: "var(--rf-lp-dark-muted)" }}
-                className="mb-3 text-[12px] font-medium tracking-[0.05em] uppercase"
+                className="mb-2 text-[13px] font-medium sm:mb-3"
               >
                 Links
               </p>
-              <ul className="space-y-2 text-[14px]">
+              <ul className="space-y-0.5 text-[14px] sm:space-y-2">
                 {REPO_URL && (
                   <li>
                     <a
                       href={REPO_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 hover:underline"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
                       style={{ color: "var(--rf-lp-dark-ink)" }}
                     >
                       <GitHubMark className="h-4 w-4" />
@@ -1438,7 +1479,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                     href={REPO_URL ? `${REPO_URL}/issues` : "#faq"}
                     target={REPO_URL ? "_blank" : undefined}
                     rel={REPO_URL ? "noopener noreferrer" : undefined}
-                    className="hover:underline"
+                    className="inline-flex min-h-11 items-center rounded-[4px] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-dark-accent)] sm:min-h-0"
                     style={{ color: "var(--rf-lp-dark-ink)" }}
                   >
                     Contact &amp; issues

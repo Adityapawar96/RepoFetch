@@ -378,6 +378,128 @@ function MovableCard({
   );
 }
 
+const SCRAMBLE_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const SCRAMBLE_LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
+const SCRAMBLE_NARROW = "acefghijklnsuvxz0123456789";
+
+function pickScrambleChar(originalChar, excludeA, excludeB) {
+  const pool = /^[rt]$/.test(originalChar)
+    ? SCRAMBLE_NARROW
+    : originalChar >= "A" && originalChar <= "Z"
+      ? SCRAMBLE_UPPER
+      : SCRAMBLE_LOWER;
+  let ch = pool[Math.floor(Math.random() * pool.length)];
+  while (ch === excludeA || ch === excludeB) {
+    ch = pool[Math.floor(Math.random() * pool.length)];
+  }
+  return ch;
+}
+
+/**
+ * Interactive hero heading: hovering a single letter scrambles only that
+ * letter through random letters/numbers and restores the original after 1s.
+ * Accessible name always stays intact via .sr-only + aria-hidden visual layer.
+ */
+function ScrambleHeading({ text, className = "", reducedMotion = false }) {
+  const [active, setActive] = useState(null); // { idx, char } | null
+  const intervalRef = useRef(null);
+  const timeoutRef = useRef(null);
+
+  const clearTimers = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      clearTimers();
+      setActive(null);
+    }
+  }, [reducedMotion, clearTimers]);
+
+  function startScramble(idx, originalChar, e) {
+    if (reducedMotion || e?.pointerType === "touch") return;
+    clearTimers();
+    const firstChar = pickScrambleChar(originalChar, originalChar, "");
+    setActive({ idx, char: firstChar });
+    intervalRef.current = setInterval(() => {
+      setActive((prev) =>
+        prev && prev.idx === idx
+          ? { idx, char: pickScrambleChar(originalChar, originalChar, prev.char) }
+          : prev
+      );
+    }, 95);
+    timeoutRef.current = setTimeout(() => {
+      clearTimers();
+      setActive(null);
+    }, 1000);
+  }
+
+  let charCursor = 0;
+  const tokens = text.split(/(\s+)/);
+
+  return (
+    <h1 className={className}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {tokens.map((token, tokenIdx) => {
+          if (/^\s+$/.test(token)) {
+            charCursor += token.length;
+            return <span key={`ws-${tokenIdx}`}>{token}</span>;
+          }
+          const startIdx = charCursor;
+          charCursor += token.length;
+          return (
+            <span key={`w-${tokenIdx}`} className="inline-block whitespace-nowrap">
+              {Array.from(token).map((ch, localIdx) => {
+                const idx = startIdx + localIdx;
+                if (!/^[a-zA-Z]$/.test(ch)) {
+                  return <span key={idx}>{ch}</span>;
+                }
+                const isActive = active?.idx === idx;
+                return (
+                  <span
+                    key={idx}
+                    data-scramble-letter={idx}
+                    data-scramble-active={isActive ? "true" : undefined}
+                    onPointerEnter={(e) => startScramble(idx, ch, e)}
+                    className={
+                      isActive
+                        ? "inline-grid cursor-default items-baseline"
+                        : "cursor-default"
+                    }
+                  >
+                    {isActive ? (
+                      <>
+                        <span className="col-start-1 row-start-1 invisible select-none">
+                          {ch}
+                        </span>
+                        <span className="pointer-events-none col-start-1 row-start-1 flex w-0 justify-center justify-self-center overflow-visible whitespace-nowrap text-[var(--rf-lp-accent-ink)]">
+                          {active.char}
+                        </span>
+                      </>
+                    ) : (
+                      <span>{ch}</span>
+                    )}
+                  </span>
+                );
+              })}
+            </span>
+          );
+        })}
+      </span>
+    </h1>
+  );
+}
+
 const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   const demoId = useId();
   const stepListRef = useRef(null);
@@ -1097,11 +1219,11 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
       <main id="rf-lp-main">
         {/* HERO */}
         <section id="top" className="mx-auto max-w-[1160px] px-4 pt-12 pb-0 text-center sm:px-6 sm:pt-20">
-          <h1
+          <ScrambleHeading
+            text="Ask your code. Check the source."
+            reducedMotion={reducedMotion}
             className="mx-auto max-w-[780px] text-balance text-[40px] leading-[1.06] font-bold tracking-[-0.028em] text-[var(--rf-lp-ink)] sm:text-[58px]"
-          >
-            Ask your code. Check the source.
-          </h1>
+          />
 
           <p
             data-reveal="shown"

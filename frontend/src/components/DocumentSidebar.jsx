@@ -2,8 +2,6 @@ import { ViewTransition, useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
-  FileText,
-  FolderGit2,
   PanelLeft,
   PanelLeftClose,
   RefreshCw,
@@ -13,6 +11,7 @@ import {
 } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
 import UserMenu from "@/components/UserMenu";
+import WorkspaceNav from "@/components/WorkspaceNav";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress, Spinner } from "@/components/ui/progress";
@@ -167,37 +166,11 @@ export default function DocumentSidebar({
 
           <div className="my-1 h-px w-6 bg-[var(--rf-hairline)]" aria-hidden="true" />
 
-          <button
-            type="button"
-            onClick={() => onSwitchSection?.("repos")}
-            aria-label="Repos"
-            aria-pressed={section === "repos"}
-            title="Repos"
-            className={cn(
-              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
-              section === "repos"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
-                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-            )}
-          >
-            <FolderGit2 className="h-4.5 w-4.5" strokeWidth={1.8} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSwitchSection?.("documents")}
-            aria-label="Documents"
-            aria-pressed={section === "documents"}
-            title="Documents"
-            className={cn(
-              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
-              section === "documents"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
-                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-            )}
-          >
-            <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
-          </button>
+          <WorkspaceNav
+            section={section}
+            onSwitchSection={onSwitchSection}
+            collapsed
+          />
         </div>
 
         <UserMenu
@@ -291,34 +264,7 @@ export default function DocumentSidebar({
           <span>{uploading ? "Uploading..." : dragging ? "Drop files to upload" : "Upload"}</span>
         </label>
 
-        {onSwitchSection && (
-          <div
-            role="tablist"
-            aria-label="Workspace"
-            className="rf-segmented grid grid-cols-2 gap-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "repos"}
-              data-active={section === "repos" ? "true" : undefined}
-              onClick={() => onSwitchSection("repos")}
-              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
-            >
-              Repos
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "documents"}
-              data-active={section === "documents" ? "true" : undefined}
-              onClick={() => onSwitchSection("documents")}
-              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
-            >
-              Documents
-            </button>
-          </div>
-        )}
+        <WorkspaceNav section={section} onSwitchSection={onSwitchSection} />
 
         <p className="px-0.5 text-[12px] leading-snug text-[var(--rf-text-muted)]">
           Isolated between users, processed by Google&apos;s Gemini API. On the free tier, Google may use or review content — don&apos;t upload sensitive or personal files.

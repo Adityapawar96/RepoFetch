@@ -105,6 +105,10 @@ html.light {
   --rf-track: color-mix(in srgb, var(--rf-text) 6%, transparent);
   --rf-tab-active: #FFFFFF;
   --rf-tab-active-ring: var(--rf-hairline);
+  --rf-nav-repo: #DC2626;
+  --rf-nav-repo-bg: color-mix(in srgb, var(--rf-nav-repo) 11%, transparent);
+  --rf-nav-doc: #2563EB;
+  --rf-nav-doc-bg: color-mix(in srgb, var(--rf-nav-doc) 11%, transparent);
   --rf-bubble: #E8EEEB;
   --rf-on-bubble: #111815;
   --rf-cite: #047857;
@@ -167,6 +171,10 @@ html.dark {
   --rf-track: rgba(0, 0, 0, 0.34);
   --rf-tab-active: #1D2722;
   --rf-tab-active-ring: var(--rf-hairline-strong);
+  --rf-nav-repo: #F87171;
+  --rf-nav-repo-bg: color-mix(in srgb, var(--rf-nav-repo) 16%, transparent);
+  --rf-nav-doc: #60A5FA;
+  --rf-nav-doc-bg: color-mix(in srgb, var(--rf-nav-doc) 16%, transparent);
   --rf-bubble: #1B2420;
   --rf-on-bubble: #E8EEEB;
   --rf-cite: #34D399;

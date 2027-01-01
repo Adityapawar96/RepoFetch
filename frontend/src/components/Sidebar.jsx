@@ -4,8 +4,6 @@ import {
   AlertCircle,
   Check,
   Clock,
-  FileText,
-  FolderGit2,
   Info,
   MoreHorizontal,
   PanelLeft,
@@ -19,6 +17,7 @@ import {
 import BrandMark from "@/components/BrandMark";
 import GitHubMark from "@/components/GitHubMark";
 import UserMenu from "@/components/UserMenu";
+import WorkspaceNav from "@/components/WorkspaceNav";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -379,37 +378,11 @@ export default function Sidebar({
 
           <div className="my-1 h-px w-6 bg-[var(--rf-hairline)]" aria-hidden="true" />
 
-          <button
-            type="button"
-            onClick={() => onSwitchSection?.("repos")}
-            aria-label="Repos"
-            aria-pressed={section === "repos"}
-            title="Repos"
-            className={cn(
-              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
-              section === "repos"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
-                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-            )}
-          >
-            <FolderGit2 className="h-4.5 w-4.5" strokeWidth={1.8} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSwitchSection?.("documents")}
-            aria-label="Documents"
-            aria-pressed={section === "documents"}
-            title="Documents"
-            className={cn(
-              "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[8px]",
-              section === "documents"
-                ? "bg-[var(--rf-selected)] text-[var(--rf-text)] dark:bg-[var(--rf-surface-hover)] dark:ring-1 dark:ring-inset dark:ring-[var(--rf-hairline-strong)]"
-                : "text-[var(--rf-text-muted)] hover:bg-[var(--rf-surface-hover)] hover:text-[var(--rf-text)]"
-            )}
-          >
-            <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
-          </button>
+          <WorkspaceNav
+            section={section}
+            onSwitchSection={onSwitchSection}
+            collapsed
+          />
         </div>
 
         <UserMenu
@@ -522,35 +495,8 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* Two-option Repos / Documents switch (recessed Instrument track) */}
-        {onSwitchSection && (
-          <div
-            role="tablist"
-            aria-label="Workspace"
-            className="rf-segmented grid grid-cols-2 gap-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "repos"}
-              data-active={section === "repos" ? "true" : undefined}
-              onClick={() => onSwitchSection("repos")}
-              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
-            >
-              Repos
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "documents"}
-              data-active={section === "documents" ? "true" : undefined}
-              onClick={() => onSwitchSection("documents")}
-              className="rf-pressable rf-segmented-tab min-h-11 cursor-pointer text-[13px] font-medium lg:min-h-8"
-            >
-              Documents
-            </button>
-          </div>
-        )}
+        {/* Vertical Repos (red) / Documents (blue) navigation list */}
+        <WorkspaceNav section={section} onSwitchSection={onSwitchSection} />
       </div>
 
       {/* Live indexing progress / cooling down / daily limit / errors */}

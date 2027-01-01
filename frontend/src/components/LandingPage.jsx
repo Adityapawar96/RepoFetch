@@ -858,12 +858,6 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           className="w-full"
         >
           <LazyStackStage headingId={`${baseId}-built-for`} />
-          <p
-            style={{ color: "var(--rf-lp-dark-muted)" }}
-            className="mx-auto max-w-[1040px] px-4 py-3 text-center text-[12px] leading-relaxed"
-          >
-            Logos remain trademarks of their respective owners — RepoFetch is not affiliated with or endorsed by them. Icons from Devicon (MIT).
-          </p>
         </section>
 
         {/* PROBLEMS (3 tonal pastel cards) */}

@@ -102,6 +102,9 @@ html.light {
   --rf-on-primary: #FFFFFF;
   --rf-selected: #FFFFFF;
   --rf-on-selected: #111815;
+  --rf-track: color-mix(in srgb, var(--rf-text) 6%, transparent);
+  --rf-tab-active: #FFFFFF;
+  --rf-tab-active-ring: var(--rf-hairline);
   --rf-bubble: #E8EEEB;
   --rf-on-bubble: #111815;
   --rf-cite: #047857;
@@ -161,6 +164,9 @@ html.dark {
   --rf-on-primary: #0A0E0C;
   --rf-selected: #1A231F;
   --rf-on-selected: #E8EEEB;
+  --rf-track: rgba(0, 0, 0, 0.34);
+  --rf-tab-active: #1D2722;
+  --rf-tab-active-ring: var(--rf-hairline-strong);
   --rf-bubble: #1B2420;
   --rf-on-bubble: #E8EEEB;
   --rf-cite: #34D399;
@@ -237,6 +243,72 @@ html.dark {
     outline: 2px solid var(--rf-primary);
     outline-offset: 2px;
   }
+
+  /* Post-interaction client-side validation (never flags untouched fields on load) */
+  input:is(:user-invalid) {
+    border-color: var(--rf-danger);
+  }
+
+  input:is(:user-invalid):focus-visible {
+    border-color: var(--rf-danger);
+    box-shadow: 0 0 0 2px var(--rf-danger-bg);
+  }
+
+  /* Theme browser-managed autofill fields without harsh yellow/blue slabs in dark mode */
+  input:is(:autofill, :-webkit-autofill) {
+    box-shadow:
+      inset 0 0 0 1px var(--rf-primary-border),
+      inset 0 0 0 100vmax var(--rf-surface-elevated);
+    -webkit-text-fill-color: var(--rf-text);
+    caret-color: var(--rf-text);
+  }
+
+  input:is(:autofill, :-webkit-autofill):focus-visible {
+    box-shadow:
+      inset 0 0 0 100vmax var(--rf-surface-elevated),
+      0 0 0 2px var(--rf-primary-muted);
+    outline: 2px solid var(--rf-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Unified recessed Instrument segmented control (Auth, Sidebar, DocumentViewer) */
+.rf-segmented {
+  background-color: var(--rf-track);
+  border-radius: var(--rf-radius-btn);
+  padding: 3px;
+}
+
+.rf-segmented-tab {
+  border-radius: 7px;
+  color: var(--rf-text-muted);
+  transition:
+    background-color var(--rf-dur-fast) var(--rf-ease-standard),
+    color var(--rf-dur-fast) var(--rf-ease-standard),
+    box-shadow var(--rf-dur-fast) var(--rf-ease-standard),
+    scale var(--rf-dur-press) var(--rf-ease-ledger);
+}
+
+.rf-segmented-tab:hover:not([data-active="true"]) {
+  color: var(--rf-text);
+}
+
+.rf-segmented-tab[data-active="true"] {
+  background-color: var(--rf-tab-active);
+  color: var(--rf-text);
+  box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), inset 0 0 0 1px var(--rf-tab-active-ring);
+}
+
+html.dark .rf-segmented-tab[data-active="true"] {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.42), inset 0 0 0 1px var(--rf-tab-active-ring);
+}
+
+/* Auto-growing composer textarea (gracefully degrades to scrolling in older browsers) */
+.rf-composer-input {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  max-block-size: 9rem;
 }
 
 /* Safe-area spacing helpers (no-op on desktop; protects notched phones) */

@@ -170,7 +170,7 @@ function renderInlineFormatting(text, keyPrefix, activeFilePath = null) {
   });
 }
 
-function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, key, onPulse) {
+function renderCitationChip(citation, number, activeChunkId, activeFilePath, onOpenCitation, key, onPulse, tightRight = false) {
   const isActive = activeChunkId != null && activeChunkId === citation.chunk_id;
   const isSameFile = !isActive && activeFilePath && activeFilePath === citation.file_path;
   return (
@@ -186,7 +186,8 @@ function renderCitationChip(citation, number, activeChunkId, activeFilePath, onO
       title={`${citation.file_path} (lines ${citation.start_line}–${citation.end_line})`}
       aria-label={`${isActive ? "Currently viewing citation" : "View citation"} ${number}: ${citation.file_path} lines ${citation.start_line} to ${citation.end_line}`}
       className={cn(
-        "rf-pressable rf-pressable-chip rf-keycap relative mx-1.5 inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
+        "rf-pressable rf-pressable-chip rf-keycap relative inline-flex h-[21px] min-w-[22px] align-middle items-center justify-center rounded-[var(--rf-radius-chip)] border px-1 font-mono text-[12px] font-medium leading-none tabular-nums cursor-pointer after:absolute after:-inset-3 after:content-[''] lg:after:-inset-x-[5px] lg:after:-inset-y-1.5",
+        tightRight ? "ml-1.5 mr-0.5" : "mx-1.5",
         isActive
           ? "border-[var(--rf-cite)] bg-[var(--rf-cite)] text-[var(--rf-on-cite)]"
           : isSameFile
@@ -214,12 +215,17 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
       );
     }
 
+    const nextPart = parts[idx + 1];
+    const followedByPunct =
+      nextPart?.type === "text" && /^[.,;:!?)]/.test(nextPart.value);
+
     return (
       <span key={`${keyPrefix}-cg-${idx}`}>
         {part.items.map((item, rIdx) => {
           if (!item.entry) {
             return <span key={`${keyPrefix}-ur-${idx}-${rIdx}`}> [{item.ref}]</span>;
           }
+          const isLastInGroup = rIdx === part.items.length - 1;
           return renderCitationChip(
             item.entry.citation,
             item.entry.number,
@@ -227,7 +233,8 @@ function renderInlineWithCitations(text, citations, citationByRef, onOpenCitatio
             activeFilePath,
             onOpenCitation,
             `${keyPrefix}-c-${idx}-${rIdx}`,
-            onPulse
+            onPulse,
+            isLastInGroup && followedByPunct
           );
         })}
       </span>
@@ -527,9 +534,9 @@ const AssistantMessage = memo(function AssistantMessage({
         </div>
       )}
 
-      {/* Subtle icon-only action row */}
+      {/* Subtle icon-only action row (optically flush with prose left edge) */}
       {!isStreaming && (
-      <div className="flex items-center gap-1">
+      <div className="-ml-3 flex items-center gap-1 lg:-ml-2">
         <button
           type="button"
           onClick={handleCopyAnswer}
@@ -642,7 +649,7 @@ const RepoComposer = memo(function RepoComposer({
           onKeyDown={handleKeyDown}
           disabled={!selectedRepo || asking}
           required
-          className="rf-scroll max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
+          className="rf-scroll rf-composer-input min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug text-[var(--rf-text)] placeholder:text-[var(--rf-text-muted)] focus:outline-none disabled:opacity-50 lg:min-h-8 lg:py-1.5"
         />
         {question.length >= 800 && (
           <span className="shrink-0 self-center text-[12px] tabular-nums text-[var(--rf-text-muted)]" aria-live="polite">
@@ -1022,7 +1029,7 @@ export default function ChatPanel({
             <h2 className="text-[24px] font-semibold tracking-tight text-[var(--rf-text)]">
               Add a public GitHub repo
             </h2>
-            <p className="mt-2 text-[15px] leading-relaxed text-[var(--rf-text-muted)]">
+            <p className="mt-2 max-w-[44ch] text-balance text-[15px] leading-relaxed text-[var(--rf-text-muted)]">
               {hasRepos
                 ? "Paste a public GitHub URL below, or pick an existing repository from the sidebar."
                 : "Paste a public GitHub URL below to index code, configs, and notebooks."}
@@ -1035,8 +1042,10 @@ export default function ChatPanel({
                 </label>
                 <Input
                   id={emptyUrlId}
+                  name="repo-url"
                   type="text"
                   inputMode="url"
+                  enterKeyHint="go"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -1045,7 +1054,7 @@ export default function ChatPanel({
                   onChange={(e) => setEmptyUrl(e.target.value)}
                   disabled={ingesting}
                   required
-                  className="h-11 rounded-[12px] font-mono text-[13px] shadow-[var(--rf-shadow-composer)] lg:h-11"
+                  className="h-11 rounded-[var(--rf-radius-btn)] font-mono text-[13px] shadow-[var(--rf-shadow-composer)] lg:h-11"
                 />
                 <Button
                   type="submit"

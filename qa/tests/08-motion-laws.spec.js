@@ -350,7 +350,7 @@ test.describe("Animation principles & UX laws", () => {
     await page.goto("/", { waitUntil: "networkidle" });
     await page.locator("header").getByRole("button", { name: "Sign in" }).click();
     await page.getByLabel("Email").fill("qa@example.com");
-    await page.getByLabel("Password").fill("wrong-pass");
+    await page.getByLabel("Password", { exact: true }).fill("wrong-pass");
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
     const alert = page.locator('[role="alert"][data-state="error"]');
     await alert.waitFor();
@@ -467,7 +467,7 @@ test.describe("Animation principles & UX laws", () => {
     await reducedPage.goto("/", { waitUntil: "networkidle" });
     await reducedPage.locator("header").getByRole("button", { name: "Sign in" }).click();
     await reducedPage.getByLabel("Email").fill("qa@example.com");
-    await reducedPage.getByLabel("Password").fill("wrong-pass");
+    await reducedPage.getByLabel("Password", { exact: true }).fill("wrong-pass");
     await reducedPage.getByRole("button", { name: "Sign in", exact: true }).last().click();
     const reducedAlert = reducedPage.locator('[role="alert"][data-state="error"]');
     await reducedAlert.waitFor();

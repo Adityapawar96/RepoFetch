@@ -47,10 +47,10 @@ test.describe("Functional flows (all 8 areas)", () => {
     logCase({ flow: "auth-social-mock", browser, googleAlert, githubAlert });
 
     // Sign up tab switches badge and shows Name field
-    await page.getByRole("button", { name: "Sign up", exact: true }).click();
+    await page.getByRole("tab", { name: "Sign up", exact: true }).click();
     await expect(page.getByRole("heading", { name: /Create your account/i })).toBeVisible();
     await expect(page.getByLabel("Name")).toBeVisible();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("tab", { name: "Sign in", exact: true }).click();
 
     // Valid sign in
     await page.locator('input[type="email"]').fill("qa-tester@example.com");

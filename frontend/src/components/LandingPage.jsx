@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -539,6 +539,52 @@ const HeroDemo = memo(function HeroDemo({ reducedMotion }) {
   );
 });
 
+const LazyStickerFlood = lazy(() => import("@/components/ui/sticker-flood"));
+
+function LazyStackStage() {
+  const stageRef = useRef(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || shouldLoad) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setShouldLoad(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoad(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "160px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shouldLoad]);
+
+  return (
+    <div
+      ref={stageRef}
+      style={{
+        backgroundColor: "var(--rf-lp-dark-card)",
+        borderColor: "var(--rf-lp-dark-border)",
+      }}
+      className="relative mx-auto mt-8 h-[60svh] w-full max-w-[1040px] overflow-hidden rounded-[20px] border"
+    >
+      {shouldLoad ? (
+        <Suspense fallback={<div className="h-full w-full" aria-hidden="true" />}>
+          <LazyStickerFlood className="h-full" />
+        </Suspense>
+      ) : (
+        <div className="h-full w-full" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
+
 export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth }) {
   const reducedMotion = usePrefersReducedMotion();
   const rootRef = useRef(null);
@@ -818,7 +864,7 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
           <HeroDemo reducedMotion={reducedMotion} />
         </section>
 
-        {/* BUILT FOR — Full-bleed dark contrast band with static pill chips (#34D399 accents!) */}
+        {/* BUILT FOR — Full-bleed dark contrast band with interactive StickerFlood & static pill chips */}
         <section
           aria-labelledby={`${baseId}-built-for`}
           style={{ backgroundColor: "var(--rf-lp-dark-bg)", color: "var(--rf-lp-dark-ink)" }}
@@ -837,9 +883,17 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                 style={{ color: "var(--rf-lp-dark-ink)" }}
                 className="mx-auto mt-3 max-w-[640px] text-balance text-[28px] leading-[1.2] font-bold tracking-[-0.025em] sm:text-[33px]"
               >
-                14 Tree-sitter parsers and multilingual documents.
+                Speaks your stack.
               </h2>
+              <p
+                style={{ color: "var(--rf-lp-dark-muted)" }}
+                className="mx-auto mt-2.5 max-w-[620px] text-[14.5px] leading-relaxed"
+              >
+                14 Tree-sitter parsers and multilingual documents.
+              </p>
             </div>
+
+            <LazyStackStage />
 
             <div className="mt-10 space-y-8">
               <div>
@@ -895,6 +949,13 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
                   ))}
                 </div>
               </div>
+
+              <p
+                style={{ color: "var(--rf-lp-dark-muted)" }}
+                className="mx-auto max-w-[680px] text-[12px] leading-relaxed"
+              >
+                JSX and TSX share the JavaScript and TypeScript stickers; Java uses a plain text sticker. Logos remain trademarks of their respective owners — RepoFetch is not affiliated with or endorsed by them. Icons from Devicon (MIT).
+              </p>
             </div>
           </div>
         </section>

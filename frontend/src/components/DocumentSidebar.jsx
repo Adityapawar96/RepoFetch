@@ -9,7 +9,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import BrandMark from "@/components/BrandMark";
+import Logo from "@/components/Logo";
 import UserMenu from "@/components/UserMenu";
 import WorkspaceNav from "@/components/WorkspaceNav";
 import { Button } from "@/components/ui/button";
@@ -133,6 +133,10 @@ export default function DocumentSidebar({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  const docBusy =
+    uploading ||
+    documents.some((d) => ["uploading", "reading", "ocr", "indexing"].includes(d.status));
+
   // Collapsed 56px rail
   if (collapsed && !onClose) {
     return (
@@ -152,6 +156,10 @@ export default function DocumentSidebar({
             >
               <PanelLeft className="h-4 w-4" strokeWidth={1.8} />
             </button>
+          </div>
+
+          <div className="flex h-8 w-full items-center justify-center">
+            <Logo size={20} blinking={docBusy} />
           </div>
 
           <button
@@ -222,10 +230,7 @@ export default function DocumentSidebar({
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
           )}
-          <BrandMark className="h-5 w-5 shrink-0" />
-          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
-            RepoFetch
-          </span>
+          <Logo size={22} showName blinking={docBusy} />
         </div>
         {onClose && (
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close documents sidebar">

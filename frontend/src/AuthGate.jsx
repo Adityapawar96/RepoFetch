@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Spinner } from "./components/ui/progress.jsx";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import LoadingScreen from "./components/LoadingScreen.jsx";
 import { authClient } from "./lib/auth.js";
-import { useDelayedVisible } from "./lib/useDelayedVisible.js";
 
 const SESSION_HINT_KEY = "repofetch-has-session";
+const OAUTH_PENDING_KEY = "repofetch-oauth-pending";
 const AuthScreen = lazy(() => import("./components/AuthScreen.jsx"));
 const WorkspaceApp = lazy(() => import("./WorkspaceApp.jsx"));
 
@@ -13,6 +13,7 @@ const WorkspaceApp = lazy(() => import("./WorkspaceApp.jsx"));
  */
 export default function AuthGate({
   authView,
+  bootMessage = "Restoring your session…",
   onChangeAuthView,
   onSessionResolved,
   silent = false,
@@ -21,12 +22,18 @@ export default function AuthGate({
 }) {
   const { data: sessionData, isPending: sessionPending, refetch: refetchSession } =
     authClient.useSession();
+  const [signingIn, setSigningIn] = useState(false);
+  const signinTimerRef = useRef(null);
   const user = sessionData?.user || null;
-  const showSessionSplash = useDelayedVisible(sessionPending && !silent, 250);
+
+  useEffect(() => () => {
+    if (signinTimerRef.current) clearTimeout(signinTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (sessionPending) return;
     try {
+      window.localStorage.removeItem(OAUTH_PENDING_KEY);
       if (user) {
         window.localStorage.setItem(SESSION_HINT_KEY, "1");
       } else {
@@ -35,21 +42,18 @@ export default function AuthGate({
     } catch {
       // Storage may be blocked; auth state still works via session API.
     }
+    if (user) setSigningIn(false);
     onSessionResolved?.(user);
   }, [sessionPending, user, onSessionResolved]);
 
   if (silent) return null;
 
-  if (sessionPending) {
+  if (sessionPending || (signingIn && !user)) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-[var(--rf-ground)] text-[var(--rf-text)]">
-        {showSessionSplash && (
-          <div className="rf-fade-enter flex items-center gap-2.5 text-[14px] text-[var(--rf-text-muted)]">
-            <Spinner size={15} label="Restoring session" />
-            <span>Restoring session…</span>
-          </div>
-        )}
-      </div>
+      <LoadingScreen
+        message={signingIn ? "Signing you in…" : bootMessage}
+        detail="Checking your account and preparing your workspace."
+      />
     );
   }
 
@@ -58,8 +62,32 @@ export default function AuthGate({
       <Suspense fallback={<div className="min-h-dvh bg-[var(--rf-sidebar)]" />}>
         <AuthScreen
           initialMode={authView === "signup" ? "signup" : "signin"}
-          onBack={() => onChangeAuthView?.("landing")}
-          onAuthenticated={() => refetchSession?.()}
+          onBack={() => {
+            try {
+              window.localStorage.removeItem(OAUTH_PENDING_KEY);
+            } catch {
+              // Ignore storage errors.
+            }
+            onChangeAuthView?.("landing");
+          }}
+          onAuthenticated={async () => {
+            setSigningIn(true);
+            try {
+              window.localStorage.setItem(SESSION_HINT_KEY, "1");
+            } catch {
+              // Ignore storage errors.
+            }
+            try {
+              await refetchSession?.();
+            } finally {
+              // Keep loading until useSession flips to user; if it fails, recover safely.
+              if (signinTimerRef.current) clearTimeout(signinTimerRef.current);
+              signinTimerRef.current = setTimeout(() => {
+                signinTimerRef.current = null;
+                setSigningIn(false);
+              }, 6000);
+            }
+          }}
           isDark={isDark}
           onToggleTheme={toggleTheme}
         />
@@ -68,7 +96,7 @@ export default function AuthGate({
   }
 
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-[var(--rf-ground)]" />}>
+    <Suspense fallback={<LoadingScreen message="Loading your workspace…" />}>
       <WorkspaceApp
         user={user}
         refetchSession={refetchSession}

@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import BrandMark from "@/components/BrandMark";
+import Logo from "@/components/Logo";
 import GitHubMark from "@/components/GitHubMark";
 import UserMenu from "@/components/UserMenu";
 import WorkspaceNav from "@/components/WorkspaceNav";
@@ -362,6 +362,10 @@ export default function Sidebar({
             </button>
           </div>
 
+          <div className="flex h-8 w-full items-center justify-center">
+            <Logo size={20} blinking={ingesting} />
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -416,10 +420,7 @@ export default function Sidebar({
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} />
             </button>
           )}
-          <BrandMark className="h-5 w-5 shrink-0" />
-          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--rf-text)]">
-            RepoFetch
-          </span>
+          <Logo size={22} showName blinking={ingesting} />
         </div>
         {onClose && (
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close sidebar">

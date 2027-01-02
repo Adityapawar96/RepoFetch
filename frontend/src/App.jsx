@@ -1,12 +1,36 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import LandingPage from "./components/LandingPage.jsx";
+import LoadingScreen from "./components/LoadingScreen.jsx";
 import { useTheme } from "./lib/theme.js";
 
 const SESSION_HINT_KEY = "repofetch-has-session";
+const OAUTH_PENDING_KEY = "repofetch-oauth-pending";
+const OAUTH_PENDING_TTL_MS = 2 * 60 * 1000;
+
+function hasFreshOAuthPending() {
+  try {
+    const raw = window.localStorage.getItem(OAUTH_PENDING_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts) || Date.now() - ts > OAUTH_PENDING_TTL_MS) {
+      window.localStorage.removeItem(OAUTH_PENDING_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasAuthCallbackParam() {
+  return /[?&][^=]*(?:code|state|verifier|token|neon_auth|session|oauth)[^=]*=/i.test(
+    window.location.search
+  );
+}
 
 function shouldBootAuthImmediately() {
   if (typeof window === "undefined") return true;
-  if (/[?&](code|state|verifier|token|neon_auth|session)=/i.test(window.location.search)) {
+  if (hasAuthCallbackParam() || hasFreshOAuthPending()) {
     return true;
   }
   try {
@@ -21,12 +45,17 @@ const AuthGate = lazy(() => import("./AuthGate.jsx"));
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const [authView, setAuthView] = useState("landing");
+  const [initialBootMessage] = useState(() =>
+    typeof window !== "undefined" && (hasAuthCallbackParam() || hasFreshOAuthPending())
+      ? "Signing you in…"
+      : "Restoring your session…"
+  );
   const [authActive, setAuthActive] = useState(shouldBootAuthImmediately);
   const [probeReady, setProbeReady] = useState(false);
 
   // Defer the silent session cookie probe for signed-out visitors until idle or first interaction
   // so @neon/auth / better-auth / zod never block initial mobile main-thread rendering.
-  // Signed-in users already have SESSION_HINT_KEY='1' and boot AuthGate immediately above.
+  // Signed-in users and OAuth callbacks boot AuthGate immediately above with LoadingScreen.
   useEffect(() => {
     if (authActive) return undefined;
     let triggered = false;
@@ -69,9 +98,10 @@ export default function App() {
 
   if (authActive || authView !== "landing") {
     return (
-      <Suspense fallback={<div className="min-h-dvh bg-[var(--rf-ground)]" />}>
+      <Suspense fallback={<LoadingScreen message={initialBootMessage} />}>
         <AuthGate
           authView={authView}
+          bootMessage={initialBootMessage}
           onChangeAuthView={(next) => {
             setAuthView(next);
             if (next === "landing") setAuthActive(false);

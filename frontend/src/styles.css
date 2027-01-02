@@ -63,7 +63,6 @@
   --rf-radius-bubble: 16px;
   --rf-radius-composer: 14px;
   --rf-radius-dialog: 16px;
-  --rf-radius-pill: 9999px;
 
   --rf-ease-ledger: cubic-bezier(0.22, 1, 0.36, 1);
   --rf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -117,7 +116,6 @@ html.light {
   --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 10%, transparent);
   --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 16%, transparent);
   --rf-cite-border: color-mix(in srgb, var(--rf-cite) 38%, transparent);
-  --rf-cite-border-strong: var(--rf-cite);
   --rf-cite-line: color-mix(in srgb, var(--rf-cite) 10%, transparent);
   --rf-cite-pulse: color-mix(in srgb, var(--rf-cite) 14%, transparent);
   --rf-cite-bar: var(--rf-cite);
@@ -183,7 +181,6 @@ html.dark {
   --rf-cite-bg: color-mix(in srgb, var(--rf-cite) 14%, transparent);
   --rf-cite-bg-active: color-mix(in srgb, var(--rf-cite) 22%, transparent);
   --rf-cite-border: color-mix(in srgb, var(--rf-cite) 42%, transparent);
-  --rf-cite-border-strong: var(--rf-cite);
   --rf-cite-line: color-mix(in srgb, var(--rf-cite) 13%, transparent);
   --rf-cite-pulse: color-mix(in srgb, var(--rf-cite) 18%, transparent);
   --rf-cite-bar: var(--rf-cite);
@@ -1072,25 +1069,18 @@ html.theme-switch {
   animation-timing-function: var(--rf-ease-ledger);
 }
 
-.rf-list-item {
-  view-transition-class: rf-list-item;
-}
-
 ::view-transition-group(.rf-list-move),
 ::view-transition-group(.rf-list-enter),
-::view-transition-group(.rf-list-exit),
-::view-transition-group(.rf-list-item) {
+::view-transition-group(.rf-list-exit) {
   animation-duration: var(--rf-dur-dialog);
   animation-timing-function: var(--rf-ease-ledger);
 }
 
-::view-transition-new(.rf-list-enter),
-::view-transition-new(.rf-list-item):only-child {
+::view-transition-new(.rf-list-enter) {
   animation: rf-list-enter var(--rf-dur-dialog) var(--rf-ease-ledger) both;
 }
 
-::view-transition-old(.rf-list-exit),
-::view-transition-old(.rf-list-item):only-child {
+::view-transition-old(.rf-list-exit) {
   animation: rf-list-exit var(--rf-dur-exit) var(--rf-ease-exit) both;
 }
 
@@ -1483,10 +1473,6 @@ html.dark .rf-landing-shell {
     cursor: default;
   }
 
-  .rf-lp-scroll-progress {
-    opacity: 0 !important;
-  }
-
   .rf-lp-caret,
   .rf-stream-caret,
   .rf-lp-dir-forward,
@@ -1495,10 +1481,22 @@ html.dark .rf-landing-shell {
   .rf-lp-accordion-panel,
   .rf-lp-nav,
   .rf-lp-scroll-progress,
-  .rf-lp-tab-indicator {
+  .rf-lp-tab-indicator,
+  .rf-lp-ambient-orb, .rf-lp-ambient-grid, .rf-lp-ambient-scroll,
+  .rf-lp-clip-reveal, .rf-lp-nav-stagger, .rf-mask-line > span,
+  .rf-lp-ruled-row::after, .rf-lp-wireframe *, .rf-lp-split-l,
+  .rf-lp-split-r, .rf-lp-marquee-l, .rf-lp-marquee-r, .rf-logo-eyes {
     animation: none !important;
     transition: none !important;
+    transform: none !important;
+    clip-path: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
   }
+  .rf-lp-scroll-progress { opacity: 0 !important; }
+  .rf-lp-ambient-grid { opacity: 0.55 !important; }
+  .rf-lp-pipe-fill { transform: scaleY(1) !important; }
+  .rf-lp-pipe-bar { transform: scaleX(1) !important; }
 }
 
 /* Editorial refresh: Instrument Serif + ambient background + scroll choreography */
@@ -1546,27 +1544,21 @@ html.light .rf-lp-nav[data-tone="dark"] {
 .rf-lp-ambient-grid {
   position: absolute;
   inset: -48px 0;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--rf-lp-ink) 5.5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--rf-lp-ink) 5.5%, transparent) 1px, transparent 1px);
-  background-size: 72px 72px;
-  opacity: 0.7;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--rf-lp-ink) 5.5%, transparent) 1px, transparent 1px) 0 0 / 72px 72px,
+    linear-gradient(color-mix(in srgb, var(--rf-lp-ink) 5.5%, transparent) 1px, transparent 1px) 0 0 / 72px 72px;
+  opacity: .7;
 }
-
-.rf-lp-ambient-orb { position: absolute; border-radius: 9999px; will-change: transform; }
+.rf-lp-ambient-orb { position: absolute; border-radius: 50%; will-change: transform; }
 .rf-lp-ambient-orb-a {
   top: -18%; left: 8%; width: min(68vw, 760px); height: min(68vw, 760px);
-  background: radial-gradient(circle, color-mix(in srgb, var(--rf-lp-accent) 14%, transparent) 0%, transparent 66%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--rf-lp-accent) 14%, transparent), transparent 66%);
 }
 .rf-lp-ambient-orb-b {
   top: 6%; right: 4%; width: min(56vw, 620px); height: min(56vw, 620px);
-  background: radial-gradient(circle, color-mix(in srgb, #0f766e 12%, transparent) 0%, transparent 66%);
+  background: radial-gradient(circle, color-mix(in srgb, #0f766e 12%, transparent), transparent 66%);
 }
-
-.rf-lp-wireframe {
-  stroke: color-mix(in srgb, var(--rf-lp-ink) 11%, transparent);
-  stroke-width: 1;
-}
+.rf-lp-wireframe { stroke: color-mix(in srgb, var(--rf-lp-ink) 11%, transparent); stroke-width: 1; }
 
 @keyframes rf-lp-orb-a { from { transform: translate3d(-4%, -2%, 0) scale(1); } to { transform: translate3d(7%, 6%, 0) scale(1.08); } }
 @keyframes rf-lp-orb-b { from { transform: translate3d(5%, 3%, 0) scale(1.04); } to { transform: translate3d(-6%, -5%, 0) scale(.95); } }
@@ -1626,53 +1618,28 @@ html.light .rf-lp-nav[data-tone="dark"] {
 .rf-lp-grid-guides > span { border-inline-start: 1px solid var(--rf-lp-border); }
 .rf-lp-grid-guides > span:last-child { border-inline-end: 1px solid var(--rf-lp-border); }
 
-.rf-lp-rule-link { position: relative; }
-.rf-lp-rule-link::after {
+.rf-lp-rule-link, .rf-lp-ruled-row { position: relative; }
+.rf-lp-ruled-row { transition: opacity 260ms var(--rf-lp-ease); }
+.rf-lp-rule-link::after, .rf-lp-ruled-row::after {
   content: "";
   position: absolute;
   inset-inline: 0;
-  bottom: -2px;
   height: 1px;
-  background-color: currentColor;
   transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 240ms var(--rf-lp-ease-out);
+  transform-origin: left;
 }
+.rf-lp-rule-link::after { bottom: -2px; background: currentColor; transition: transform 240ms var(--rf-lp-ease-out); }
 .rf-lp-rule-link:hover::after, .rf-lp-rule-link:focus-visible::after { transform: scaleX(1); }
-
-.rf-lp-pipe-fill { transform-origin: top center; transform: scaleY(var(--rf-col-p, 1)); transition: transform 180ms linear; }
-.rf-lp-pipe-bar { transform-origin: left center; transform: scaleX(var(--rf-pipe-p, 1)); }
-
-.rf-lp-ruled-row { position: relative; transition: opacity 260ms var(--rf-lp-ease); }
-.rf-lp-ruled-row::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: -1px;
-  height: 1px;
-  background-color: var(--rf-lp-dark-accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-  pointer-events: none;
+.rf-lp-ruled-row::after { bottom: -1px; background: var(--rf-lp-dark-accent); pointer-events: none; }
+.rf-logo-eyes { transform-origin: 50% 40px; }
+@keyframes rf-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.12); } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-blinking="true"] .rf-logo-eyes { animation: rf-blink 3.6s ease-in-out infinite; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .rf-lp-ruled-list:has(.rf-lp-ruled-row:hover) .rf-lp-ruled-row:not(:hover) { opacity: 0.42; }
+  .rf-lp-ruled-list:has(.rf-lp-ruled-row:hover) .rf-lp-ruled-row:not(:hover) { opacity: .42; }
   .rf-lp-ruled-row:hover::after { animation: rf-lp-rule-sweep 520ms var(--rf-lp-ease-out) both; transform: scaleX(1); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rf-lp-ambient-orb, .rf-lp-ambient-grid, .rf-lp-ambient-scroll,
-  .rf-lp-clip-reveal, .rf-lp-nav-stagger, .rf-mask-line > span,
-  .rf-lp-ruled-row::after, .rf-lp-wireframe *, .rf-lp-split-l,
-  .rf-lp-split-r, .rf-lp-marquee-l, .rf-lp-marquee-r {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-    clip-path: none !important;
-    stroke-dashoffset: 0 !important;
-    opacity: 1 !important;
-  }
-  .rf-lp-ambient-grid { opacity: 0.55 !important; }
-  .rf-lp-pipe-fill { transform: scaleY(1) !important; }
-  .rf-lp-pipe-bar { transform: scaleX(1) !important; }
-}
+.rf-lp-pipe-fill { transform-origin: top; transform: scaleY(var(--rf-col-p, 1)); transition: transform 180ms linear; }
+.rf-lp-pipe-bar { transform-origin: left; transform: scaleX(var(--rf-pipe-p, 1)); }

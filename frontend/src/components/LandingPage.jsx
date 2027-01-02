@@ -17,6 +17,7 @@ import {
   Sun,
 } from "lucide-react";
 import GitHubMark from "@/components/GitHubMark";
+import Logo from "@/components/Logo";
 import { safeGitHubUrl } from "@/lib/safeUrl";
 import { cn } from "@/lib/utils";
 
@@ -241,29 +242,6 @@ const FAQ_ITEMS = [
     a: "No. RepoFetch only clones public https://github.com/<owner>/<repo> URLs using shallow clones (--depth 1) with symlinks and submodules disabled, per-repo locks, and GIT_TERMINAL_PROMPT=0. It never executes any code or install scripts from cloned repositories.",
   },
 ];
-
-function BrandMark({ tone = "theme" }) {
-  const isDarkSurface = tone === "dark";
-  return (
-    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect
-        x="2.5"
-        y="2.5"
-        width="19"
-        height="19"
-        rx="5.5"
-        fill={isDarkSurface ? "var(--rf-lp-dark-accent)" : "var(--rf-lp-accent)"}
-      />
-      <path
-        d="M8.2 9.2L11 12L8.2 14.8M12.5 15H16"
-        stroke={isDarkSurface ? "#0a0e0c" : "var(--rf-lp-on-accent)"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(() =>
@@ -1519,10 +1497,9 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
             href="#top"
             onClick={(e) => handleNavClick(e, "top")}
             style={{ "--rf-nav-delay": "0ms" }}
-            className="rf-lp-nav-stagger inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] pr-1 text-[15px] font-semibold tracking-tight text-[var(--rf-lp-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)] sm:gap-2 sm:text-[16px]"
+            className="rf-lp-nav-stagger inline-flex min-h-11 shrink-0 items-center rounded-[8px] pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-lp-accent)]"
           >
-            <BrandMark tone={navDarkBand && !isDark ? "dark" : "theme"} />
-            <span>RepoFetch</span>
+            <Logo size={23} showName tone={navDarkBand && !isDark ? "dark" : "theme"} />
           </a>
 
           <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
@@ -2308,9 +2285,8 @@ export default function LandingPage({ isDark = false, onToggleTheme, onOpenAuth 
         <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
           <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3">
-              <div className="flex items-center gap-2 font-semibold">
-                <BrandMark tone="dark" />
-                <span>RepoFetch</span>
+              <div className="flex items-center">
+                <Logo size={24} showName tone="dark" />
               </div>
               <p
                 style={{ color: "var(--rf-lp-dark-muted)" }}

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Moon, Sun } from "lucide-react";
-import BrandMark from "@/components/BrandMark";
+import Logo from "@/components/Logo";
 import GitHubMark from "@/components/GitHubMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,14 +131,29 @@ export default function AuthScreen({
     setSocialPending(provider);
     clearCachedToken();
     try {
+      try {
+        window.localStorage.setItem("repofetch-oauth-pending", String(Date.now()));
+      } catch {
+        // Storage may be unavailable; callback URL params still trigger loading screen.
+      }
       const result = await authClient.signIn.social({
         provider,
         callbackURL: window.location.origin,
       });
       if (result?.error) {
+        try {
+          window.localStorage.removeItem("repofetch-oauth-pending");
+        } catch {
+          // Ignore storage errors.
+        }
         showError(result.error.message || `Could not start ${provider} sign-in.`, "social");
       }
     } catch (err) {
+      try {
+        window.localStorage.removeItem("repofetch-oauth-pending");
+      } catch {
+        // Ignore storage errors.
+      }
       showError(err?.message || `Could not start ${provider} sign-in.`, "social");
     } finally {
       setSocialPending(null);
@@ -169,11 +184,8 @@ export default function AuthScreen({
       <div className="w-full max-w-[400px] overflow-hidden rounded-[var(--rf-radius-dialog)] border border-[var(--rf-hairline)] bg-[var(--rf-surface)] shadow-[var(--rf-shadow-float)]">
         {/* Brand Header */}
         <div className="flex items-center justify-between border-b border-[var(--rf-hairline)] px-6 py-4">
-          <div className="flex items-center gap-2">
-            <BrandMark className="h-5 w-5 shrink-0" />
-            <span className="text-[16px] font-semibold tracking-tight text-[var(--rf-text)]">
-              RepoFetch
-            </span>
+          <div className="flex items-center">
+            <Logo size={24} showName />
           </div>
           {onBack && (
             <button

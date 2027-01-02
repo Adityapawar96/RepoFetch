@@ -30,3 +30,14 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Instrument Serif (SIL Open Font License 1.1)
+
+The landing page editorial italic display accent uses the Latin italic weight (`latin-400-italic.woff2`) from [`@fontsource/instrument-serif`](https://github.com/Instrument/instrument-serif).
+
+```text
+Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+
+Licensed under the SIL Open Font License, Version 1.1.
+https://scripts.sil.org/OFL
+```
